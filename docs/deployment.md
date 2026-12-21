@@ -21,16 +21,16 @@ The image runs as UID/GID 65532. A new named volume inherits the image's directo
 If a pull from `ghcr.io` fails, Docker can build the tagged source directly from GitHub. Go and Node.js run inside the build containers.
 
 ```sh
-docker build --build-arg VERSION=0.1.0 -t waystone:0.1.0 https://github.com/Bochlab/waystone.git#v0.1.0
+docker build --build-arg VERSION=0.2.0 -t waystone:0.2.0 https://github.com/Bochlab/waystone.git#v0.2.0
 ```
 
 For a new installation, run the image locally and open [localhost:8080](http://localhost:8080).
 
 ```sh
-docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data waystone:0.1.0
+docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data waystone:0.2.0
 ```
 
-For Compose, skip `docker run`. Set `WAYSTONE_IMAGE=waystone:0.1.0` in the `.env` file beside `compose.yaml` and run `docker compose up -d --wait`.
+For Compose, skip `docker run`. Set `WAYSTONE_IMAGE=waystone:0.2.0` in the `.env` file beside `compose.yaml` and run `docker compose up -d --wait`.
 
 ## Configuration
 
@@ -45,8 +45,11 @@ Defaults work for a private installation. For Compose, place selected settings i
 | `WAYSTONE_DATABASE_URL` | Optional PostgreSQL URL. An empty value selects SQLite. |
 | `WAYSTONE_OIDC_ISSUER`, `WAYSTONE_OIDC_CLIENT_ID`, `WAYSTONE_OIDC_CLIENT_SECRET` | Set all three and the public origin for [OIDC sign-in](authentik.md). |
 | `WAYSTONE_MCP` | Set to `true` to expose the authenticated MCP endpoint. Disabled by default. |
+| `WAYSTONE_KUBERNETES_NAMESPACES` | Comma-separated namespace names to enable [in-cluster discovery](discovery.md#kubernetes). |
+| `WAYSTONE_KUBERNETES_RESOURCES` | Comma-separated route types in the selected namespaces. Defaults to `ingresses`. Also accepts `httproutes` and `ingressroutes`. |
+| `WAYSTONE_DOCKER_URL` | Origin of a restricted [Docker proxy](discovery.md#docker-compose). Unset by default. |
 | `WAYSTONE_BIND` | Compose only. Host IP for publishing port 8080, default `127.0.0.1`. |
-| `WAYSTONE_IMAGE` | Compose only. Override the pinned image, for example `ghcr.io/bochlab/waystone:0.1.0`. |
+| `WAYSTONE_IMAGE` | Compose only. Override the pinned image, for example `ghcr.io/bochlab/waystone:0.2.0`. |
 
 Use a dedicated PostgreSQL database and an owner allowed to create tables and indexes. For example, configure `postgresql://waystone:PASSWORD@db.example.com:5432/waystone?sslmode=verify-full` with a URL-encoded password and trusted server certificate. From Docker use a reachable database hostname. The container's `localhost` points to itself. Changing the URL selects a database and does not transfer records. Back up before switching.
 

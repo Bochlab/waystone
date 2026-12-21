@@ -9,14 +9,14 @@ Confirm that `kubectl` points at the intended cluster and that a default Storage
 Download the packaged chart and verify its checksum. The chart selects the matching Waystone image.
 
 ```sh
-base=https://github.com/Bochlab/waystone/releases/download/v0.1.0
-curl -fSLO "$base/waystone-0.1.0.tgz"
+base=https://github.com/Bochlab/waystone/releases/download/v0.2.0
+curl -fSLO "$base/waystone-0.2.0.tgz"
 curl -fSLO "$base/checksums.txt"
-grep '  waystone-0\.1\.0\.tgz$' checksums.txt | sha256sum --check --strict -
+grep '  waystone-0\.2\.0\.tgz$' checksums.txt | sha256sum --check --strict -
 ```
 
 ```sh
-helm upgrade --install waystone ./waystone-0.1.0.tgz \
+helm upgrade --install waystone ./waystone-0.2.0.tgz \
   --namespace waystone --create-namespace --wait
 kubectl -n waystone port-forward service/waystone 8080:80
 ```
@@ -28,7 +28,7 @@ Open [localhost:8080](http://localhost:8080) to create an administrator. Press C
 Save your choices in `values.yaml`. Use the same file for installation and upgrades. Keep credentials in Secrets.
 
 ```sh
-helm upgrade --install waystone ./waystone-0.1.0.tgz \
+helm upgrade --install waystone ./waystone-0.2.0.tgz \
   --namespace waystone --create-namespace --wait -f values.yaml
 ```
 
@@ -78,6 +78,10 @@ httpRoute:
       sectionName: https
 ```
 
+### Discover shortcuts from routes
+
+The default pod has no Kubernetes API token. To publish selected routes under `go`, [configure discovery](discovery.md#kubernetes) for specific namespaces. The chart creates a ServiceAccount and grants it `list` on the chosen route types in each namespace.
+
 ### Storage and PostgreSQL
 
 For **SQLite**, use the cluster default or set `persistence.storageClass` and `persistence.size` before installation. To reuse an existing writable volume, set `persistence.existingClaim`. The container runs as UID and GID 65532 and stores data in `/data/waystone`. The volume must support `fsGroup` or allow writes by that user.
@@ -113,6 +117,7 @@ Choose only the [examples](../deploy/examples) that fit your cluster. Apply mani
 | Integration | Example |
 | --- | --- |
 | Ingress controller | [Ingress with TLS](../deploy/examples/ingress.values.yaml) |
+| Shortcut discovery | [Select namespaces and route types](../deploy/examples/discovery.values.yaml) |
 | Argo CD | [Application pinned to a release](../deploy/examples/argocd.yaml) |
 | Authentik | [OIDC settings](../deploy/examples/authentik.values.yaml) |
 | Cilium | [Gateway](../deploy/examples/cilium.yaml) and [HTTPRoute](../deploy/examples/cilium.values.yaml) |

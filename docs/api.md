@@ -58,6 +58,7 @@ Send JSON with `Content-Type: application/json` on POST and PUT. Collections are
 | PUT or DELETE `/api/shortcuts/{id}` | Replace or delete your personal entry or, as administrator, a shared entry |
 | PUT `/api/shortcuts/{id}/favorite` | Set `{"favorite":true}` or false for the current account |
 | GET `/api/resolve?provider=go&q=nas` | Preview a match or suggestions |
+| GET `/api/discovery` | Administrators can check sync status for each configured source. Returns `[]` when disabled. |
 | GET `/api/export?format=yaml` | Download YAML or JSON for this account |
 | POST `/api/import` | Send `{"data":"...file contents..."}`. Returns counts. See [transfer rules](backup.md). |
 | GET `/healthz` and `/readyz` | Unauthenticated liveness and database readiness |
@@ -83,6 +84,12 @@ Use a same-origin browser session for account management. API tokens cannot chan
 | DELETE `/api/users/{id}` | Remove an account as an administrator. |
 | GET or POST `/api/tokens` | List your token metadata or send `name` to create one. Only the create response contains `token`. |
 | DELETE `/api/tokens/{id}` | Revoke one of your tokens. |
+
+## Discovered shortcuts
+
+[Discovery](discovery.md) adds shared entries under `go`. The optional `source` field is `docker` or `kubernetes`. A shortcut with `stale: true` is unavailable. Both fields are read-only. You can search for these links, resolve active ones and mark favorites. Change their destinations in the source deployment. Only administrators can delete unavailable entries.
+
+Each object in `GET /api/discovery` includes `source`, `status` (`pending`, `ok` or `error`), active `count` and `skipped` from the last successful sync in this process. The UTC timestamp `lastSync` appears after the first success. During an outage the saved links remain active, even across restarts.
 
 ## Optional MCP server
 

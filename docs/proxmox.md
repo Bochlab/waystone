@@ -42,7 +42,7 @@ set -e
 apt-get update
 apt-get install -y ca-certificates curl
 cd "$(mktemp -d)"
-base=https://github.com/Bochlab/waystone/releases/download/v0.1.0
+base=https://github.com/Bochlab/waystone/releases/download/v0.2.0
 archive=waystone_linux_amd64.tar.gz
 curl -fSLO "$base/$archive"
 curl -fSLO "$base/checksums.txt"
@@ -65,6 +65,6 @@ Use the key to create your administrator. To reach the setup page through the Pr
 
 [Back up](backup.md#standalone-systemd-and-kubernetes) the SQLite directory `/var/lib/waystone` and the root-only environment file `/etc/waystone/waystone.env` before updating.
 
-For manual installations, run `/usr/local/sbin/waystone-update` to fetch the latest release or pass a tag such as `v0.1.0`. The updater checks the archive against the release’s SHA-256 checksum, installs the executable and restarts the service. Use a systemd drop-in for custom settings. Each update replaces the unit file.
+For manual installations, run `/usr/local/sbin/waystone-update` to fetch the latest release or pass a tag such as `v0.2.0`. The updater checks the archive against the release’s SHA-256 checksum, installs the executable and restarts the service. Use a systemd drop-in for custom settings. Each update replaces the unit file.
 
 Run `journalctl -u waystone -n 50 --no-pager` to troubleshoot. Restore the matching backup when rolling back a database migration.

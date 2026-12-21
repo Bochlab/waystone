@@ -31,6 +31,10 @@ Use placeholders after the hostname. Waystone encodes each value before insertin
 
 `{q}` uses all words after the shortcut. `{1}` through `{9}` select individual words. For these examples you only need the `go` browser entry.
 
+## Managed shortcuts
+
+The Docker or Kubernetes label under a keyword identifies a [discovered shortcut](discovery.md). Search for `docker` or `kubernetes` to filter the directory. You can favorite these entries. Change the label or annotation in the deployment to edit the link. An **Unavailable** entry no longer owns its keyword.
+
 ## Unknown keywords
 
 Leave a provider’s **Search URL** empty to see suggestions for unknown keywords when signed in. Set a search URL to forward the full unmatched query, including any typos, to that site. Keep the default `go` provider local if your keywords are private.

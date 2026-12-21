@@ -30,7 +30,7 @@ Waystone uses the site search built into Chrome, Edge and Firefox. Add each prov
 ### Docker
 
 ```sh
-docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.1.0
+docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.2.0
 ```
 
 Open **[localhost:8080](http://localhost:8080)** on the Docker host. The named volume keeps your data across upgrades. For a shared server, [protect setup and configure HTTPS](docs/deployment.md#network-access).
@@ -69,6 +69,19 @@ The first word selects a [provider](docs/shortcuts.md). Your personal keywords t
 
 Search your directory by name, tag or alias. Star favorites, group links by category and see usage counts without storing a search history. Use local accounts, allow anonymous shared redirects or sign in with [Authentik or another OIDC provider](docs/authentik.md).
 
+## Let services add their own shortcuts
+
+Turn on [automatic discovery](docs/discovery.md) and add a keyword to a Docker service or Kubernetes route. Waystone can reuse a Homepage link or infer the address from a simple Ingress, HTTPRoute or Traefik rule. Only services you mark appear in the shared directory.
+
+For example, add these labels to a Compose service to make `go photos` follow it.
+
+```yaml
+labels:
+  waystone.keyword: photos
+  waystone.name: Immich
+  waystone.url: https://photos.example.com
+```
+
 ## Add links from scripts or AI clients
 
 The [REST API](docs/api.md#rest-quick-start) lets scripts create and update shortcuts. Enable the optional [MCP server](docs/api.md#optional-mcp-server), connect Codex or Claude Code with a Waystone token and try a request like this.
@@ -104,6 +117,7 @@ Materia offers six window colors and optional sound effects. Modern has light an
 | [Installation and upgrades](docs/deployment.md) | Docker, Compose, standalone binaries, PostgreSQL and HTTPS |
 | [Proxmox VE](docs/proxmox.md) | One-command LXC wizard and manual Debian installation |
 | [Kubernetes](docs/kubernetes.md) | Helm, persistent storage, Ingress, Gateway API and PostgreSQL |
+| [Automatic discovery](docs/discovery.md) | Docker labels, Kubernetes annotations, Homepage and Traefik |
 | [Single sign-on](docs/authentik.md) | Authentik, Google Workspace and generic OIDC |
 | [Backup and migration](docs/backup.md) | SQLite, PostgreSQL, JSON and YAML |
 | [REST API and MCP](docs/api.md) | Tokens, curl examples, Codex and Claude Code |

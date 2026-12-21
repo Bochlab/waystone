@@ -55,7 +55,7 @@ mkdirSync(out + '/files', { recursive: true })
 for (const file of [
   'style.css', 'common.js', 'demo.js', 'docs.js', 'docs.css', 'bochlab.webp',
   '../web/public/waystone.svg', '../web/src/scenery.webp',
-  ...['banner', 'browser', 'dashboard', 'modern', 'providers', 'proxmox', 'shortcut', 'token'].map(name => `../docs/assets/${name}.webp`),
+  ...['banner', 'browser', 'dashboard', 'discovery', 'modern', 'providers', 'proxmox', 'shortcut', 'token'].map(name => `../docs/assets/${name}.webp`),
 ]) copyFileSync(file, out + '/' + basename(file))
 copyFileSync('node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2', out + '/jersey.woff2')
 copyFileSync('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2', out + '/inter.woff2')
@@ -87,6 +87,7 @@ const groups = {
     ['deployment', 'Install and upgrade', 'package'],
     ['proxmox', 'Proxmox VE', 'server'],
     ['kubernetes', 'Kubernetes', 'stack'],
+    ['discovery', 'Automatic discovery', 'broadcast'],
     ['authentik', 'Single sign-on', 'lock'],
     ['backup', 'Backup and restore', 'database'],
   ],
@@ -100,7 +101,7 @@ const guides = Object.values(groups).flat()
 const files = [
   'compose.yaml', 'deploy/proxmox.sh', 'deploy/install.sh', 'deploy/update.sh', 'deploy/systemd/waystone.service',
   ...['ingress.values', 'authentik.values', 'argocd', 'cilium', 'cilium.values', 'cloudnativepg',
-    'cloudnativepg.values', 'infisical', 'longhorn.values', 'talos'].map(name => `deploy/examples/${name}.yaml`),
+    'cloudnativepg.values', 'discovery.values', 'docker-discovery', 'infisical', 'longhorn.values', 'talos'].map(name => `deploy/examples/${name}.yaml`),
   'go.mod',
 ]
 const helperFiles = ['ct/waystone.sh', 'install/waystone-install.sh', 'json/waystone.json']
