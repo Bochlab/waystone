@@ -18,7 +18,6 @@ import (
 	"github.com/bochlab/waystone/internal/discovery"
 	"github.com/bochlab/waystone/internal/httpjson"
 	"github.com/go-chi/chi/v5"
-	"go.yaml.in/yaml/v3"
 )
 
 type server struct {
@@ -335,7 +334,10 @@ func admitTransfer(w http.ResponseWriter, slot chan struct{}) bool {
 
 func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
 	format := strings.ToLower(r.URL.Query().Get("format"))
-	if format != "" && format != "json" && format != "yaml" {
+	if format == "" {
+		format = "json"
+	}
+	if format != "json" && format != "yaml" {
 		httpjson.Error(w, 400, "Choose JSON or YAML.")
 		return
 	}
@@ -343,46 +345,41 @@ func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
 		return
 	}
 	defer func() { <-s.exports }()
-	if r.URL.Query().Get("parts") == "true" {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		separator := "["
-		err := s.store.ExportParts(r.Context(), user, format, func(file []byte) error {
+	parts := r.URL.Query().Get("parts") == "true"
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if !parts {
+		w.Header().Set("Content-Disposition", `attachment; filename="waystone.`+format+`"`)
+		if format == "yaml" {
+			w.Header().Set("Content-Type", "application/yaml")
+		}
+	}
+	started := false
+	err := s.store.WriteExport(r.Context(), user, format, parts, func(data []byte) error {
+		if parts {
+			separator := "["
+			if started {
+				separator = ","
+			}
 			if _, err := w.Write([]byte(separator)); err != nil {
 				return err
 			}
-			separator = ","
-			_, err := w.Write(file)
-			return err
-		})
-		if err != nil {
-			if separator == "[" {
-				respond(w, nil, err)
-				return
-			}
-			// Never finish a partial snapshot or append error details to it.
-			panic(http.ErrAbortHandler)
 		}
-		w.Write([]byte("]"))
-		return
-	}
-	result, err := s.store.Export(r.Context(), user)
+		started = true
+		_, err := w.Write(data)
+		return err
+	})
 	if err != nil {
-		respond(w, nil, err)
-		return
-	}
-	if format == "yaml" {
-		data, err := yaml.Marshal(result)
-		if err != nil {
+		if !started {
+			w.Header().Del("Content-Disposition")
 			respond(w, nil, err)
 			return
 		}
-		w.Header().Set("Content-Disposition", `attachment; filename="waystone.yaml"`)
-		w.Header().Set("Content-Type", "application/yaml")
-		w.Write(data)
-		return
+		// Never finish a partial snapshot or append error details to it.
+		panic(http.ErrAbortHandler)
 	}
-	w.Header().Set("Content-Disposition", `attachment; filename="waystone.json"`)
-	respond(w, result, nil)
+	if parts {
+		w.Write([]byte("]"))
+	}
 }
 
 func (s server) importData(w http.ResponseWriter, r *http.Request, user auth.User) {

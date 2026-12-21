@@ -27,16 +27,10 @@ type Counts struct {
 	Shortcuts int `json:"shortcuts"`
 }
 
-func (s Store) Export(ctx context.Context, user auth.User) (Export, error) {
-	files := exportWriter{Export: Export{Version: 1, Providers: []Provider{}, Shortcuts: []Shortcut{}}}
-	err := s.export(ctx, user, &files)
-	return files.Export, err
-}
-
-// ExportParts streams quoted version 1 files from one snapshot, providers first.
-// The callback must consume the bytes before returning.
-func (s Store) ExportParts(ctx context.Context, user auth.User, format string, emit func([]byte) error) error {
-	files := exportWriter{format: format, emit: emit}
+// WriteExport emits a single version 1 file in chunks, or one JSON string per
+// importable file. The callback must consume the bytes before returning.
+func (s Store) WriteExport(ctx context.Context, user auth.User, format string, parts bool, emit func([]byte) error) error {
+	files := exportWriter{format: format, parts: parts, emit: emit}
 	if err := s.export(ctx, user, &files); err != nil {
 		return err
 	}
@@ -53,7 +47,7 @@ func (s Store) export(ctx context.Context, user auth.User, files *exportWriter) 
 	if user.Admin {
 		err = eachProvider(ctx, tx, func(p Provider) error {
 			p.ID = ""
-			return files.provider(p)
+			return files.add(p)
 		})
 		if err != nil {
 			return err
@@ -71,101 +65,115 @@ func (s Store) export(ctx context.Context, user auth.User, files *exportWriter) 
 			return err
 		}
 		item.ID = ""
-		if err := files.shortcut(item); err != nil {
+		if err := files.add(item); err != nil {
 			return err
 		}
 	}
 	return rows.Err()
 }
 
+// Providers precede shortcuts in every snapshot. Encode one record at a time
+// so neither a single download nor a split file needs the whole directory.
 type exportWriter struct {
-	Export
-	format     string
-	emit       func([]byte) error
-	size       int
-	entrySizes []int
-	quoted     []byte
+	format         string
+	parts          bool
+	emit           func([]byte) error
+	buf, quoted    []byte
+	count, encoded int
+	shortcuts      bool
 }
 
-func (w *exportWriter) provider(p Provider) error {
-	w.Providers = append(w.Providers, p)
-	if w.emit == nil {
-		return nil
+func (w *exportWriter) add(item any) error {
+	var raw []byte
+	var err error
+	if w.format == "yaml" {
+		raw, err = yaml.Marshal([]any{item})
+	} else {
+		raw, err = json.Marshal(item)
 	}
-	return w.add(len(p.Key) + len(p.Name) + len(p.Template))
-}
-
-func (w *exportWriter) shortcut(s Shortcut) error {
-	w.Shortcuts = append(w.Shortcuts, s)
-	if w.emit == nil {
-		return nil
+	if err != nil {
+		return err
 	}
-	n := len(s.Provider) + len(s.Keyword) + len(s.Name) + len(s.URL) + len(s.Category)
-	for _, alias := range s.Aliases {
-		n += len(alias)
-	}
-	for _, tag := range s.Tags {
-		n += len(tag)
-	}
-	return w.add(n)
-}
-
-// Bound the unescaped input before encoding. Save any remainder for the
-// next file, so escaping a few characters doesn't create tiny extra parts.
-func (w *exportWriter) add(n int) error {
-	w.size += n
-	w.entrySizes = append(w.entrySizes, n)
-	for w.size >= MaxImportBytes || len(w.entrySizes) >= maxImportEntries {
-		if err := w.write(); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (w *exportWriter) finish() error {
-	// An empty directory still downloads as one file.
-	for len(w.entrySizes) > 0 || w.quoted == nil {
-		if err := w.write(); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (w *exportWriter) write() error {
-	limit := len(w.entrySizes)
-	for {
-		p := min(limit, len(w.Providers))
-		part := Export{Version: 1, Providers: w.Providers[:p], Shortcuts: w.Shortcuts[:limit-p]}
-		var raw []byte
-		var err error
-		if w.format == "yaml" {
-			raw, err = yaml.Marshal(part)
-		} else {
-			raw, err = json.Marshal(part)
-		}
-		if err != nil {
-			return err
-		}
+	if w.parts {
 		w.quoted, err = jsontext.AppendQuote(w.quoted[:0], raw)
 		if err != nil {
 			return err
 		}
-		if size := len(w.quoted) + len(`{"data":}`); size > MaxImportBytes {
-			if limit <= 1 {
-				return invalid("An entry exceeds the import limit.")
+		// Reserve space for both empty lists, version and the {"data":...}
+		// wrapper. Each entry needs at most one comma in addition to its text.
+		n := len(w.quoted) - 2 + 1
+		const budget = MaxImportBytes - 64
+		if n > budget {
+			return invalid("An entry exceeds the import limit.")
+		}
+		if w.count >= maxImportEntries || w.encoded+n > budget {
+			if err := w.finish(); err != nil {
+				return err
 			}
-			limit = max(1, int(int64(limit)*MaxImportBytes/int64(size)))
-			continue
 		}
-		for _, n := range w.entrySizes[:limit] {
-			w.size -= n
-		}
-		w.entrySizes = w.entrySizes[limit:]
-		w.Providers, w.Shortcuts = w.Providers[p:], w.Shortcuts[limit-p:]
-		return w.emit(w.quoted)
+		w.encoded += n
 	}
+	if w.count == 0 {
+		w.start()
+	}
+	if _, shortcut := item.(Shortcut); shortcut && !w.shortcuts {
+		w.nextList()
+	} else if w.count > 0 && w.format != "yaml" {
+		w.buf = append(w.buf, ',')
+	}
+	w.buf = append(w.buf, raw...)
+	w.count++
+	if !w.parts && len(w.buf) >= 64<<10 {
+		err = w.emit(w.buf)
+		w.buf = w.buf[:0]
+	}
+	return err
+}
+
+func (w *exportWriter) start() {
+	if w.format == "yaml" {
+		w.buf = append(w.buf, "version: 1\nproviders:\n"...)
+	} else {
+		w.buf = append(w.buf, `{"version":1,"providers":[`...)
+	}
+}
+
+func (w *exportWriter) nextList() {
+	w.shortcuts = true
+	if w.format == "yaml" {
+		if w.count == 0 {
+			w.buf = append(w.buf, "  []\n"...)
+		}
+		w.buf = append(w.buf, "shortcuts:\n"...)
+	} else {
+		w.buf = append(w.buf, `],"shortcuts":[`...)
+	}
+}
+
+func (w *exportWriter) finish() error {
+	if w.count == 0 {
+		w.start()
+	}
+	if !w.shortcuts {
+		w.nextList()
+		if w.format == "yaml" {
+			w.buf = append(w.buf, "  []\n"...)
+		}
+	}
+	if w.format != "yaml" {
+		w.buf = append(w.buf, ']', '}')
+	}
+	if !w.parts {
+		return w.emit(w.buf)
+	}
+	var err error
+	w.quoted, err = jsontext.AppendQuote(w.quoted[:0], w.buf)
+	if err != nil {
+		return err
+	}
+	w.buf = w.buf[:0]
+	w.count, w.encoded, w.shortcuts = 0, 0, false
+	return w.emit(w.quoted)
 }
 
 func decodeExport(data string, payload *Export) bool {

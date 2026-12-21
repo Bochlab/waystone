@@ -121,7 +121,7 @@ shortcuts:
 
 A single JSON object with the same fields also works. Use one document and only recognized fields. Providers must already exist or be included in the same administrator import. Each provider key can appear only once, even with different capitalization. Conflicting keys, keywords or aliases roll back the entire file. The seeded `go` provider can be configured during import only while unused and unchanged. The first successful navigation protects it immediately, even while the visit count is zero. Previews and misses leave it available. A matching configured default is reused. For an intentional change, review the search destination in **Providers** first.
 
-Each import accepts up to 10,000 combined entries and **1 MiB after JSON encoding**, including the `data` wrapper. Each account can have 1,000 personal shortcuts. If another import is running, wait for it to finish and try again.
+Each import accepts up to 10,000 combined entries and **1 MiB after JSON encoding**, including the `data` wrapper. Each account can have 1,000 personal shortcuts. One export and one import or preview can run at the same time. If a transfer is busy, wait for it to finish and try again.
 
 For a large transfer, back up the target first. **Export JSON** or **Export YAML** downloads one file when it fits. Otherwise Waystone warns before download and offers numbered version 1 files from a single snapshot. Waystone streams the files to your browser, which holds the set in memory until you leave the page. Save every part from that set. Providers precede the shortcuts that need them. A regular user’s target providers must already exist.
 

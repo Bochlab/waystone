@@ -33,7 +33,7 @@ type Shortcut struct {
 	Favorite bool     `json:"favorite"`
 	Uses     int64    `json:"uses"`
 	Source   string   `json:"source,omitempty" yaml:"-"`
-	Stale    bool     `json:"stale,omitempty" yaml:"-"`
+	Stale    bool     `json:"stale,omitzero" yaml:"-"`
 }
 
 type Resolution struct {

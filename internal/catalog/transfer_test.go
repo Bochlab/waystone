@@ -1,11 +1,15 @@
 package catalog
 
 import (
+	"bytes"
+	"context"
 	"encoding/json/v2"
 	"io"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/bochlab/waystone/internal/auth"
 )
 
 func TestDuplicateImportProviders(t *testing.T) {
@@ -139,30 +143,43 @@ shortcuts:
 	}
 }
 
+func (s Store) Export(ctx context.Context, user auth.User) (Export, error) {
+	var buf bytes.Buffer
+	err := s.WriteExport(ctx, user, "json", false, func(raw []byte) error {
+		_, err := buf.Write(raw)
+		return err
+	})
+	var result Export
+	if err == nil {
+		err = json.Unmarshal(buf.Bytes(), &result)
+	}
+	return result, err
+}
+
 func transferParts(t testing.TB, e Export, format string) []string {
 	t.Helper()
 	var parts []string
-	files := exportWriter{format: format, emit: func(raw []byte) error {
+	files := exportWriter{format: format, parts: true, emit: func(raw []byte) error {
 		var file string
 		check(t, json.Unmarshal(raw, &file))
 		parts = append(parts, file)
 		return nil
 	}}
 	for _, p := range e.Providers {
-		check(t, files.provider(p))
+		check(t, files.add(p))
 	}
 	for _, item := range e.Shortcuts {
-		check(t, files.shortcut(item))
+		check(t, files.add(item))
 	}
 	check(t, files.finish())
 	return parts
 }
 
-func TestExportStreamsBoundedParts(t *testing.T) {
+func TestStreamingExport(t *testing.T) {
 	s := testStore(t, false)
 	ctx := t.Context()
 	var files int
-	check(t, s.ExportParts(ctx, guest, "json", func(raw []byte) error {
+	check(t, s.WriteExport(ctx, guest, "json", true, func(raw []byte) error {
 		files++
 		if string(raw) != `"{\"version\":1,\"providers\":[],\"shortcuts\":[]}"` {
 			t.Fatal("expected an empty version 1 file")
@@ -179,14 +196,33 @@ func TestExportStreamsBoundedParts(t *testing.T) {
  SELECT 'item'||n,'go',printf('item%03d',n),'Item',$1,'[]','',CASE WHEN n=300 THEN 'invalid' ELSE '[]' END FROM seq`,
 		"https://example.org/"+strings.Repeat("x", 4050))
 	check(t, err)
-	err = s.ExportParts(ctx, admin, "json", func(raw []byte) error {
-		if len(raw)+len(`{"data":}`) > MaxImportBytes {
-			t.Fatal("oversized first part")
+	for _, parts := range []bool{false, true} {
+		err = s.WriteExport(ctx, admin, "json", parts, func(raw []byte) error {
+			if len(raw)+len(`{"data":}`) > MaxImportBytes {
+				t.Fatal("oversized first chunk")
+			}
+			return io.ErrClosedPipe
+		})
+		if err != io.ErrClosedPipe {
+			t.Fatalf("export did not stop at the first write: %v", err)
 		}
-		return io.ErrClosedPipe
-	})
-	if err != io.ErrClosedPipe {
-		t.Fatalf("export did not stop at the first write: %v", err)
+	}
+
+	// The legacy download must remain one document across chunk boundaries.
+	_, err = s.DB.Write.Exec("DELETE FROM shortcuts WHERE keyword > 'item020'")
+	check(t, err)
+	for _, format := range []string{"json", "yaml"} {
+		var file bytes.Buffer
+		chunks := 0
+		check(t, s.WriteExport(ctx, admin, format, false, func(raw []byte) error {
+			chunks++
+			_, err := file.Write(raw)
+			return err
+		}))
+		var got Export
+		if chunks < 2 || !decodeExport(file.String(), &got) || got.Version != 1 || len(got.Providers) != 1 || len(got.Shortcuts) != 20 {
+			t.Fatalf("invalid streamed %s download", format)
+		}
 	}
 }
 
