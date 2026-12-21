@@ -6,13 +6,18 @@ import { once } from 'node:events'
 test('sign-in returns to the alias, preserves arguments and keeps misses local', async ({ page, browserName }) => {
   const phone = browserName !== 'firefox'
   if (phone) await page.setViewportSize({ width: 375, height: 740 })
-  const target = createServer((_, response) => response.end('Destination'))
+  let privateHeaders = false
+  const target = createServer(({ headers, url }, response) => {
+    if (url?.startsWith('/?term=')) privateHeaders ||= Boolean(headers.cookie || headers.referer)
+    response.end('Destination')
+  })
   target.listen(0, '127.0.0.1')
   await once(target, 'listening')
   try {
     const address = target.address()
     if (!address || typeof address === 'string') throw new Error('Missing destination port')
-    const destination = 'http://127.0.0.1:' + address.port + '/?term='
+    // Cookies follow a host across ports. Use a different host for the destination.
+    const destination = 'http://localhost:' + address.port + '/?term='
     const password = randomUUID()
     const api = page.request
     expect((await api.post('/api/setup', { data: { username: 'owner', password } })).status()).toBe(204)
@@ -50,9 +55,12 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
       const response = await page.goto(path)
       const redirect = response!.request().redirectedFrom()!
       expect(redirect.redirectedFrom()).toBe(null)
-      expect((await redirect.response())!.status()).toBe(302)
+      const hop = (await redirect.response())!
+      expect(hop.status()).toBe(302)
+      expect(hop.headers()['cache-control']).toBe('no-store')
       expect(response!.url()).toBe(expected)
     }
+    expect(privateHeaders).toBe(false)
   } finally {
     target.close()
   }
