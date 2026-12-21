@@ -60,12 +60,38 @@ async function navigation(base, cold) {
   report([!base ? 'direct' : base === proxy ? 'proxy' : 'redirect', cold ? 'cold' : 'warm'].join('-'), samples)
 }
 
+async function responseSizes() {
+  const context = await browser.newContext()
+  await context.addCookies([cookie])
+  for (const [name, path, status] of [
+    ['hit', '/s/go?q=photos', 302], ['miss', '/s/go?q=phots', 200], ['suggest', '/api/resolve?provider=go&q=phots', 200],
+  ]) {
+    const res = await context.request.get(local(origin) + path, { maxRedirects: 0 })
+    assert.equal(res.status(), status)
+    console.log('body', name, (await res.body()).length)
+  }
+  await context.close()
+}
+
 async function dashboard() {
   const context = await browser.newContext()
   await context.addCookies([cookie])
   const page = await context.newPage()
-  await page.goto(local(origin))
-  await page.getByRole('heading', { name: 'Quick launch' }).waitFor()
+  const loads = []
+  for (let i = 0; i < 3; i++) {
+    await page.goto(local(origin))
+    await page.getByRole('heading', { name: 'Quick launch' }).waitFor({ timeout: 60000 })
+    loads.push(await page.evaluate(() => {
+      const api = performance.getEntriesByType('resource').filter(r => r.name.includes('/api/'))
+      return {
+        requests: api.length,
+        bytes: api.reduce((n,r) => n + r.encodedBodySize, 0),
+        elapsed: api.at(-1).responseEnd - api[0].startTime,
+      }
+    }))
+  }
+  report('initial-dashboard', loads)
+  if (process.env.WAYSTONE_DASHBOARD_ONLY) return context.close()
   const samples = []
   for (let i = 0; i < 10; i++) {
     samples.push(await page.evaluate(async () => {
@@ -75,6 +101,9 @@ async function dashboard() {
       while (performance.now() - start < 30000) {
         const api = performance.getEntriesByType('resource').filter(r => r.name.includes('/api/'))
         if (api.at(-1)?.name.endsWith('/api/session')) {
+          // A changed directory also starts with a session request.
+          await new Promise(resolve => setTimeout(resolve, 20))
+          if (performance.getEntriesByType('resource').filter(r => r.name.includes('/api/')).length !== api.length) continue
           return {
             requests: api.length,
             bytes: api.reduce((n,r) => n + r.encodedBodySize, 0),
@@ -91,10 +120,11 @@ async function dashboard() {
 }
 
 try {
-  for (const base of [null, origin, proxy]) {
+  if (!process.env.WAYSTONE_DASHBOARD_ONLY) for (const base of [null, origin, proxy]) {
     for (const cold of [true, false]) await navigation(base, cold)
   }
   await dashboard()
+  await responseSizes()
 } finally {
   await browser.close()
 }

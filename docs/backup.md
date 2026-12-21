@@ -64,7 +64,7 @@ Check [release support](support.md) and the [upgrade guide](deployment.md#health
 
 At startup Waystone checks `schema_versions` and runs pending schema changes in a transaction. A newer schema stops an older executable from starting. Back up before upgrades. To roll back, restore the matching database and previous executable together.
 
-Schema version 5 adds account suspension. Existing users start active. Restoring an older backup also restores its previous access state. Review suspended accounts and revoke obsolete credentials before reconnecting users.
+Schema version 5 adds account suspension. Existing users start active. Version 6 replaces the provider-only shortcut index with one that also orders directory pages. Allow space and startup time for an index build on large installations. Restoring an older backup also restores its previous access state. Review suspended accounts and revoke obsolete credentials before reconnecting users.
 
 Rehearse on a separate copy. Sign in as an administrator and a regular user, compare shortcut IDs, aliases, favorites and counts, and check that a personal override still takes priority only for its owner. Test rollback independently with the original version and another restore of the pre-upgrade backup. The release workflow rehearses this with synthetic data on both engines. Keep your own tested backup.
 

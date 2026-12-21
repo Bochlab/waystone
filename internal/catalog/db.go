@@ -54,6 +54,10 @@ var migrations = [][]string{
 	{`CREATE INDEX shortcuts_owner ON shortcuts(owner)`},
 	auth.UsernameMigration,
 	auth.SuspensionMigration,
+	{
+		`CREATE INDEX shortcuts_directory ON shortcuts(provider,keyword,(owner IS NULL),id)`,
+		`DROP INDEX shortcuts_provider`,
+	},
 }
 
 func (s Store) Engine() string {

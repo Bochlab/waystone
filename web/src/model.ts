@@ -16,6 +16,7 @@ export interface Session {
   oidcRedirectURI?: string
   mcp: boolean
   user: User | null
+  directoryRevision?: string
 }
 
 export interface Provider {

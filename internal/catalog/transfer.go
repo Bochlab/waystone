@@ -145,7 +145,11 @@ func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts,
 	if err != nil {
 		return counts, err
 	}
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+	scope := user.ID
+	if user.Admin {
+		scope = ""
+	}
+	err = s.transaction(ctx, scope, func(tx *sql.Tx) error {
 		for _, p := range payload.Providers {
 			id := ""
 			if p.Key == "go" {

@@ -40,7 +40,7 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
   const [sound, setSound] = useState(initialSound)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  const [data, setData] = useState<{ providers: Provider[], shortcuts: Shortcut[] }>()
+  const [data, setData] = useState<{ providers: Provider[], shortcuts: Shortcut[], revision?: string }>()
   const [revision, setRevision] = useState(0)
   const refresh = (message: string) => {
     setRevision(n => n + 1)
@@ -51,19 +51,30 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
     const controller = new AbortController()
     const { signal } = controller
     async function load() {
+      const before = revision === 0 ? session : await api<Session>('session', 'GET', undefined, { signal })
+      if (signal.aborted) return
+      if (before.user?.id !== user.id) return onSession(before)
+      if (before.directoryRevision && before.directoryRevision === data?.revision) {
+        onSession(before)
+        setError('')
+        return
+      }
+      const options = { signal, account: user.id }
       const [providers, shortcuts] = await Promise.allSettled([
-        api<Provider[]>('providers', 'GET', undefined, signal), loadShortcuts(signal),
+        api<Provider[]>('providers', 'GET', undefined, options), loadShortcuts(options),
       ])
       if (signal.aborted) return
       // Another tab can switch accounts while pages load. Even a failed
       // refresh must discard the previous account's drafts.
-      const current = await api<Session>('session', 'GET', undefined, signal)
+      const current = await api<Session>('session', 'GET', undefined, { signal })
       if (signal.aborted) return
       onSession(current)
       if (current.user?.id !== user.id) return
       if (providers.status === 'rejected') throw providers.reason
       if (shortcuts.status === 'rejected') throw shortcuts.reason
-      setData({ providers: providers.value, shortcuts: shortcuts.value })
+      // If anything changed mid-load, force the next refresh to fetch again.
+      setData({ providers: providers.value, shortcuts: shortcuts.value,
+        revision: before.directoryRevision === current.directoryRevision ? current.directoryRevision : undefined })
       setError('')
     }
     load().catch(err => { if (!signal.aborted) setError(err.message) })

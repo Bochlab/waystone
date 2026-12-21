@@ -23,7 +23,11 @@ type visits struct {
 }
 
 func NewStore(db *sql.DB) Store {
-	return Store{DB: db, visits: &visits{warnings: rate.NewLimiter(rate.Every(time.Minute), 1)}}
+	return Store{
+		DB:        db,
+		visits:    &visits{warnings: rate.NewLimiter(rate.Every(time.Minute), 1)},
+		revisions: &revisions{tokens: make(map[string]string)},
+	}
 }
 
 // WaitForVisits drains accounting after requests stop, before closing the database.
@@ -68,7 +72,7 @@ func (s Store) writeVisits() {
 		v.mu.Unlock()
 
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		err := s.transaction(ctx, func(tx *sql.Tx) error {
+		err := s.transaction(ctx, "", func(tx *sql.Tx) error {
 			for key, n := range batch {
 				// Lock the provider first, matching the order of cascading renames.
 				var uses int64

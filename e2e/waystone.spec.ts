@@ -227,8 +227,19 @@ bearer_token_env_var = "WAYSTONE_TOKEN"`
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
   await checkDiagnostics()
   await expect(button('Sound effects')).toHaveAttribute('aria-pressed','false')
-  // A background sync can change the directory while Settings is open.
+  // Changes from a second tab invalidate the first tab's directory.
+  const sibling = await page.context().newPage()
+  await sibling.goto('/#shortcuts')
+  const favorite = sibling.getByRole('button', { name: 'Favorite Home NAS', exact: true })
+  await favorite.click()
+  await expect(favorite).toHaveAttribute('aria-pressed', 'true')
+  await go('Shortcuts')
+  await expect(button('Favorite Home NAS')).toHaveAttribute('aria-pressed', 'true')
+  await go('Settings')
+  // Model discovery changes and advance the real directory revision on each refresh.
   const managed = { ...(await saved.json())[0], source: 'kubernetes' }
+  await favorite.click()
+  await expect(favorite).toHaveAttribute('aria-pressed', 'false')
   await page.route('**/api/shortcuts?limit=*', route => route.fulfill({ json: [managed] }))
   await go('Shortcuts')
   await expect(page.getByTitle('Managed by Kubernetes')).toBeVisible()
@@ -236,6 +247,9 @@ bearer_token_env_var = "WAYSTONE_TOKEN"`
   await expect(button('Favorite Home NAS')).toBeVisible()
   await go('Settings')
   managed.stale = true
+  await favorite.click()
+  await expect(favorite).toHaveAttribute('aria-pressed', 'true')
+  await sibling.close()
   await go('Shortcuts')
   await expect(page.getByRole('button', { name: /Home NAS Unavailable/ })).toBeDisabled()
   await expect(button('Remove Home NAS')).toBeVisible()

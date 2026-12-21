@@ -70,7 +70,7 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	})
 	r.Get("/waystone.svg", files.ServeHTTP)
 	r.Get("/licenses.txt", files.ServeHTTP)
-	accounts.Routes(r)
+	accounts.Routes(r, store.Revision)
 	r.Get("/s/{provider}", s.resolve)
 	r.Get("/api/resolve", s.resolve)
 	r.Get("/api/diagnostics", s.protectedAdmin(func(w http.ResponseWriter, r *http.Request, session auth.Session) {
@@ -190,6 +190,10 @@ func (s server) signedIn(fn func(http.ResponseWriter, *http.Request, auth.Sessio
 			httpjson.Error(w, 401, "Sign in first.")
 			return
 		}
+		if account := r.Header.Get("X-Waystone-Account"); account != "" && account != session.User.ID {
+			httpjson.Error(w, 409, "Account changed. Reload the directory.")
+			return
+		}
 		fn(w, r, session)
 	}
 }
@@ -267,6 +271,16 @@ func (s server) shortcuts(w http.ResponseWriter, r *http.Request, user auth.User
 		}
 		if err != nil {
 			httpjson.Error(w, 400, "Use whole numbers for limit and offset.")
+			return
+		}
+		if q.Has("after") {
+			after := q.Get("after")
+			if after == "" || len(after) > 128 || q.Has("offset") || q.Has("q") {
+				httpjson.Error(w, 400, "Supply the last ID without q or offset.")
+				return
+			}
+			result, err := s.store.ShortcutsAfter(r.Context(), user, after, limit)
+			respond(w, result, err)
 			return
 		}
 		result, err := s.store.ShortcutsPage(r.Context(), user, q.Get("q"), limit, offset)

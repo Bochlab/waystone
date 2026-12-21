@@ -63,14 +63,15 @@ type User struct {
 }
 
 type Session struct {
-	SetupRequired    bool   `json:"setupRequired"`
-	SetupKeyRequired bool   `json:"setupKeyRequired"`
-	Open             bool   `json:"open"`
-	Anonymous        bool   `json:"anonymous"`
-	OIDC             bool   `json:"oidc"`
-	OIDCRedirectURI  string `json:"oidcRedirectURI,omitempty"`
-	MCP              bool   `json:"mcp"`
-	User             *User  `json:"user"`
+	SetupRequired     bool   `json:"setupRequired"`
+	SetupKeyRequired  bool   `json:"setupKeyRequired"`
+	Open              bool   `json:"open"`
+	Anonymous         bool   `json:"anonymous"`
+	OIDC              bool   `json:"oidc"`
+	OIDCRedirectURI   string `json:"oidcRedirectURI,omitempty"`
+	MCP               bool   `json:"mcp"`
+	User              *User  `json:"user"`
+	DirectoryRevision string `json:"directoryRevision,omitempty"`
 }
 
 type Service struct {
@@ -115,8 +116,10 @@ func New(ctx context.Context, db *sql.DB, baseURL string) (*Service, error) {
 	return s, nil
 }
 
-func (s *Service) Routes(r chi.Router) {
-	r.Get("/api/session", s.session)
+func (s *Service) Routes(r chi.Router, revision func(string) string) {
+	r.Get("/api/session", func(w http.ResponseWriter, r *http.Request) {
+		s.session(w, r, revision)
+	})
 	r.Post("/api/setup", s.setup)
 	r.Post("/api/login", s.login)
 	r.Post("/api/logout", s.logout)
@@ -225,11 +228,14 @@ func (s *Service) Session(r *http.Request) (Session, error) {
 	return session, err
 }
 
-func (s *Service) session(w http.ResponseWriter, r *http.Request) {
+func (s *Service) session(w http.ResponseWriter, r *http.Request, revision func(string) string) {
 	session, err := s.Session(r)
 	if err != nil {
 		failure(w, err)
 		return
+	}
+	if session.User != nil && revision != nil {
+		session.DirectoryRevision = revision(session.User.ID)
 	}
 	if session.User != nil && session.User.Admin {
 		session.OIDCRedirectURI = s.oidc.client.RedirectURL

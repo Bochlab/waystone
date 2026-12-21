@@ -76,9 +76,13 @@ The server enforces same-origin browser writes. The encoded JSON body is limited
 
 Provider fields are `key`, `name`, `enabled` and `template`. Leave the template empty for suggestions or use an HTTP(S) search URL containing `{q}`. A shortcut takes `provider` (key), `keyword`, `name`, `url`, optional `category`, string arrays `aliases` and `tags`, and booleans `personal` and `favorite`. The server assigns `id` and `uses`. Keywords, aliases and provider keys use 1–64 ASCII letters, digits, dots, underscores and hyphens, starting with a letter or digit. They are saved lowercase. Use at most 20 tags and 20 aliases. Names are at most 120 bytes, categories and tags 64 bytes, URLs and queries 4096 bytes. URL placeholders can only appear after the host. [Template examples](shortcuts.md#url-parameters).
 
+For an unfiltered walk, use `?limit=500&after=LAST_ID` instead of an offset after the first page. Supply the final visible item ID from the preceding page. Omit `q` and `offset`. A missing or no-longer-visible position returns 409. Restart the walk after a concurrent change.
+
 ### Browser sessions
 
 `GET /api/session` returns `setupRequired`, `setupKeyRequired`, `open`, `anonymous`, `oidc`, `mcp` and either a `user` or `null`. The user has `id`, `username`, `admin`, `owner`, `local` and `suspended` fields. Administrators also receive `oidcRedirectURI` when a public origin is configured. In open mode, visitors have owner access. Anonymous resolution grants access only to shared destinations and provider fallbacks, without suggestions.
+
+Signed-in sessions include an opaque `directoryRevision`. The dashboard compares this value and the account ID with its in-memory directory when the tab returns. It always checks the current session. A restart, eviction or relevant write requires a fresh fetch. The dashboard sends `X-Waystone-Account` with directory requests to reject pages for a different account (409). This optional consistency check never grants access.
 
 Use a same-origin browser session for account management. API tokens cannot change accounts or issue new tokens.
 

@@ -54,7 +54,7 @@ func exercise(t *testing.T, dsn string) {
 	client.Timeout = 5 * time.Second
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	client.Jar, _ = cookiejar.New(nil)
-	token := ""
+	token, account := "", ""
 	request := func(method, path, body string, status int) string {
 		t.Helper()
 		r, err := http.NewRequest(method, ts.URL+path, strings.NewReader(body))
@@ -62,6 +62,7 @@ func exercise(t *testing.T, dsn string) {
 			t.Fatal(err)
 		}
 		r.Header.Set("Accept", "application/json, text/event-stream")
+		r.Header.Set("X-Waystone-Account", account)
 		if method == "POST" || method == "PUT" {
 			r.Header.Set("Content-Type", "application/json")
 		}
@@ -112,6 +113,9 @@ func exercise(t *testing.T, dsn string) {
 	request("POST", "/api/import", `{"data":"`+strings.Repeat(" ", catalog.MaxImportBytes)+`"}`, 413)
 	request("POST", "/api/import?preview=false", `{"data":"version: 1"}`, 400)
 	request("POST", "/api/import", `{"data":"version: 1"}`, 200)
+	account = "different-account"
+	get("/api/shortcuts", 409)
+	account = ""
 	dbName := "SQLite"
 	if dsn != "" {
 		dbName = "PostgreSQL"
@@ -127,7 +131,7 @@ func exercise(t *testing.T, dsn string) {
 	}
 	request("POST", "/api/shortcuts", `{"name":"NAS","keyword":"nas","url":"http://storage.local","aliases":["files"]}`, 200)
 	request("POST", "/api/shortcuts", `{"name":"Lab","keyword":"lab","url":"http://lab.local","personal":true}`, 200)
-	for _, query := range []string{"limit=0", "limit=501", "limit=a", "offset=-1", "offset=a"} {
+	for _, query := range []string{"limit=0", "limit=501", "limit=a", "offset=-1", "offset=a", "after=", "after=x&q=nas", "after=x&offset=0"} {
 		get("/api/shortcuts?"+query, 400)
 	}
 	if page := get("/api/shortcuts?limit=1&offset=1", 200); strings.Contains(page, "lab.local") || !strings.Contains(page, "storage.local") {

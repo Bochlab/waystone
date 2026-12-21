@@ -3,9 +3,9 @@ import { expect, test, type Page } from '@playwright/test'
 const admin = { id: 'admin', username: 'Jane', admin: true, local: true, owner: true }
 const member = { id: 'member', username: 'Alex', admin: false, local: true, owner: false }
 
-async function directory(page: Page) {
-  const state = { user: admin as typeof admin | null, provider: 'lab', unavailable: false }
-  await page.route('**/api/session', route => route.fulfill({ json: { user: state.user } }))
+async function directory(page: Page, revision?: string) {
+  const state = { user: admin as typeof admin | null, provider: 'lab', unavailable: false, revision }
+  await page.route('**/api/session', route => route.fulfill({ json: { user: state.user, directoryRevision: state.revision } }))
   await page.route('**/api/providers', route => route.fulfill({ json: [
     { id: 'lab', key: state.provider, name: 'Lab', enabled: true },
   ] }))
@@ -23,6 +23,25 @@ async function directory(page: Page) {
 function returnToTab(page: Page) {
   return page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
 }
+
+test('an unchanged tab rechecks the account without downloading the directory', async ({ page }) => {
+  const state = await directory(page, 'a')
+  await expect(page.getByRole('button', { name: 'Edit Photos' })).toBeVisible()
+  const calls: string[] = []
+  page.on('request', r => { if (r.url().includes('/api/')) calls.push(new URL(r.url()).pathname) })
+  state.user = { ...admin, username: 'Updated' }
+  await returnToTab(page)
+  await expect(page.getByText('Updated', { exact: true })).toBeVisible()
+  expect(calls).toEqual(['/api/session'])
+  state.revision = 'b'
+  state.provider = 'home'
+  await returnToTab(page)
+  await expect(page.getByText('home photos')).toBeVisible()
+  state.user = member
+  await returnToTab(page)
+  await expect(page.getByText('Alex', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit Photos' })).toHaveCount(0)
+})
 
 test('changing accounts in another tab closes editors and drops administrator controls even during a directory outage', async ({ page }) => {
   const state = await directory(page)

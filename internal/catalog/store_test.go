@@ -317,3 +317,55 @@ func BenchmarkResolve(b *testing.B) {
 		}
 	}
 }
+
+func TestDirectoryRevision(t *testing.T) {
+	s := testStore(t, false)
+	ctx := t.Context()
+	a, b := s.Revision(admin.ID), s.Revision(guest.ID)
+	if a == b || a == "" || b == "" {
+		t.Fatal("revisions must be account-specific")
+	}
+	item := Shortcut{Provider: "go", Keyword: "docs", Name: "Docs", URL: "https://docs.example.org", Personal: true}
+	private, err := s.SaveShortcut(ctx, guest, "", item)
+	check(t, err)
+	if s.Revision(admin.ID) != a || s.Revision(guest.ID) == b {
+		t.Fatal("private change invalidated the wrong directory")
+	}
+	b = s.Revision(guest.ID)
+	_, err = s.SaveShortcut(ctx, guest, "", item)
+	status(t, err, 409)
+	_, err = s.Resolve(ctx, guest, "go", item.Keyword, false)
+	check(t, err)
+	if s.Revision(guest.ID) != b {
+		t.Fatal("preview or failed write invalidated the directory")
+	}
+	check(t, s.DeleteShortcut(ctx, guest, private.ID))
+	if s.Revision(guest.ID) == b || s.Revision(admin.ID) != a {
+		t.Fatal("private deletion invalidated the wrong directory")
+	}
+	item.Personal = false
+	items := []DiscoveredShortcut{{Key: "one", Shortcut: item}}
+	_, err = s.SyncDiscovered(ctx, "docker", items)
+	check(t, err)
+	if s.Revision(admin.ID) == a {
+		t.Fatal("discovery missed")
+	}
+	a = s.Revision(admin.ID)
+	_, err = s.SyncDiscovered(ctx, "docker", items)
+	check(t, err)
+	if s.Revision(admin.ID) != a {
+		t.Fatal("unchanged sync invalidated the directory")
+	}
+	_, err = s.Resolve(ctx, guest, "go", item.Keyword, true)
+	check(t, err)
+	s.WaitForVisits()
+	if s.Revision(admin.ID) == a {
+		t.Fatal("usage change missed")
+	}
+	for i := range 1100 {
+		s.Revision(strconv.Itoa(i))
+	}
+	if len(s.revisions.tokens) > 1024 {
+		t.Fatal("unbounded directory revisions")
+	}
+}

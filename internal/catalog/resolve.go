@@ -64,12 +64,16 @@ func (s Store) Resolve(ctx context.Context, user auth.User, provider, input stri
 }
 
 func (s Store) suggestions(ctx context.Context, user auth.User, provider, q string) ([]Shortcut, error) {
-	// Suggestions launch by keyword. Exclude destinations hidden by personal overrides.
+	threshold := max(2, len(q)/3)
+	// Skip impossible edit distances before sorting and decoding full rows.
+	// Long prefixes and aliases still qualify. Exclude shadowed destinations.
 	rows, err := s.DB.QueryContext(ctx, "SELECT "+shortcutColumns+` FROM shortcuts s
- WHERE (s.owner IS NULL OR s.owner=$1) AND s.provider=$2 AND NOT s.stale AND NOT EXISTS (
+ WHERE (s.owner IS NULL OR s.owner=$1) AND s.provider=$2 AND NOT s.stale
+ AND (s.aliases<>'[]' OR length(s.keyword) BETWEEN $3 AND $4 OR substr(s.keyword,1,length($5))=$5)
+ AND NOT EXISTS (
  SELECT 1 FROM keywords k WHERE k.provider=s.provider AND k.keyword=s.keyword
  AND k.scope=$1 AND k.shortcut<>s.id)
- ORDER BY s.uses DESC,s.keyword,s.owner IS NULL,s.id`, user.ID, provider)
+ ORDER BY s.uses DESC,s.keyword,s.owner IS NULL,s.id`, user.ID, provider, len(q)-threshold, len(q)+threshold, q)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +97,7 @@ func (s Store) suggestions(ctx context.Context, user auth.User, provider, q stri
 			}
 			score = min(score, distance(q, k))
 		}
-		if score > max(2, len(q)/3) {
+		if score > threshold {
 			continue
 		}
 		// Rows arrive in tie-break order. Keep only the five closest matches.

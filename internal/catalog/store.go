@@ -9,20 +9,55 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 
 	"github.com/bochlab/waystone/internal/auth"
 )
 
 type Store struct {
-	DB     *sql.DB
-	visits *visits
+	DB        *sql.DB
+	visits    *visits
+	revisions *revisions
+}
+
+// Only opaque refresh tokens live here. Evicting one costs a full dashboard
+// refresh. The redirect and authorization paths always read the database.
+type revisions struct {
+	mu     sync.Mutex
+	tokens map[string]string
+}
+
+func (s Store) Revision(user string) string {
+	r := s.revisions
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if token := r.tokens[user]; token != "" {
+		return token
+	}
+	if len(r.tokens) >= 1024 {
+		clear(r.tokens)
+	}
+	token := rand.Text()
+	r.tokens[user] = token
+	return token
+}
+
+func (s Store) changed(scope string) {
+	r := s.revisions
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if scope == "" {
+		clear(r.tokens)
+	} else {
+		delete(r.tokens, scope)
+	}
 }
 
 type reader interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
-func (s Store) transaction(ctx context.Context, fn func(*sql.Tx) error) error {
+func (s Store) transaction(ctx context.Context, scope string, fn func(*sql.Tx) error) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -35,7 +70,11 @@ func (s Store) transaction(ctx context.Context, fn func(*sql.Tx) error) error {
 		}
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.changed(scope)
+	return nil
 }
 
 func providers(ctx context.Context, db reader) ([]Provider, error) {
@@ -61,7 +100,7 @@ func (s Store) SaveProvider(ctx context.Context, user auth.User, id string, p Pr
 	if !user.Admin {
 		return Provider{}, forbidden
 	}
-	err := s.transaction(ctx, func(tx *sql.Tx) error { return saveProvider(ctx, tx, id, &p) })
+	err := s.transaction(ctx, "", func(tx *sql.Tx) error { return saveProvider(ctx, tx, id, &p) })
 	if err == nil {
 		slog.Info("catalog changed", "action", "provider.save", "actor", user.ID, "target", p.ID)
 	}
@@ -114,6 +153,7 @@ func (s Store) DeleteProvider(ctx context.Context, user auth.User, id string) er
 		}
 		return &Problem{409, "Move or delete all shortcuts under this provider first."}
 	}
+	s.changed("")
 	slog.Info("catalog changed", "action", "provider.delete", "actor", user.ID, "target", id)
 	return nil
 }
@@ -140,6 +180,15 @@ const MaxPageSize = 500
 
 // ShortcutsPage returns up to limit matches after skipping offset matching rows.
 func (s Store) ShortcutsPage(ctx context.Context, user auth.User, query string, limit, offset int) ([]Shortcut, error) {
+	return s.shortcutsPage(ctx, user, query, limit, offset, "")
+}
+
+// ShortcutsAfter continues a directory walk from the last visible ID.
+func (s Store) ShortcutsAfter(ctx context.Context, user auth.User, after string, limit int) ([]Shortcut, error) {
+	return s.shortcutsPage(ctx, user, "", limit, 0, after)
+}
+
+func (s Store) shortcutsPage(ctx context.Context, user auth.User, query string, limit, offset int, after string) ([]Shortcut, error) {
 	if limit < 1 || limit > MaxPageSize || offset < 0 {
 		return nil, invalid(fmt.Sprintf("Use a limit of 1–%d and a non-negative offset.", MaxPageSize))
 	}
@@ -147,11 +196,32 @@ func (s Store) ShortcutsPage(ctx context.Context, user auth.User, query string, 
 		return nil, invalid("Use at most 4096 bytes of plain text for search.")
 	}
 	terms := strings.Fields(strings.ToLower(query))
-	sqlText := "SELECT " + shortcutColumns + " FROM shortcuts s WHERE s.owner IS NULL OR s.owner=$1" + shortcutOrder
+	// NULL owners are shared. A single predicate lets both engines walk the
+	// directory index in order instead of sorting two sets on every page.
+	sqlText := "SELECT " + shortcutColumns + " FROM shortcuts s WHERE COALESCE(s.owner=$1,TRUE)"
 	args := []any{user.ID}
+	if after != "" {
+		// Binding the position lets SQLite seek by provider and keyword. A
+		// row-valued subquery only seeks by provider, often the entire directory.
+		var provider, keyword string
+		var shared bool
+		err := s.DB.QueryRowContext(ctx, `SELECT provider,keyword,owner IS NULL FROM shortcuts
+ WHERE id=$1 AND (owner IS NULL OR owner=$2)`, after, user.ID).Scan(&provider, &keyword, &shared)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, &Problem{409, "Directory changed. Reload the page."}
+		}
+		if err != nil {
+			return nil, err
+		}
+		sqlText += ` AND (s.provider,s.keyword,(s.owner IS NULL),s.id) > ($3,$4,$5,$6)`
+		args = append(args, limit, provider, keyword, shared, after)
+	}
+	sqlText += shortcutOrder
 	// Text search applies the offset after matching to preserve Unicode case folding
 	// and the same tag and alias semantics on both databases.
-	if len(terms) == 0 {
+	if after != "" {
+		sqlText += " LIMIT $2"
+	} else if len(terms) == 0 {
 		sqlText += " LIMIT $2 OFFSET $3"
 		args = append(args, limit, offset)
 		offset = 0
@@ -190,7 +260,12 @@ nextItem:
 }
 
 func (s Store) SaveShortcut(ctx context.Context, user auth.User, id string, item Shortcut) (Shortcut, error) {
-	err := s.transaction(ctx, func(tx *sql.Tx) error { return saveShortcut(ctx, tx, user, id, &item) })
+	scope := ""
+	// An admin editing an existing item may be converting a shared entry.
+	if item.Personal && (id == "" || !user.Admin) {
+		scope = user.ID
+	}
+	err := s.transaction(ctx, scope, func(tx *sql.Tx) error { return saveShortcut(ctx, tx, user, id, &item) })
 	if err == nil && user.Admin {
 		slog.Info("catalog changed", "action", "shortcut.save", "actor", user.ID, "target", item.ID)
 	}
@@ -311,14 +386,16 @@ func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, it
 }
 
 func (s Store) DeleteShortcut(ctx context.Context, user auth.User, id string) error {
-	result, err := s.DB.ExecContext(ctx, `DELETE FROM shortcuts WHERE id=$1 AND (source='' OR stale)
- AND (owner=$2 OR (owner IS NULL AND $3))`, id, user.ID, user.Admin)
+	var scope string
+	err := s.DB.QueryRowContext(ctx, `DELETE FROM shortcuts WHERE id=$1 AND (source='' OR stale)
+ AND (owner=$2 OR (owner IS NULL AND $3)) RETURNING COALESCE(owner,'')`, id, user.ID, user.Admin).Scan(&scope)
+	if errors.Is(err, sql.ErrNoRows) {
+		return missing
+	}
 	if err != nil {
 		return err
 	}
-	if n, _ := result.RowsAffected(); n == 0 {
-		return missing
-	}
+	s.changed(scope)
 	if user.Admin {
 		slog.Info("catalog changed", "action", "shortcut.delete", "actor", user.ID, "target", id)
 	}
@@ -335,7 +412,7 @@ func favorite(ctx context.Context, tx *sql.Tx, user, id string, value bool) erro
 }
 
 func (s Store) Favorite(ctx context.Context, user auth.User, id string, value bool) error {
-	return s.transaction(ctx, func(tx *sql.Tx) error {
+	return s.transaction(ctx, user.ID, func(tx *sql.Tx) error {
 		var visible bool
 		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM shortcuts WHERE id=$1 AND (owner IS NULL OR owner=$2))", id, user.ID).Scan(&visible); err != nil {
 			return err

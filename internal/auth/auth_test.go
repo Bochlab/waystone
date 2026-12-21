@@ -106,7 +106,7 @@ func newBrowser(t *testing.T, db *sql.DB) browser {
 		t.Fatal(err)
 	}
 	router := chi.NewRouter()
-	service.Routes(router)
+	service.Routes(router, nil)
 	return browser{t: t, app: router, service: service}.fresh()
 }
 

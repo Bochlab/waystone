@@ -49,11 +49,13 @@ func (s Store) applyDiscovery(ctx context.Context, source string, wanted map[str
 	if err != nil {
 		return 0, err
 	}
+	changed := false
 	// Release old keywords first so two resources can exchange names.
 	for k, old := range current {
 		if old.Stale || old.Keyword == wanted[k].Keyword {
 			continue
 		}
+		changed = true
 		if _, err := tx.ExecContext(ctx, "UPDATE shortcuts SET stale=TRUE WHERE id=$1", old.ID); err != nil {
 			return 0, err
 		}
@@ -79,6 +81,7 @@ func (s Store) applyDiscovery(ctx context.Context, source string, wanted map[str
 				continue
 			}
 		}
+		changed = true
 		id := old.ID
 		if id == "" {
 			id = rand.Text()
@@ -97,7 +100,13 @@ func (s Store) applyDiscovery(ctx context.Context, source string, wanted map[str
 			}
 		}
 	}
-	return skipped, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	if changed {
+		s.changed("")
+	}
+	return skipped, nil
 }
 
 func discoverySnapshot(items []DiscoveredShortcut) map[string]Shortcut {

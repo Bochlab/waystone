@@ -136,6 +136,19 @@ func exercisePages(t *testing.T, s Store) {
 			t.Fatalf("wanted %s at offset %d, got %v", id, 6+i, page)
 		}
 	}
+	all, err := s.ShortcutsPage(ctx, guest, "", MaxPageSize, 0)
+	check(t, err)
+	for i, item := range all {
+		next, err := s.ShortcutsAfter(ctx, guest, item.ID, 2)
+		check(t, err)
+		if !reflect.DeepEqual(next, all[i+1:min(i+3, len(all))]) {
+			t.Fatalf("cursor skipped entry after %d", i)
+		}
+		if item.Personal {
+			_, err = s.ShortcutsAfter(ctx, admin, item.ID, 2)
+			status(t, err, 409)
+		}
+	}
 	for _, bounds := range [][2]int{{0, 0}, {-1, 0}, {MaxPageSize + 1, 0}, {2, -1}} {
 		_, err := s.ShortcutsPage(ctx, guest, "", bounds[0], bounds[1])
 		status(t, err, 400)
@@ -165,5 +178,18 @@ func exerciseSuggestions(t *testing.T, s Store) {
 	}
 	if !reflect.DeepEqual(got, []string{"labz", "other", "labc", "labd", "labs"}) {
 		t.Fatalf("unexpected suggestions %v", got)
+	}
+	for _, item := range []Shortcut{
+		{Keyword: "a-long-prefix-match"},
+		{Keyword: "unrelated-name", Aliases: []string{"a-long-alias"}},
+	} {
+		item.Provider, item.Name, item.URL = "go", item.Keyword, "https://example.org/"
+		_, err := s.SaveShortcut(ctx, admin, "", item)
+		check(t, err)
+	}
+	res, err = s.Resolve(ctx, guest, "go", "a-long", false)
+	check(t, err)
+	if len(res.Suggestions) != 2 || res.Suggestions[0].Keyword != "a-long-prefix-match" || res.Suggestions[1].Keyword != "unrelated-name" {
+		t.Fatal("long prefix or alias omitted", res.Suggestions)
 	}
 }
