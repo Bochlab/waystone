@@ -318,6 +318,18 @@ func BenchmarkResolve(b *testing.B) {
 	}
 }
 
+func TestVisitCapacity(t *testing.T) {
+	s := NewStore(nil)
+	s.visits.running = true // Hold the batch without starting a database worker.
+	for i := range 1025 {
+		s.count(visit{"go", strconv.Itoa(i)})
+	}
+	s.count(visit{"go", "0"})
+	if len(s.visits.pending) != 1024 || s.visits.dropped != 1 || s.visits.pending[visit{"go", "0"}] != 2 {
+		t.Fatal("full batches should coalesce existing pairs and drop only new ones")
+	}
+}
+
 func TestDirectoryRevision(t *testing.T) {
 	s := testStore(t, false)
 	ctx := t.Context()

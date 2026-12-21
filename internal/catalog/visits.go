@@ -16,6 +16,7 @@ type visit struct{ provider, shortcut string }
 type visits struct {
 	mu       sync.Mutex
 	pending  map[visit]int64
+	dropped  int64
 	running  bool
 	worker   sync.WaitGroup
 	failed   atomic.Uint64
@@ -34,8 +35,9 @@ func (s Store) count(key visit) {
 		v.pending = make(map[visit]int64)
 	}
 	if len(v.pending) >= 1024 && v.pending[key] == 0 {
+		// Let the worker log overload. Even a warning can block on I/O.
+		v.dropped++
 		v.mu.Unlock()
-		v.failure(1)
 		return
 	}
 	v.pending[key]++
@@ -46,21 +48,14 @@ func (s Store) count(key visit) {
 	v.mu.Unlock()
 }
 
-func (v *visits) failure(n int64) {
-	v.failed.Add(uint64(n))
-	if v.warnings.Allow() {
-		slog.Warn("Visit counts lost. Check database availability and write load.")
-	}
-}
-
 // One worker coalesces bursts. Never hold the request-side lock during I/O.
 func (s Store) writeVisits() {
 	v := s.visits
 	for {
 		time.Sleep(25 * time.Millisecond)
 		v.mu.Lock()
-		batch := v.pending
-		v.pending = nil
+		batch, lost := v.pending, v.dropped
+		v.pending, v.dropped = nil, 0
 		v.mu.Unlock()
 
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -87,11 +82,15 @@ func (s Store) writeVisits() {
 		})
 		cancel()
 		if err != nil {
-			var lost int64
 			for _, n := range batch {
 				lost += n
 			}
-			v.failure(lost)
+		}
+		if lost > 0 {
+			v.failed.Add(uint64(lost))
+			if v.warnings.Allow() {
+				slog.Warn("Visit counts lost. Check database availability and write load.")
+			}
 		}
 		v.mu.Lock()
 		if len(v.pending) == 0 {
