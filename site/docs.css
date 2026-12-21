@@ -39,6 +39,7 @@ article li{padding-left:5px;margin-bottom:9px}
 article li::marker{color:var(--aqua);font-weight:bold}
 article b,article strong{color:white}
 article img{display:block;width:100%;height:auto;border:1px solid var(--rule);border-radius:10px}
+article .diagram{max-width:540px;margin:24px auto}
 article blockquote{margin-inline:0;padding:14px 20px;border-radius:0 6px 6px 0;border-left:3px solid var(--aqua);background:var(--bottom)}
 article blockquote p:last-child{margin:0}
 article a[href^="https://"]:not([download])::after{content:" ↗";font-size:.82em;white-space:nowrap}

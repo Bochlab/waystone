@@ -54,7 +54,7 @@ In Waystone, expand **Managed Chrome & Google Workspace** on the setup page. Cop
 
 In the Google Admin console, select **Devices → Chrome → Settings → Users & browsers**. Choose a test organizational unit or group. Find **Site search** and enter the name, shortcut and URL from each array item into its corresponding field. Review user overrides and existing keyword collisions before expanding the rollout. Save and reload policies from `chrome://policy`. Confirm the effective policy and test a shortcut with a managed profile. See [Google’s policy guide](https://support.google.com/chrome/a/answer/2657289).
 
-Browser configuration and sign-in are separate. To use Workspace identities through Authentik, see [the SSO guide](authentik.md).
+Browser configuration and sign-in are separate. To use Workspace identities through Authentik, see [the Authentik example](authentik.md#optional-upstream-identity-source).
 
 ## How resolution works
 

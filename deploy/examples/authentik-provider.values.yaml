@@ -1,0 +1,11 @@
+# Merge into the Authentik chart values, preserving other blueprints and env entries.
+blueprints:
+  secrets:
+    - waystone-blueprint
+global:
+  env:
+    - name: WAYSTONE_OIDC_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: waystone-client
+          key: WAYSTONE_OIDC_CLIENT_SECRET

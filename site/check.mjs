@@ -27,6 +27,9 @@ function check(from, href) {
 for (const [from, { html }] of pages) {
   for (const [, href] of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) check(from, href)
 }
+for (const path of globSync('diagram-*.svg')) {
+  assert.doesNotMatch(read(path), /@import|<script\b|(?:href|src)="https?:/, 'Diagrams must work offline')
+}
 const entries = JSON.parse(read('search.json'))
 for (const item of entries) check('index.html', item.url)
 console.log(`Verified links in ${pages.size} pages and ${entries.length} search results.`)

@@ -1,0 +1,6 @@
+baseURL: https://go.example.com
+oidc:
+  enabled: true
+  issuer: https://id.example.com/realms/homelab
+  clientID: waystone
+  existingSecret: waystone-secrets

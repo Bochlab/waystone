@@ -3,6 +3,7 @@ import { hash } from 'node:crypto'
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import icons from '@primer/octicons'
+import { renderMermaidSVG } from 'beautiful-mermaid'
 import hljs from 'highlight.js'
 import bash from 'highlight.js/lib/languages/bash'
 import { Marked } from 'marked'
@@ -30,6 +31,19 @@ const languages = {
 function highlight(text, lang) {
   const language = { dotenv: 'ini', service: 'ini', mod: 'go' }[lang] || lang
   return hljs.getLanguage(language) ? hljs.highlight(text, { language }).value : escape(text)
+}
+
+function diagram(text, root) {
+  const alt = text.match(/^\s*accDescr:\s*(.+)$/m)?.[1]
+  assert.ok(alt, 'Add an accDescr to the Mermaid diagram')
+  // Keep the SVG self-contained. The renderer normally imports a remote web font.
+  const svg = renderMermaidSVG(text, {
+    bg: '#080f28', fg: '#f5f8ff', surface: '#193575', border: '#94baff',
+    line: '#a4bfff', accent: '#78f5ea', muted: '#e7eeff',
+  }).replace(/@import [^\n]+/g, '').replace('</style>', read('diagram.css') + '</style>')
+  const filename = 'diagram-' + hash('sha256', svg).slice(0, 10) + '.svg'
+  writeFileSync(out + '/' + filename, svg)
+  return `<img class="diagram" src="${root}${filename}" alt="${escape(alt)}">`
 }
 
 const palette = `<label class="palette">Window color
@@ -62,6 +76,7 @@ copyFileSync('node_modules/@fontsource-variable/inter/files/inter-latin-wght-nor
 writeFileSync(out + '/licenses.txt', read('../web/public/licenses.txt') +
   '\nGitHub Octicons\n' + read('node_modules/@primer/octicons/LICENSE') +
   '\nHighlight.js\n' + read('node_modules/highlight.js/LICENSE') +
+  '\nBeautiful Mermaid\n' + read('node_modules/beautiful-mermaid/LICENSE') +
   '\nProxmox Community Scripts\n' + read('../deploy/proxmox/LICENSE'))
 
 const proxmox = readme.match(/^bash -c .+proxmox\.sh.+$/m)[0]
@@ -88,11 +103,12 @@ const groups = {
     ['proxmox', 'Proxmox VE', 'server'],
     ['kubernetes', 'Kubernetes', 'stack'],
     ['discovery', 'Automatic discovery', 'broadcast'],
-    ['authentik', 'Single sign-on', 'lock'],
+    ['sso', 'Single sign-on', 'lock'],
     ['backup', 'Backup and restore', 'database'],
   ],
   Reference: [
     ['api', 'API and MCP', 'terminal'],
+    ['authentik', 'Authentik setup', 'key'],
     ['examples', 'Example files', 'file-code'],
     ['license', 'License and credits', 'law'],
   ],
@@ -100,7 +116,8 @@ const groups = {
 const guides = Object.values(groups).flat()
 const files = [
   'compose.yaml', 'deploy/proxmox.sh', 'deploy/install.sh', 'deploy/update.sh', 'deploy/systemd/waystone.service',
-  ...['ingress.values', 'authentik.values', 'argocd', 'cilium', 'cilium.values', 'cloudnativepg',
+  ...['ingress.values', 'keycloak.values', 'authentik.values', 'authentik-blueprint', 'authentik-provider.values',
+    'argocd', 'cilium', 'cilium.values', 'cloudnativepg',
     'cloudnativepg.values', 'discovery.values', 'docker-discovery', 'infisical', 'longhorn.values', 'talos'].map(name => `deploy/examples/${name}.yaml`),
   'go.mod',
 ]
@@ -121,7 +138,7 @@ ${read('../LICENSE').replaceAll(/([^\n])\n(?=[^\n])/g, '$1 ')}
 
 ## Credits
 
-Waystone uses window styling adapted from Materia UI and a button adapted from shadcn/ui. The interface uses Jersey 10 and Inter. The documentation site uses GitHub Octicons and Highlight.js.
+Waystone uses window styling adapted from Materia UI and a button adapted from shadcn/ui. The interface uses Jersey 10 and Inter. The documentation site uses GitHub Octicons, Highlight.js and Beautiful Mermaid.
 
 [Download the full license notices](../../licenses.txt) for these projects, bundled dependencies and the Proxmox VE helper.`,
   examples: `# Example files
@@ -177,6 +194,7 @@ for (const [index, [key, label]] of guides.entries()) {
         return `<h${depth} id="${id}"><a href="#${id}">${this.parser.parseInline(tokens)}</a></h${depth}>`
       },
       code({ text, lang = 'text' }) {
+        if (lang === 'mermaid') return diagram(text, root)
         const glyph = lang === 'sh' || lang === 'powershell' ? 'terminal' : 'file-code'
         return `<div class="code"><div><span>${icon(glyph)}${escape(languages[lang] || lang)}</span><button data-copy>Copy</button></div><pre><code>${highlight(text, lang)}</code></pre></div>`
       },
@@ -196,6 +214,7 @@ for (const [index, [key, label]] of guides.entries()) {
     if (token.type === 'heading') {
       search.push({ page: label, heading: token.text, url: url + (token.depth === 1 ? '' : '#' + slug(token.text)), text: '' })
     } else if (token.type !== 'space' && key !== 'examples') {
+      if (token.lang === 'mermaid') continue
       search.at(-1).text += token.raw.replace(/!?\[([^\]]*)\]\([^)]+\)/g, '$1').replace(/[\s*`|]+/g, ' ').trim() + ' '
     }
   }

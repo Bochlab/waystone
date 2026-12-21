@@ -66,7 +66,7 @@ Other options include [Docker Compose](docs/deployment.md#docker-compose), a [st
 
 The first word selects a [provider](docs/shortcuts.md). Your personal keywords take precedence over shared ones. Unknown keywords show suggestions or go to a fallback search URL you choose. The default `go` provider keeps misses local.
 
-Search your directory by name, tag or alias. Star favorites, group links by category and see usage counts without storing a search history. Use local accounts, allow anonymous shared redirects or sign in with [Authentik or another OIDC provider](docs/authentik.md).
+Search your directory by name, tag or alias. Star favorites, group links by category and see usage counts without storing a search history. Use local accounts, allow anonymous shared redirects or sign in with [your OIDC provider](docs/sso.md).
 
 ## Let services add their own shortcuts
 
@@ -117,7 +117,7 @@ Materia offers six window colors and optional sound effects. Modern has light an
 | [Proxmox VE](docs/proxmox.md) | One-command LXC wizard and manual Debian installation |
 | [Kubernetes](docs/kubernetes.md) | Helm, persistent storage, Ingress, Gateway API and PostgreSQL |
 | [Automatic discovery](docs/discovery.md) | Docker labels, Kubernetes annotations, Homepage and Traefik |
-| [Single sign-on](docs/authentik.md) | Authentik, Google Workspace and generic OIDC |
+| [Single sign-on](docs/sso.md) | OpenID Connect with Keycloak, Authentik and other providers |
 | [Backup and migration](docs/backup.md) | SQLite, PostgreSQL, JSON and YAML |
 | [REST API and MCP](docs/api.md) | Tokens, curl examples, Codex and Claude Code |
 

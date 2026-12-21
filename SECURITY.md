@@ -4,4 +4,4 @@
 
 Include the Waystone version, installation method, affected feature and the impact you observed. Describe how to reproduce the behavior with example data. Remove credentials, private URLs, cookies, tokens and personal information from any attachments.
 
-For help securing a deployment, see [network access and first-run protection](docs/deployment.md#network-access) and [OIDC access policies](docs/authentik.md).
+For help securing a deployment, see [network access and first-run protection](docs/deployment.md#network-access) and [OIDC access policies](docs/sso.md).
