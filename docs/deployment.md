@@ -99,7 +99,7 @@ For a non-root systemd service on Debian, use the [Debian installer](proxmox.md#
 
 - `GET /healthz` checks the HTTP server. `GET /readyz` also checks the database. Run `docker compose exec waystone /waystone healthcheck` or `./waystone healthcheck` with the server’s listener settings.
 - Check logs with `docker compose logs --tail=50 waystone` or `journalctl -u waystone`. Waystone records failed sign-ins and changes to accounts, tokens and administrator-managed catalog entries. Change events use internal IDs and omit credentials and shortcut destinations.
-- [Back up](backup.md) the database and configuration before upgrading. Run one instance per database. Schema migrations run automatically at startup.
+- [Back up](backup.md) the database and configuration before upgrading. Run one instance per database. Schema migrations run automatically at startup. Version 0.2.2 adds an index for personal shortcuts and updates the local username index. On PostgreSQL with a Turkish or Azerbaijani locale, [check for conflicting usernames](backup.md#local-username-conflicts) first.
 - With Compose, set `WAYSTONE_IMAGE` in `.env` to the full new image reference, then run `docker compose pull && docker compose up -d --wait`. If you enabled [Docker discovery](discovery.md#docker-compose), include both `-f` options in each command and keep `DOCKER_GID` set.
 - For plain Docker, recreate the container with the original data volume and settings. Never run `docker compose down -v` during an upgrade. It removes the data volume.
 - For standalone installations, stop the old process, replace the executable and restart with the same settings. To roll back, keep the previous binary and its matching database backup together.

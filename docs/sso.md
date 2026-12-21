@@ -80,6 +80,8 @@ WAYSTONE_OIDC_CLIENT_SECRET=replace-with-client-secret
 
 Use the HTTPS origin visible to browsers even when a proxy terminates TLS. This sets the Secure flag on the session cookie. HTTP is supported on loopback for local testing.
 
+In **Authentication → OpenID Connect**, copy the redirect URI and check it against your provider’s registration. When someone opens Waystone through another allowed hostname, sign-in moves to the host in `WAYSTONE_BASE_URL` before contacting the provider. Their session belongs to that host. Use the same origin in **Browser setup**.
+
 ## Verify sign-in
 
 1. Open a private window, visit Waystone and select **Single sign-on**.
