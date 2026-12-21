@@ -112,6 +112,7 @@ const groups = {
     ['browser', 'Browser setup', 'browser'],
     ['shortcuts', 'Shortcuts & providers', 'link'],
     ['downloads', 'Downloads', 'download'],
+    ['support', 'Release support', 'shield'],
   ],
   Hosting: [
     ['deployment', 'Install and upgrade', 'package'],

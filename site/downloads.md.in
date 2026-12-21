@@ -45,4 +45,4 @@ gh attestation verify oci://ghcr.io/bochlab/waystone:{{version}} \
   --signer-workflow Bochlab/waystone/.github/workflows/release.yml
 ```
 
-Already running Waystone? [Back up your data](backup.md) and follow the [upgrade guide](deployment.md#health-and-upgrades).
+Review [release support](support.md). Already running Waystone? [Back up your data](backup.md) and follow the [upgrade guide](deployment.md#health-and-upgrades).

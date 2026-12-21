@@ -15,7 +15,7 @@ for (const path of globSync('**/index.html')) {
 function check(from, href) {
   const url = new URL(href, root + from)
   if (url.hostname === 'github.com') {
-    assert.match(href, /^https:\/\/github\.com\/Bochlab\/waystone(?:$|\/releases\/download\/v[\d.]+\/[\w.-]+$)/)
+    assert.match(href, /^https:\/\/github\.com\/Bochlab\/waystone(?:$|\/security\/advisories\/new$|\/releases\/download\/v[\d.]+\/[\w.-]+$)/)
   }
   if (url.origin !== new URL(root).origin) return
   assert.ok(url.href.startsWith(root), `Link outside the Pages site in ${from}: ${href}`)

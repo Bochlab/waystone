@@ -97,6 +97,8 @@ For a non-root systemd service on Debian, use the [Debian installer](proxmox.md#
 
 ## Health and upgrades
 
+Review [release support and private reporting](support.md) before choosing a version.
+
 - `GET /healthz` checks the HTTP server. `GET /readyz` also checks the database. Run `docker compose exec waystone /waystone healthcheck` or `./waystone healthcheck` with the server’s listener settings.
 - Check logs with `docker compose logs --tail=50 waystone` or `journalctl -u waystone`. Waystone records failed sign-ins and changes to accounts, tokens and administrator-managed catalog entries. Change events use internal IDs and omit credentials and shortcut destinations.
 - [Back up](backup.md) the database and configuration before upgrading. Run one instance per database. Schema migrations run automatically at startup. Version 0.2.2 adds an index for personal shortcuts and updates the local username index. On PostgreSQL with a Turkish or Azerbaijani locale, [check for conflicting usernames](backup.md#local-username-conflicts) first.

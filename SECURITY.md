@@ -6,6 +6,10 @@
 
 Include the Waystone version, installation method, affected feature and the impact you observed. Describe how to reproduce the behavior with example data. Remove credentials, private URLs, cookies, tokens and personal information from any attachments.
 
+## Supported releases
+
+See the [proposed support scope](docs/support.md). Plan to upgrade to the latest stable version. Older 0.x releases have no guaranteed backports. [Upgrade carefully](docs/deployment.md#health-and-upgrades) and keep a [tested rollback](docs/backup.md#upgrades-and-changing-engines).
+
 ## Verify a release
 
 Use the [latest stable release](https://github.com/Bochlab/waystone/releases/latest). [Back up your data](docs/backup.md) and read the release notes before upgrading.
