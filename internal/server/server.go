@@ -2,6 +2,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -152,7 +153,9 @@ func safeError(err error) *catalog.Problem {
 	if errors.Is(err, auth.ErrUnauthorized) {
 		return &catalog.Problem{Status: 401, Message: "Invalid API token."}
 	}
-	slog.Error("operation failed", "type", fmt.Sprintf("%T", err))
+	if !errors.Is(err, context.Canceled) {
+		slog.Error("operation failed", "type", fmt.Sprintf("%T", err))
+	}
 	return &catalog.Problem{Status: 500, Message: "The server could not complete this operation."}
 }
 
