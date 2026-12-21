@@ -75,7 +75,7 @@ bearer_token_env_var = "WAYSTONE_TOKEN"`,
       },
       Copilot: { title: '~/.copilot/mcp-config.json', text: json(['*']), hint: 'Use your Copilot user settings. Merge the entry if other servers exist.' },
     }} />
-    <a href="https://bochlab.github.io/waystone/docs/api/#optional-mcp-server" target="_blank" rel="noreferrer">MCP guide and available tools ↗</a>
+    <a href="https://waystone.bochlab.dev/docs/api/#optional-mcp-server" target="_blank" rel="noreferrer">MCP guide and available tools ↗</a>
   </section>
 }
 
@@ -106,7 +106,7 @@ export function RestExamples() {
   }'`,
         },
       }} />
-      <a href="https://bochlab.github.io/waystone/docs/api/#endpoints" target="_blank" rel="noreferrer">All endpoints ↗</a>
+      <a href="https://waystone.bochlab.dev/docs/api/#endpoints" target="_blank" rel="noreferrer">All endpoints ↗</a>
     </div>
   </details>
 }
@@ -117,7 +117,7 @@ export function DiscoveryExamples() {
     <Examples label="Discovery source" items={{
       'Docker Compose': {
         title: 'compose.yaml',
-        hint: <>Connect a <a href="https://bochlab.github.io/waystone/docs/discovery/#docker-compose" target="_blank" rel="noreferrer">restricted Docker proxy ↗</a>.
+        hint: <>Connect a <a href="https://waystone.bochlab.dev/docs/discovery/#docker-compose" target="_blank" rel="noreferrer">restricted Docker proxy ↗</a>.
           {' '}Merge these labels into the service you want to open, then redeploy it.</>,
         text: `labels:
   waystone.keyword: photos
@@ -127,7 +127,7 @@ export function DiscoveryExamples() {
       },
       Kubernetes: {
         title: 'Route metadata',
-        hint: <>Choose the <a href="https://bochlab.github.io/waystone/docs/discovery/#kubernetes" target="_blank" rel="noreferrer">namespaces and route types in Helm ↗</a>.
+        hint: <>Choose the <a href="https://waystone.bochlab.dev/docs/discovery/#kubernetes" target="_blank" rel="noreferrer">namespaces and route types in Helm ↗</a>.
           {' '}Merge these annotations into an Ingress, HTTPRoute or Traefik IngressRoute.</>,
         text: `metadata:
   annotations:
@@ -164,7 +164,7 @@ WAYSTONE_OIDC_CLIENT_SECRET=replace-with-client-secret`} />
 }
 
 export function ImportExamples() {
-  const link = { provider: 'go', keyword: 'bookmark', name: 'Waystone guide', url: 'https://bochlab.github.io/waystone/docs/', personal: true }
+  const link = { provider: 'go', keyword: 'bookmark', name: 'Waystone guide', url: 'https://waystone.bochlab.dev/docs/', personal: true }
   return <details>
     <summary>Example import files</summary>
     <Examples label="File format" items={{
@@ -175,7 +175,7 @@ shortcuts:
   - provider: go
     keyword: bookmark
     name: Waystone guide
-    url: https://bochlab.github.io/waystone/docs/
+    url: https://waystone.bochlab.dev/docs/
     personal: true`,
       },
       JSON: { title: 'shortcuts.json', text: JSON.stringify({ version: 1, shortcuts: [link] }, null, 2) },

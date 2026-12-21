@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, KeyRound, LockKeyhole } from 'lucide-react'
 import { api } from './api'
 import { loginReturn, type Session } from './model'
@@ -30,12 +30,14 @@ export function Welcome({ children }: { children: ReactNode }) {
 
 export function Setup({ needsKey }: { needsKey: boolean }) {
   const [open, setOpen] = useState(false)
-  const [details, setDetails] = useState<FormData | null>(null)
+  const [details, setDetails] = useState<FormData | null>()
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { if (details !== undefined) heading.current?.focus() }, [details])
 
   return <Welcome>
     <div>
-      <div className="eyebrow">Setup · Step {details ? 2 : 1} of 2</div>
-      <h1>{details ? 'Browser access' : 'Welcome to Waystone'}</h1>
+      <div className="eyebrow" id="setup-step">Setup · Step {details ? 2 : 1} of 2</div>
+      <h1 ref={heading} tabIndex={-1} aria-describedby="setup-step">{details ? 'Browser access' : 'Welcome to Waystone'}</h1>
     </div>
     <div hidden={!!details}>
       <Form onSave={setDetails}>

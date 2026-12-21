@@ -91,7 +91,7 @@ func testDB(t *testing.T) *sql.DB {
 	if driver == "sqlite" {
 		db.SetMaxOpenConns(1)
 	}
-	for _, q := range append(Schema, UsernameMigration...) {
+	for _, q := range append(append(Schema, UsernameMigration...), SuspensionMigration...) {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -101,12 +101,12 @@ func testDB(t *testing.T) *sql.DB {
 
 func newBrowser(t *testing.T, db *sql.DB) browser {
 	t.Helper()
-	service, err := New(t.Context(), db, "https://go.example.com")
+	service, err := New(t.Context(), db, db, "https://go.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
 	router := chi.NewRouter()
-	service.Routes(router)
+	service.Routes(router, nil)
 	return browser{t: t, app: router, service: service}.fresh()
 }
 
@@ -221,6 +221,20 @@ func TestUsersAndTokens(t *testing.T) {
 	member.call("GET", "/api/users", "", 403)
 	member.call("PUT", "/api/settings", `{"anonymous":true}`, 403)
 	member.call("POST", "/api/users", ownerLogin, 403)
+	const suspend = `{"suspended":true}`
+	const second = `{"username":"second","password":"example password","admin":true}`
+	other := decode[User](t, owner.call("POST", "/api/users", second, 201))
+	admin := owner.fresh()
+	admin.call("POST", "/api/login", `{"username":"second","password":"example password"}`, 204)
+	admin.call("PUT", "/api/users/"+owner.session().User.ID+"/suspension", suspend, 404)
+	path := "/api/users/" + other.ID + "/suspension"
+	admin.call("PUT", path, suspend, 403)
+	member.call("PUT", path, suspend, 403)
+	owner.call("PUT", path, "{}", 400)
+	owner.call("PUT", path, suspend, 204)
+	if admin.session().User != nil {
+		t.Fatal("suspended administrator retained access")
+	}
 	member.call("DELETE", "/api/users/"+owner.session().User.ID, "", 403)
 	member.call("POST", "/api/tokens", `{"name":"  "}`, 400)
 	token := decode[map[string]string](t, member.call("POST", "/api/tokens", `{"name":"MCP"}`, 201))["token"]
@@ -252,6 +266,9 @@ func TestSecureOpenInstallation(t *testing.T) {
 	db := testDB(t)
 	b := newBrowser(t, db)
 	b.call("POST", "/api/setup", `{"open":true}`, 204)
+	if RecoverOwner(t.Context(), db, "a new example password") == nil {
+		t.Fatal("recovered an open instance")
+	}
 	open := b.fresh().session()
 	if !open.Open || open.User == nil || !open.User.Admin || open.User.Local || len(b.cookies) != 0 {
 		t.Fatalf("unexpected open state: %+v", open)
@@ -276,5 +293,53 @@ func TestSecureOpenInstallation(t *testing.T) {
 	b.call("PUT", "/api/settings", `{"anonymous":true,"open":true}`, 400)
 	if newBrowser(t, db).session().Anonymous {
 		t.Fatal("settings not persisted")
+	}
+}
+
+func TestRecoverOwner(t *testing.T) {
+	cleanEnv(t)
+	db := testDB(t)
+	owner := newBrowser(t, db)
+	reset := func(password string) error { return RecoverOwner(t.Context(), db, password) }
+	const replacement = "new example passphrase"
+	if reset(replacement) == nil {
+		t.Fatal("recovered an empty instance")
+	}
+	owner.call("POST", "/api/setup", ownerLogin, 204)
+	original := *owner.session().User
+	member := owner.fresh()
+	const login = `{"username":"regular","password":"regular account test"}`
+	owner.call("POST", "/api/users", login, 201)
+	member.call("POST", "/api/login", login, 204)
+	agent := owner.fresh()
+	agent.bearer = decode[map[string]string](t, owner.call("POST", "/api/tokens", `{"name":"integration"}`, 201))["token"]
+	if reset("short") == nil || reset(strings.Repeat("a", 1025)) == nil {
+		t.Fatal("invalid password accepted")
+	}
+	if _, err := db.Exec("ALTER TABLE api_tokens RENAME TO offline_tokens"); err != nil {
+		t.Fatal(err)
+	}
+	if reset(replacement) == nil {
+		t.Fatal("expected token revocation failure")
+	}
+	if _, err := db.Exec("ALTER TABLE offline_tokens RENAME TO api_tokens"); err != nil {
+		t.Fatal(err)
+	}
+	if owner.session().User == nil || agent.session().User == nil {
+		t.Fatal("failed reset revoked credentials")
+	}
+	other := owner.fresh()
+	other.call("POST", "/api/login", ownerLogin, 204)
+	if err := reset(replacement); err != nil {
+		t.Fatal(err)
+	}
+	if owner.session().User != nil || other.session().User != nil || member.session().User == nil {
+		t.Fatal("wrong sessions revoked")
+	}
+	agent.call("GET", "/api/session", "", 401)
+	other.call("POST", "/api/login", ownerLogin, 401)
+	other.call("POST", "/api/login", `{"username":"Owner","password":"`+replacement+`"}`, 204)
+	if *other.session().User != original {
+		t.Fatal("owner identity changed")
 	}
 }

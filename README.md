@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="#quick-start"><strong>Quick start</strong></a> ·
-  <a href="https://bochlab.github.io/waystone/docs/">Docs</a> ·
+  <a href="https://waystone.bochlab.dev/docs/">Docs</a> ·
   <a href="https://github.com/Bochlab/waystone/releases/latest">Downloads</a> ·
   <a href="docs/browser.md">Browser setup</a> ·
   <a href="docs/api.md">API &amp; MCP</a>
@@ -24,12 +24,14 @@ Waystone uses the site search built into Chrome, Edge and Firefox. Add each prov
 
 ![Waystone’s Materia dashboard with quick launch, favorites, providers and frequently used shortcuts](docs/assets/dashboard.webp)
 
+The commands below follow this checkout. For the latest published release, use the [online quick start](https://waystone.bochlab.dev/docs/#quick-start).
+
 ## Quick start
 
 ### Docker
 
 ```sh
-docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.2.2
+docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.3.0
 ```
 
 Open **[localhost:8080](http://localhost:8080)** on the Docker host. The named volume keeps your data across upgrades. For a shared server, [protect setup and configure HTTPS](docs/deployment.md#network-access).
@@ -39,7 +41,7 @@ Open **[localhost:8080](http://localhost:8080)** on the Docker host. The named v
 [Review the Bochlab helper](docs/proxmox.md#quick-install), then run this in the **Proxmox node shell as root**.
 
 ```sh
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.2.2/deploy/proxmox.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.3.0/deploy/proxmox.sh)"
 ```
 
 Confirm `Bochlab/waystone` in the Community Scripts wizard. Choose **Default Install** for an unprivileged Debian 13 LXC or **Advanced Install** to customize it. Open the URL at the end and run the displayed command to read your setup key.
@@ -118,7 +120,7 @@ Materia offers six window colors and optional sound effects. Modern has light an
 | [Browser setup](docs/browser.md) | Chrome, Edge, Firefox and Workspace policies |
 | [Shortcuts and providers](docs/shortcuts.md) | Keywords, aliases, search templates and fallback behavior |
 | [Installation and upgrades](docs/deployment.md) | Docker, Compose, standalone binaries, PostgreSQL and HTTPS |
-| [Verify a release](https://bochlab.github.io/waystone/docs/downloads/#verify-release-provenance) | Check the origin of a download or Docker image with GitHub attestations |
+| [Verify a release](https://waystone.bochlab.dev/docs/downloads/#verify-release-provenance) | Check the origin of a download or Docker image with GitHub attestations |
 | [Proxmox VE](docs/proxmox.md) | One-command LXC wizard and manual Debian installation |
 | [Kubernetes](docs/kubernetes.md) | Helm, persistent storage, Ingress, Gateway API and PostgreSQL |
 | [Automatic discovery](docs/discovery.md) | Docker labels, Kubernetes annotations, Homepage and Traefik |
@@ -128,6 +130,6 @@ Materia offers six window colors and optional sound effects. Modern has light an
 
 ## Community
 
-[Contribute](CONTRIBUTING.md) · [Report a bug or request a feature](https://github.com/Bochlab/waystone/issues/new/choose) · [Report a security issue privately](SECURITY.md)
+[Contribute](CONTRIBUTING.md) · [Principles and roadmap](docs/roadmap.md) · [Report a bug or request a feature](https://github.com/Bochlab/waystone/issues/new/choose) · [Release support](docs/support.md) · [Report a security issue privately](SECURITY.md)
 
 Waystone is a [Bochlab](https://github.com/Bochlab) project released under the [MIT license](LICENSE). Thanks to [Materia UI](https://github.com/bruceblay/materia-ui) and [shadcn/ui](https://ui.shadcn.com/). [Third-party notices](web/public/licenses.txt).

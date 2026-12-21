@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeftRight, Check, Globe, KeyRound, LayoutDashboard, Link2, LogOut, Menu, Monitor,
@@ -40,7 +40,7 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
   const [sound, setSound] = useState(initialSound)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  const [data, setData] = useState<{ providers: Provider[], shortcuts: Shortcut[] }>()
+  const [data, setData] = useState<{ providers: Provider[], shortcuts: Shortcut[], revision?: string, usageRevision?: string }>()
   const [revision, setRevision] = useState(0)
   const refresh = (message: string) => {
     setRevision(n => n + 1)
@@ -51,20 +51,38 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
     const controller = new AbortController()
     const { signal } = controller
     async function load() {
-      const [providers, shortcuts] = await Promise.allSettled([
-        api<Provider[]>('providers', 'GET', undefined, signal), loadShortcuts(signal),
-      ])
+      let before = revision === 0 ? session : await api<Session>('session', 'GET', undefined, { signal })
       if (signal.aborted) return
-      // Another tab can switch accounts while pages load. Even a failed
-      // refresh must discard the previous account's drafts.
-      const current = await api<Session>('session', 'GET', undefined, signal)
-      if (signal.aborted) return
-      onSession(current)
-      if (current.user?.id !== user.id) return
-      if (providers.status === 'rejected') throw providers.reason
-      if (shortcuts.status === 'rejected') throw shortcuts.reason
-      setData({ providers: providers.value, shortcuts: shortcuts.value })
-      setError('')
+      if (before.user?.id !== user.id) return onSession(before)
+      if (before.directoryRevision && before.directoryRevision === data?.revision && before.usageRevision === data.usageRevision) {
+        onSession(before)
+        setError('')
+        return
+      }
+      const options = { signal, account: user.id }
+      for (let attempt = 0; ; attempt++) {
+        const [providers, shortcuts] = await Promise.allSettled([
+          api<Provider[]>('providers', 'GET', undefined, options), loadShortcuts(options),
+        ])
+        if (signal.aborted) return
+        // Even a failed refresh must discard the previous account's drafts.
+        const current = await api<Session>('session', 'GET', undefined, { signal })
+        if (signal.aborted) return
+        onSession(current)
+        if (current.user?.id !== user.id) return
+        if (before.directoryRevision !== current.directoryRevision) {
+          if (attempt) throw new Error('Directory changed again. Reload the page.')
+          before = current
+          continue
+        }
+        if (providers.status === 'rejected') throw providers.reason
+        if (shortcuts.status === 'rejected') throw shortcuts.reason
+        // Counts can change mid-walk. Recheck them on the next refresh.
+        setData({ providers: providers.value, shortcuts: shortcuts.value,
+          revision: before.directoryRevision, usageRevision: before.usageRevision })
+        setError('')
+        return
+      }
     }
     load().catch(err => { if (!signal.aborted) setError(err.message) })
     return () => controller.abort()
@@ -87,10 +105,13 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
     }
   }, [])
 
+  const previousPage = useRef(page)
   useEffect(() => {
     document.title = title + ' · Waystone'
+    if (page !== previousPage.current) document.getElementById('main')?.focus()
+    previousPage.current = page
     window.scrollTo(0, 0)
-  }, [title])
+  }, [page, title])
 
   useEffect(() => {
     if (!notice) return
@@ -132,7 +153,7 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
     } catch (err) { setError((err as Error).message) }
   }
 
-  const catalog: Catalog | undefined = data && { ...data, admin: user.admin, open: session.open, refresh }
+  const catalog: Catalog | undefined = data && { ...data, account: user.id, admin: user.admin, open: session.open, refresh }
   const navigation = <>
     <nav aria-label="Main">
       {pages.map(([key, label, Icon]) => {
@@ -167,7 +188,7 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
       <div className="desktop-nav">{navigation}</div>
     </aside>
     {menu && <Dialog title="Navigation" className="mobile-nav" close={() => setMenu(false)}>{navigation}</Dialog>}
-    <main className="content" id="main" tabIndex={-1} key={page}>
+    <main className="content" id="main" aria-label={title} tabIndex={-1} key={page}>
       {error && <Alert>{error} <button onClick={() => location.reload()}>Reload</button></Alert>}
       {!catalog && !error && <p role="status">Loading shortcuts…</p>}
       {catalog && (page === 'dashboard' || page === 'shortcuts' || page === 'favorites') &&
@@ -175,10 +196,10 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
       {catalog && page === 'providers' && <Providers catalog={catalog} />}
       {catalog && page === 'browser' && <BrowserSetup catalog={catalog} selected={selected} />}
       {['auth', 'settings', 'transfer', 'api'].includes(page) && <header className="page-top"><h1>{title}</h1></header>}
-      {page === 'settings' && <Settings user={user} theme={theme} onTheme={onTheme} palette={palette} onPalette={onPalette}
+      {page === 'settings' && <Settings session={session} theme={theme} onTheme={onTheme} palette={palette} onPalette={onPalette}
         sound={sound} onSound={onSound} refresh={refresh} />}
       {page === 'auth' && <Authentication session={session} onSession={onSession} />}
-      {page === 'transfer' && <Transfer admin={user.admin} discovered={!!data?.shortcuts.some(s => s.source)} refresh={refresh} />}
+      {page === 'transfer' && <Transfer user={user} discovered={!!data?.shortcuts.some(s => s.source)} refresh={refresh} />}
       {page === 'api' && <Tokens mcp={session.mcp} />}
     </main>
     {notice && <div className="toast panel" role="status"><Check />{notice}</div>}

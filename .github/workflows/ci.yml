@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -64,7 +68,7 @@ jobs:
         working-directory: e2e
         run: |
           npm ci --ignore-scripts
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps --only-shell chromium firefox webkit
           npm test
 
   packaging:
@@ -86,7 +90,7 @@ jobs:
           shellcheck deploy/*.sh scripts/*.sh
           shellcheck -e SC1090,SC1091,SC2034,SC2154 deploy/proxmox/*/*.sh
           # DevScripts requires the CT header immediately after its three bootstrap lines.
-          sed -n '5p' deploy/proxmox/ct/waystone.sh | grep -q '^# Copyright (c)'
+          sed -n '5p' deploy/proxmox/ct/waystone.sh | grep '^# Copyright (c)' >/dev/null
           jq -e '.type == "ct" and .install_methods[0].script == ("ct/" + .slug + ".sh")' deploy/proxmox/json/waystone.json
           scripts/test-chart.sh
       - name: Test Docker startup and persistence
@@ -95,3 +99,8 @@ jobs:
           DOCKER_GID=999 docker compose -f compose.yaml -f deploy/examples/docker-discovery.yaml config --quiet
           docker build -t waystone:ci .
           scripts/test-docker.sh
+      - name: Rehearse upgrade and restore with the candidate image
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/test-upgrade.sh

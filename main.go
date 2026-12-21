@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"embed"
 	"errors"
@@ -20,6 +21,7 @@ import (
 	"github.com/bochlab/waystone/internal/catalog"
 	"github.com/bochlab/waystone/internal/discovery"
 	"github.com/bochlab/waystone/internal/server"
+	"golang.org/x/term"
 )
 
 //go:embed web/dist
@@ -39,6 +41,10 @@ func run() error {
 	if addr == "" {
 		addr = "127.0.0.1:8080"
 	}
+	dir := os.Getenv("WAYSTONE_DATA")
+	if dir == "" {
+		dir = "data"
+	}
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "healthcheck":
@@ -46,15 +52,14 @@ func run() error {
 		case "version":
 			fmt.Println(version)
 			return nil
-		default:
-			return errors.New("usage: waystone [healthcheck|version]")
+		case "recover-owner":
+			if len(os.Args) == 2 {
+				return recoverOwner(dir)
+			}
 		}
+		return errors.New("usage: waystone [healthcheck|version|recover-owner]")
 	}
 	base := strings.TrimSuffix(os.Getenv("WAYSTONE_BASE_URL"), "/")
-	dir := os.Getenv("WAYSTONE_DATA")
-	if dir == "" {
-		dir = "data"
-	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	db, err := catalog.Open(ctx, dir, os.Getenv("WAYSTONE_DATABASE_URL"))
@@ -62,7 +67,7 @@ func run() error {
 		return err
 	}
 	defer db.Close()
-	accounts, err := auth.New(ctx, db, base)
+	accounts, err := auth.New(ctx, db.Read, db.Write, base)
 	if err != nil {
 		return err
 	}
@@ -70,14 +75,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	store := catalog.Store{DB: db}
+	store := catalog.NewStore(db)
+	defer store.WaitForVisits()
 	syncer, err := discovery.New(ctx, store)
 	if err != nil {
 		return err
 	}
 	handler, err := server.New(accounts, store, assets, syncer, server.Config{
 		BaseURL: base, AllowedHosts: os.Getenv("WAYSTONE_ALLOWED_HOSTS"),
-		Version: version, MCP: os.Getenv("WAYSTONE_MCP") == "true",
+		Version: version, MCP: os.Getenv("WAYSTONE_MCP") == "true", Metrics: os.Getenv("WAYSTONE_METRICS") == "true",
 	})
 	if err != nil {
 		return err
@@ -121,5 +127,41 @@ func healthcheck(addr string) error {
 	if resp.StatusCode != 200 {
 		return errors.New(resp.Status)
 	}
+	return nil
+}
+
+func recoverOwner(dir string) error {
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		return errors.New("use a private interactive terminal for owner recovery")
+	}
+	ctx := context.Background()
+	db, err := catalog.OpenExisting(ctx, dir, os.Getenv("WAYSTONE_DATABASE_URL"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	fmt.Fprintln(os.Stderr, "This resets the local owner's password and revokes all owner sessions and API tokens. Other accounts and shortcuts are unchanged.")
+	fmt.Fprint(os.Stderr, "New password (at least 12 characters): ")
+	password, err := term.ReadPassword(fd)
+	fmt.Fprintln(os.Stderr)
+	if err != nil {
+		return err
+	}
+	defer clear(password)
+	fmt.Fprint(os.Stderr, "Repeat password to confirm reset and revocation: ")
+	confirm, err := term.ReadPassword(fd)
+	fmt.Fprintln(os.Stderr)
+	if err != nil {
+		return err
+	}
+	defer clear(confirm)
+	if !bytes.Equal(password, confirm) {
+		return errors.New("passwords do not match")
+	}
+	if err = auth.RecoverOwner(ctx, db.Write, string(password)); err != nil {
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "Owner password reset. Sign in again and replace any needed owner tokens.")
 	return nil
 }

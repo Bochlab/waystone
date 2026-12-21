@@ -21,16 +21,16 @@ The image runs as UID/GID 65532. A new named volume inherits the image's directo
 If a pull from `ghcr.io` fails, Docker can build the tagged source directly from GitHub. Go and Node.js run inside the build containers.
 
 ```sh
-docker build --build-arg VERSION=0.2.2 -t waystone:0.2.2 https://github.com/Bochlab/waystone.git#v0.2.2
+docker build --build-arg VERSION=0.3.0 -t waystone:0.3.0 https://github.com/Bochlab/waystone.git#v0.3.0
 ```
 
 For a new installation, run the image locally and open [localhost:8080](http://localhost:8080).
 
 ```sh
-docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data waystone:0.2.2
+docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data waystone:0.3.0
 ```
 
-For Compose, skip `docker run`. Set `WAYSTONE_IMAGE=waystone:0.2.2` in the `.env` file beside `compose.yaml` and run `docker compose up -d --wait`.
+For Compose, skip `docker run`. Set `WAYSTONE_IMAGE=waystone:0.3.0` in the `.env` file beside `compose.yaml` and run `docker compose up -d --wait`.
 
 ## Configuration
 
@@ -48,14 +48,15 @@ The base Compose file leaves all discovery variables out of the container, even 
 | `WAYSTONE_TRUSTED_PROXIES` | Comma-separated proxy CIDRs for sign-in limits. Empty by default. |
 | `WAYSTONE_DATABASE_URL` | Optional PostgreSQL URL. An empty value selects SQLite. |
 | `WAYSTONE_OIDC_ISSUER`, `WAYSTONE_OIDC_CLIENT_ID`, `WAYSTONE_OIDC_CLIENT_SECRET` | Set all three and the public origin for [OIDC sign-in](sso.md). |
+| `WAYSTONE_METRICS` | Set to `true` for administrator-only [operational metrics](performance.md#operational-metrics). Disabled by default. |
 | `WAYSTONE_MCP` | Set to `true` to expose the authenticated MCP endpoint. Disabled by default. |
 | `WAYSTONE_KUBERNETES_NAMESPACES` | Comma-separated namespace names to enable [in-cluster discovery](discovery.md#kubernetes). |
 | `WAYSTONE_KUBERNETES_RESOURCES` | Comma-separated route types in the selected namespaces. Defaults to `ingresses`. Also accepts `httproutes` and `ingressroutes`. |
 | `WAYSTONE_DOCKER_URL` | Origin of a restricted [Docker proxy](discovery.md#docker-compose). Unset by default. |
 | `WAYSTONE_BIND` | Compose only. Host IP for publishing port 8080, default `127.0.0.1`. |
-| `WAYSTONE_IMAGE` | Compose only. Override the pinned image, for example `ghcr.io/bochlab/waystone:0.2.2`. |
+| `WAYSTONE_IMAGE` | Compose only. Override the pinned image, for example `ghcr.io/bochlab/waystone:0.3.0`. |
 
-Use a dedicated PostgreSQL database and an owner allowed to create tables and indexes. For example, configure `postgresql://waystone:PASSWORD@db.example.com:5432/waystone?sslmode=verify-full` with a URL-encoded password and trusted server certificate. From Docker use a reachable database hostname. The container's `localhost` points to itself. Changing the URL selects a database and does not transfer records. Back up before switching.
+Use a dedicated PostgreSQL database and an owner allowed to create tables and indexes. Allow up to eight connections per server. Waystone opens one read connection and one write connection at startup. For example, configure `postgresql://waystone:PASSWORD@db.example.com:5432/waystone?sslmode=verify-full` with a URL-encoded password and trusted server certificate. From Docker use a reachable database hostname. The container's `localhost` points to itself. Changing the URL selects a database and does not transfer records. Back up before switching.
 
 ## Network access
 
@@ -95,11 +96,15 @@ $env:WAYSTONE_DATA = Join-Path $env:LOCALAPPDATA 'Waystone'
 
 For a non-root systemd service on Debian, use the [Debian installer](proxmox.md#install-waystone).
 
+Lost the only administrator password? Follow [local owner recovery](backup.md#recover-the-local-owner).
+
 ## Health and upgrades
+
+Review [release support and private reporting](support.md) before choosing a version.
 
 - `GET /healthz` checks the HTTP server. `GET /readyz` also checks the database. Run `docker compose exec waystone /waystone healthcheck` or `./waystone healthcheck` with the server’s listener settings.
 - Check logs with `docker compose logs --tail=50 waystone` or `journalctl -u waystone`. Waystone records failed sign-ins and changes to accounts, tokens and administrator-managed catalog entries. Change events use internal IDs and omit credentials and shortcut destinations.
-- [Back up](backup.md) the database and configuration before upgrading. Run one instance per database. Schema migrations run automatically at startup. Version 0.2.2 adds an index for personal shortcuts and updates the local username index. On PostgreSQL with a Turkish or Azerbaijani locale, [check for conflicting usernames](backup.md#local-username-conflicts) first.
+- [Back up](backup.md) the database and configuration before upgrading. Run one instance per database. Schema migrations run automatically at startup. Schema versions 5 through 7 add suspension, a directory index and a flag that protects a used default provider during imports. Upgrades from before v0.2.2 also update the local username index. On PostgreSQL with a Turkish or Azerbaijani locale, [check for conflicting usernames](backup.md#local-username-conflicts) first.
 - With Compose, set `WAYSTONE_IMAGE` in `.env` to the full new image reference, then run `docker compose pull && docker compose up -d --wait`. If you enabled [Docker discovery](discovery.md#docker-compose), include both `-f` options in each command and keep `DOCKER_GID` set.
 - For plain Docker, recreate the container with the original data volume and settings. Never run `docker compose down -v` during an upgrade. It removes the data volume.
 - For standalone installations, stop the old process, replace the executable and restart with the same settings. To roll back, keep the previous binary and its matching database backup together.

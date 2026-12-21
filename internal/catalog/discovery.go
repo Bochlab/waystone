@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"errors"
 	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // DiscoveredShortcut identifies a resource by a stable key within its source.
@@ -15,7 +18,7 @@ type DiscoveredShortcut struct {
 
 func (s Store) DiscoveredCount(ctx context.Context, source string) (int, error) {
 	var count int
-	err := s.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM shortcuts WHERE source=$1 AND NOT stale", source).Scan(&count)
+	err := s.DB.Read.QueryRowContext(ctx, "SELECT COUNT(*) FROM shortcuts WHERE source=$1 AND NOT stale", source).Scan(&count)
 	return count, err
 }
 
@@ -26,9 +29,18 @@ func (s Store) SyncDiscovered(ctx context.Context, source string, items []Discov
 		return 0, invalid("Unknown discovery source.")
 	}
 	wanted := discoverySnapshot(items)
-	skipped := len(items) - len(wanted)
+	// A visit can change a row after the PostgreSQL snapshot starts.
+	for attempt := 1; ; attempt++ {
+		skipped, err := s.applyDiscovery(ctx, source, wanted, len(items)-len(wanted))
+		if pg, ok := errors.AsType[*pgconn.PgError](err); !ok || pg.Code != "40001" || attempt == 3 || ctx.Err() != nil {
+			return skipped, err
+		}
+	}
+}
+
+func (s Store) applyDiscovery(ctx context.Context, source string, wanted map[string]Shortcut, skipped int) (int, error) {
 	// A concurrent change must not split the shortcut and keyword mappings.
-	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	tx, err := s.DB.Write.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
 	if err != nil {
 		return 0, err
 	}
@@ -37,11 +49,13 @@ func (s Store) SyncDiscovered(ctx context.Context, source string, items []Discov
 	if err != nil {
 		return 0, err
 	}
+	changed := false
 	// Release old keywords first so two resources can exchange names.
 	for k, old := range current {
 		if old.Stale || old.Keyword == wanted[k].Keyword {
 			continue
 		}
+		changed = true
 		if _, err := tx.ExecContext(ctx, "UPDATE shortcuts SET stale=TRUE WHERE id=$1", old.ID); err != nil {
 			return 0, err
 		}
@@ -67,6 +81,7 @@ func (s Store) SyncDiscovered(ctx context.Context, source string, items []Discov
 				continue
 			}
 		}
+		changed = true
 		id := old.ID
 		if id == "" {
 			id = rand.Text()
@@ -85,7 +100,13 @@ func (s Store) SyncDiscovered(ctx context.Context, source string, items []Discov
 			}
 		}
 	}
-	return skipped, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	if changed {
+		s.changed("")
+	}
+	return skipped, nil
 }
 
 func discoverySnapshot(items []DiscoveredShortcut) map[string]Shortcut {

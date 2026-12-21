@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -40,10 +41,12 @@ func testStore(t testing.TB, postgres bool) Store {
 	db, err := Open(t.Context(), t.TempDir(), dsn)
 	check(t, err)
 	t.Cleanup(func() { db.Close() })
-	check(t, migrate(t.Context(), db))
-	_, err = db.Exec("INSERT INTO users(id,username,admin) VALUES('adam','adam',TRUE),('eve','eve',FALSE)")
+	check(t, migrate(t.Context(), db.Write))
+	_, err = db.Write.Exec("INSERT INTO users(id,username,admin) VALUES('adam','adam',TRUE),('eve','eve',FALSE)")
 	check(t, err)
-	return Store{DB: db}
+	store := NewStore(db)
+	t.Cleanup(store.WaitForVisits)
+	return store
 }
 
 func TestCatalog(t *testing.T) {
@@ -82,6 +85,7 @@ func exercise(t *testing.T, postgres bool) {
 	_, err = s.SaveShortcut(ctx, guest, shared.ID, personal)
 	status(t, err, 404)
 	check(t, s.Favorite(ctx, guest, shared.ID, true))
+	s.WaitForVisits()
 	items, err := s.ShortcutsPage(ctx, guest, "apps PIC meDia", MaxPageSize, 0)
 	check(t, err)
 	if len(items) != 1 || !items[0].Favorite || items[0].Uses != 3 {
@@ -140,6 +144,7 @@ func exercise(t *testing.T, postgres bool) {
 	_, err = s.SaveShortcut(ctx, admin, other.ID, other)
 	check(t, err)
 	status(t, s.DeleteProvider(ctx, admin, p.ID), 409)
+	s.WaitForVisits()
 	p.Key = "gh"
 	p, err = s.SaveProvider(ctx, admin, p.ID, p)
 	check(t, err)
@@ -173,11 +178,17 @@ func exercise(t *testing.T, postgres bool) {
 		data, err := marshal(backup)
 		check(t, err)
 		fresh := testStore(t, postgres)
+		preview, err := fresh.PreviewImport(ctx, admin, string(data))
+		check(t, err)
+		_, err = fresh.PreviewImport(ctx, guest, string(data))
+		status(t, err, 403)
 		counts, err := fresh.Import(ctx, admin, string(data))
 		check(t, err)
-		if counts.Shortcuts != 2 {
+		if counts != preview || counts.Shortcuts != 2 {
 			t.Fatal(counts)
 		}
+		_, err = fresh.PreviewImport(ctx, admin, string(data))
+		status(t, err, 409)
 		_, err = fresh.Import(ctx, admin, string(data))
 		status(t, err, 409)
 		_, err = fresh.Import(ctx, guest, string(data))
@@ -192,10 +203,10 @@ func exercise(t *testing.T, postgres bool) {
 	}
 	check(t, s.DeleteShortcut(ctx, admin, other.ID))
 	check(t, s.DeleteProvider(ctx, admin, p.ID))
-	_, err = s.DB.Exec("DELETE FROM users WHERE id='eve'")
+	_, err = s.DB.Write.Exec("DELETE FROM users WHERE id='eve'")
 	check(t, err)
 	var n int
-	check(t, s.DB.QueryRow("SELECT count(*) FROM keywords WHERE scope='eve'").Scan(&n))
+	check(t, s.DB.Read.QueryRow("SELECT count(*) FROM keywords WHERE scope='eve'").Scan(&n))
 	if n != 0 {
 		t.Fatal("personal aliases survived deletion")
 	}
@@ -211,13 +222,22 @@ func renameDuring(t *testing.T, lock string, operation func(context.Context, Sto
 	check(t, err)
 	_, err = s.SaveShortcut(ctx, admin, "", Shortcut{Provider: p.Key, Keyword: "test", Name: "Test", URL: "https://app.example.com/"})
 	check(t, err)
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := s.DB.Write.BeginTx(ctx, nil)
 	check(t, err)
 	defer tx.Rollback()
 	_, err = tx.ExecContext(ctx, lock)
 	check(t, err)
 	done := make(chan error, 1)
 	go func() { done <- operation(ctx, s) }()
+	waitForBlocked(t, ctx, tx)
+	_, err = tx.ExecContext(ctx, "UPDATE providers SET key='after' WHERE id=$1", p.ID)
+	check(t, err)
+	check(t, tx.Commit())
+	return s, <-done
+}
+
+func waitForBlocked(t *testing.T, ctx context.Context, tx *sql.Tx) {
+	t.Helper()
 	for {
 		var waiting bool
 		check(t, tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))").Scan(&waiting))
@@ -226,10 +246,6 @@ func renameDuring(t *testing.T, lock string, operation func(context.Context, Sto
 		}
 		time.Sleep(time.Millisecond)
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE providers SET key='after' WHERE id=$1", p.ID)
-	check(t, err)
-	check(t, tx.Commit())
-	return s, <-done
 }
 
 func TestExportSnapshot(t *testing.T) {
@@ -264,6 +280,7 @@ func TestResolveDuringRename(t *testing.T) {
 			if hit.URL != "https://app.example.com/" {
 				t.Fatalf("saved shortcut resolved to %q", hit.URL)
 			}
+			s.WaitForVisits()
 			ps, err := s.Providers(t.Context())
 			check(t, err)
 			if len(ps) != 2 || ps[0].Key != "after" || ps[0].Uses != 1 {
@@ -298,5 +315,92 @@ func BenchmarkResolve(b *testing.B) {
 		if err != nil || result.URL == "" {
 			b.Fatal(result, err)
 		}
+	}
+}
+
+func TestDeleteDuringVisit(t *testing.T) {
+	s := testStore(t, true)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	item, err := s.SaveShortcut(ctx, admin, "", Shortcut{Provider: "go", Keyword: "temp", Name: "Temporary", URL: "https://example.org/"})
+	check(t, err)
+	tx, err := s.DB.Write.BeginTx(ctx, nil)
+	check(t, err)
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, "DELETE FROM shortcuts WHERE id=$1", item.ID)
+	check(t, err)
+	_, err = s.Resolve(ctx, guest, "go", "temp", true)
+	check(t, err)
+	waitForBlocked(t, ctx, tx)
+	check(t, tx.Commit())
+	s.WaitForVisits()
+	ps, err := s.Providers(ctx)
+	check(t, err)
+	if s.VisitFailures() != 0 || ps[0].Uses != 0 {
+		t.Fatalf("deletion caused %d failures, provider uses %d", s.VisitFailures(), ps[0].Uses)
+	}
+}
+
+func TestVisitCapacity(t *testing.T) {
+	s := NewStore(nil)
+	s.visits.running = true // Hold the batch without starting a database worker.
+	for i := range 1025 {
+		s.count(visit{"go", strconv.Itoa(i)})
+	}
+	s.count(visit{"go", "0"})
+	if len(s.visits.pending) != 1024 || s.visits.dropped != 1 || s.visits.pending[visit{"go", "0"}] != 2 {
+		t.Fatal("full batches should coalesce existing pairs and drop only new ones")
+	}
+}
+
+func TestDirectoryRevision(t *testing.T) {
+	s := testStore(t, false)
+	ctx := t.Context()
+	a, b := s.Revision(admin.ID), s.Revision(guest.ID)
+	if a.Directory == b.Directory || a.Directory == "" || b.Directory == "" || a.Usage == "" {
+		t.Fatal("revisions must be account-specific")
+	}
+	item := Shortcut{Provider: "go", Keyword: "docs", Name: "Docs", URL: "https://docs.example.org", Personal: true}
+	private, err := s.SaveShortcut(ctx, guest, "", item)
+	check(t, err)
+	if s.Revision(admin.ID) != a || s.Revision(guest.ID) == b {
+		t.Fatal("private change invalidated the wrong directory")
+	}
+	b = s.Revision(guest.ID)
+	_, err = s.SaveShortcut(ctx, guest, "", item)
+	status(t, err, 409)
+	_, err = s.Resolve(ctx, guest, "go", item.Keyword, false)
+	check(t, err)
+	if s.Revision(guest.ID) != b {
+		t.Fatal("preview or failed write invalidated the directory")
+	}
+	check(t, s.DeleteShortcut(ctx, guest, private.ID))
+	if s.Revision(guest.ID) == b || s.Revision(admin.ID) != a {
+		t.Fatal("private deletion invalidated the wrong directory")
+	}
+	item.Personal = false
+	items := []DiscoveredShortcut{{Key: "one", Shortcut: item}}
+	_, err = s.SyncDiscovered(ctx, "docker", items)
+	check(t, err)
+	if s.Revision(admin.ID) == a {
+		t.Fatal("discovery missed")
+	}
+	a = s.Revision(admin.ID)
+	_, err = s.SyncDiscovered(ctx, "docker", items)
+	check(t, err)
+	if s.Revision(admin.ID) != a {
+		t.Fatal("unchanged sync invalidated the directory")
+	}
+	_, err = s.Resolve(ctx, guest, "go", item.Keyword, true)
+	check(t, err)
+	s.WaitForVisits()
+	if after := s.Revision(admin.ID); after.Usage == a.Usage || after.Directory != a.Directory {
+		t.Fatal("visit should refresh counts without invalidating the page order")
+	}
+	for i := range 1100 {
+		s.Revision(strconv.Itoa(i))
+	}
+	if len(s.revisions.tokens) > 1024 {
+		t.Fatal("unbounded directory revisions")
 	}
 }

@@ -9,14 +9,14 @@ Confirm that `kubectl` points at the intended cluster and that a default Storage
 Download the packaged chart and verify its checksum. The chart selects the matching Waystone image.
 
 ```sh
-base=https://github.com/Bochlab/waystone/releases/download/v0.2.2
-curl -fSLO "$base/waystone-0.2.2.tgz"
+base=https://github.com/Bochlab/waystone/releases/download/v0.3.0
+curl -fSLO "$base/waystone-0.3.0.tgz"
 curl -fSLO "$base/checksums.txt"
-grep '  waystone-0\.2\.2\.tgz$' checksums.txt | sha256sum --check --strict -
+awk '$2 == "waystone-0.3.0.tgz"' checksums.txt | sha256sum --check --strict -
 ```
 
 ```sh
-helm upgrade --install waystone ./waystone-0.2.2.tgz \
+helm upgrade --install waystone ./waystone-0.3.0.tgz \
   --namespace waystone --create-namespace --wait
 kubectl -n waystone port-forward service/waystone 8080:80
 ```
@@ -28,7 +28,7 @@ Open [localhost:8080](http://localhost:8080) to create an administrator. Press C
 Save your choices in `values.yaml`. Use the same file for installation and upgrades. Keep credentials in Secrets.
 
 ```sh
-helm upgrade --install waystone ./waystone-0.2.2.tgz \
+helm upgrade --install waystone ./waystone-0.3.0.tgz \
   --namespace waystone --create-namespace --wait -f values.yaml
 ```
 
@@ -48,6 +48,8 @@ Reference it from `values.yaml` before the first install.
 setup:
   existingSecret: waystone-secrets
 ```
+
+For optional administrator-only [operational metrics](performance.md#operational-metrics), set `metrics: true`. No additional service or pod is required.
 
 For [OIDC](sso.md), set `baseURL` to your HTTPS origin and set `oidc.enabled`, `oidc.issuer`, `oidc.clientID` and `oidc.existingSecret`. The default client secret key is `WAYSTONE_OIDC_CLIENT_SECRET`. Restart the pod when you rotate a Secret. Use the [Keycloak](../deploy/examples/keycloak.values.yaml) or [Authentik](../deploy/examples/authentik.values.yaml) values as examples for your issuer. The [optional Authentik blueprint](authentik.md#use-a-helm-blueprint) can register a client on the provider side.
 
@@ -101,6 +103,8 @@ postgres:
 ```
 
 Changing databases does not transfer data. [Back up and migrate first](backup.md). An empty database starts first-run setup again.
+
+For a forgotten owner password use [local recovery in the running pod](backup.md#recover-the-local-owner).
 
 ## Check and upgrade
 

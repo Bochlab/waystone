@@ -1,13 +1,46 @@
 package catalog
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/bochlab/waystone/internal/auth"
 	"github.com/bochlab/waystone/internal/testdb"
 )
+
+func TestDiscoveryDuringVisit(t *testing.T) {
+	s := testStore(t, true)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	items := []DiscoveredShortcut{{Key: "one", Shortcut: Shortcut{Keyword: "photos", Name: "Photos", URL: "https://photos.example.org"}}}
+	_, err := s.SyncDiscovered(ctx, "docker", items)
+	check(t, err)
+	tx, err := s.DB.Write.BeginTx(ctx, nil)
+	check(t, err)
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, "UPDATE shortcuts SET uses=uses+1 WHERE source='docker'")
+	check(t, err)
+	items[0].Shortcut.URL += "/moved"
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.SyncDiscovered(ctx, "docker", items)
+		done <- err
+	}()
+	waitForBlocked(t, ctx, tx)
+	check(t, tx.Commit())
+	check(t, <-done)
+	got, err := s.ShortcutsPage(ctx, guest, "docker", MaxPageSize, 0)
+	check(t, err)
+	if len(got) != 1 || got[0].URL != items[0].Shortcut.URL || got[0].Uses != 1 {
+		t.Fatal(got)
+	}
+}
 
 func TestDiscovery(t *testing.T) {
 	t.Run("SQLite", func(t *testing.T) { exerciseDiscovery(t, false) })
@@ -98,10 +131,26 @@ func exerciseDiscovery(t *testing.T, postgres bool) {
 	if res.URL != "" || len(res.Suggestions) != 0 {
 		t.Fatal("stale link resolved or suggested", res)
 	}
+	for _, fallback := range []string{"", "https://search.example.org/?q={q}"} {
+		_, err = s.SaveProvider(ctx, admin, "go", Provider{Key: "go", Name: "Waystone", Enabled: true, Template: fallback})
+		check(t, err)
+		for _, u := range []auth.User{guest, admin, {}} {
+			res, err = s.Resolve(ctx, u, "go", "photos", true)
+			check(t, err)
+			want := strings.ReplaceAll(fallback, "{q}", "photos")
+			if u == guest {
+				want = private.URL
+			}
+			if res.URL != want {
+				t.Fatalf("retired keyword resolved to %q, expected %q", res.URL, want)
+			}
+		}
+	}
 	_, err = s.SaveShortcut(ctx, admin, "", Shortcut{Provider: "go", Keyword: "photos", Name: "Reclaimed", URL: manual.URL})
 	check(t, err)
 	photos.Shortcut.Keyword, photos.Shortcut.URL = "pictures", "https://new.example.com"
 	sync("kubernetes", 0, photos)
+	s.WaitForVisits()
 	if v := one(); v.ID != first.ID || v.URL != photos.Shortcut.URL || v.Stale || !v.Favorite || v.Uses != 1 {
 		t.Fatal(v)
 	}
@@ -134,16 +183,16 @@ func TestDiscoveryRejectsAmbiguity(t *testing.T) {
 	}
 	sync()
 	var before, after int
-	check(t, s.DB.QueryRow("SELECT total_changes()").Scan(&before))
+	check(t, s.DB.Write.QueryRow("SELECT total_changes()").Scan(&before))
 	sync()
-	check(t, s.DB.QueryRow("SELECT total_changes()").Scan(&after))
+	check(t, s.DB.Write.QueryRow("SELECT total_changes()").Scan(&after))
 	if before != after {
 		t.Fatal("identical snapshot caused database writes")
 	}
 	items[6].Shortcut.Keyword, items[7].Shortcut.Keyword = "two", "one"
 	sync()
 	// A failed write after retiring a mapping must leave the old snapshot intact.
-	_, err = s.DB.Exec(`CREATE TRIGGER fail_insert BEFORE INSERT ON keywords BEGIN SELECT RAISE(ABORT, 'test'); END`)
+	_, err = s.DB.Write.Exec(`CREATE TRIGGER fail_insert BEFORE INSERT ON keywords BEGIN SELECT RAISE(ABORT, 'test'); END`)
 	check(t, err)
 	if _, err = s.SyncDiscovered(ctx, "docker", []DiscoveredShortcut{item("g", "three", url)}); err == nil {
 		t.Fatal("expected insert failure")
@@ -162,12 +211,24 @@ func TestCatalogMigration(t *testing.T) {
 
 func exerciseMigration(t *testing.T, postgres bool) {
 	ctx := t.Context()
-	driver, dsn := "sqlite", ":memory:"
+	dir := t.TempDir()
+	driver, dsn := "sqlite", filepath.Join(dir, "waystone.db")
+	var pgURL string
 	index := `SELECT EXISTS (SELECT 1 FROM pragma_index_info('shortcuts_owner') WHERE name='owner')`
 	if postgres {
 		driver, dsn = "pgx", testdb.Postgres(t)
+		pgURL = dsn
 		index = `SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname=current_schema()
  AND tablename='shortcuts' AND indexname='shortcuts_owner' AND indexdef LIKE '%(owner)')`
+	}
+	if existing, err := OpenExisting(ctx, dir, pgURL); err == nil {
+		existing.Close()
+		t.Fatal("recovery initialized a database")
+	}
+	if !postgres {
+		if _, err := os.Stat(dsn); !os.IsNotExist(err) {
+			t.Fatal("recovery created a SQLite file")
+		}
 	}
 	db, err := sql.Open(driver, dsn)
 	check(t, err)
@@ -178,14 +239,30 @@ func exerciseMigration(t *testing.T, postgres bool) {
 		_, err = db.Exec(stmt)
 		check(t, err)
 	}
+	_, err = db.Exec("UPDATE providers SET uses=7 WHERE id='go'")
+	check(t, err)
 	_, err = db.Exec(`INSERT INTO shortcuts(id,provider,keyword,name,url,aliases,category,tags,uses)
  VALUES('old','go','nas','Storage','https://nas.example.com','[]','','[]',7)`)
 	check(t, err)
-	check(t, migrate(ctx, db))
-	items, err := (Store{db}).ShortcutsPage(ctx, guest, "", MaxPageSize, 0)
+	if existing, err := OpenExisting(ctx, dir, pgURL); err == nil {
+		existing.Close()
+		t.Fatal("recovery opened an incompatible schema")
+	}
+	upgraded, err := Open(ctx, dir, pgURL)
+	check(t, err)
+	check(t, upgraded.Close())
+	existing, err := OpenExisting(ctx, dir, pgURL)
+	check(t, err)
+	defer existing.Close()
+	items, err := NewStore(existing).ShortcutsPage(ctx, guest, "", MaxPageSize, 0)
 	check(t, err)
 	if len(items) != 1 || items[0].Source != "" || items[0].Stale || items[0].Uses != 7 {
 		t.Fatal(items)
+	}
+	var locked bool
+	check(t, db.QueryRowContext(ctx, "SELECT import_locked FROM providers WHERE id='go'").Scan(&locked))
+	if !locked {
+		t.Fatal("upgrade lost default provider use")
 	}
 	var indexed bool
 	check(t, db.QueryRowContext(ctx, index).Scan(&indexed))

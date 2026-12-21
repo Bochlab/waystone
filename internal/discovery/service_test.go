@@ -20,7 +20,8 @@ func TestDiscoveryLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	store := catalog.Store{DB: db}
+	store := catalog.NewStore(db)
+	defer store.WaitForVisits()
 	var offline atomic.Bool
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if offline.Load() {

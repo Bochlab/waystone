@@ -1,6 +1,6 @@
 # REST API and MCP
 
-[Create a link with curl](#rest-quick-start) · [Connect an AI client](#optional-mcp-server) · [Endpoint reference](#endpoints)
+[Create a link with curl](#rest-quick-start) · [Connect an AI client](#optional-mcp-server) · [Endpoint reference](#endpoints) · [Compatibility](compatibility.md)
 
 Open **API tokens & MCP** to create a named token for one integration. Copy it when it appears. The database stores a digest. Tokens have the current permissions of their owner, work until revoked and cannot manage accounts or issue other tokens. Use a regular account for personal shortcuts. Reserve administrator tokens for shared shortcuts and provider management.
 
@@ -58,9 +58,12 @@ Send JSON with `Content-Type: application/json` on POST and PUT. Collections are
 | PUT or DELETE `/api/shortcuts/{id}` | Replace or delete your personal entry or, as administrator, a shared entry |
 | PUT `/api/shortcuts/{id}/favorite` | Set `{"favorite":true}` or false for the current account |
 | GET `/api/resolve?provider=go&q=nas` | Preview a match or suggestions |
+| GET `/api/diagnostics` | Signed-in administrators can request a [support summary](support.md#collect-diagnostics) in the `summary` field. Open mode is excluded. |
+| GET `/api/metrics` | [Aggregate operational metrics](performance.md#operational-metrics) for signed-in administrators. Disabled by default. |
 | GET `/api/discovery` | Administrators can check sync status for each configured source. Returns `[]` when disabled. |
-| GET `/api/export?format=yaml` | Download YAML or JSON for this account |
-| POST `/api/import` | Send `{"data":"...file contents..."}`. Returns counts. See [transfer rules](backup.md). |
+| GET `/api/export?format=yaml` | Download YAML or JSON for this account. Append `&parts=true` for an ordered JSON array of complete version 1 file strings from one snapshot. Wait for the complete array before using any file. |
+| POST `/api/import/preview` | Check one file in a read-only snapshot. Returns `providers` and `shortcuts` counts, or the first conflict. |
+| POST `/api/import` | Send `{"data":"...file contents..."}` as for preview. Checks the file again and commits it atomically. Returns counts. See [transfer rules](backup.md). |
 | GET `/healthz` and `/readyz` | Unauthenticated liveness and database readiness |
 
 ### Limits and pagination
@@ -69,13 +72,17 @@ Shortcut lists and searches return up to 500 items by default. Set `limit` from 
 
 An account can have 1,000 personal shortcuts. Existing entries above the limit remain editable. New personal shortcuts and moves into the personal directory return 409 at the limit. Shared and discovered shortcuts are separate.
 
-The server enforces same-origin browser writes. The encoded JSON body is limited to 128 KiB, or 1 MiB for imports. Larger requests return 413. Only one import runs at a time. A busy import or a sign-in rate limit returns 429 with `Retry-After` in seconds. An unrecognized hostname returns 421. See [network access](deployment.md#network-access).
+The server enforces same-origin browser writes. The encoded JSON body is limited to 128 KiB, or 1 MiB for imports. Larger requests return 413. Use the dedicated preview path to check a file. Older servers ignore unknown query parameters on `POST /api/import` and commit the file. One export and one import (including previews) can run at the same time. A second transfer of the same kind or a sign-in rate limit returns 429 with `Retry-After` in seconds. An unrecognized hostname returns 421. See [network access](deployment.md#network-access).
 
 Provider fields are `key`, `name`, `enabled` and `template`. Leave the template empty for suggestions or use an HTTP(S) search URL containing `{q}`. A shortcut takes `provider` (key), `keyword`, `name`, `url`, optional `category`, string arrays `aliases` and `tags`, and booleans `personal` and `favorite`. The server assigns `id` and `uses`. Keywords, aliases and provider keys use 1–64 ASCII letters, digits, dots, underscores and hyphens, starting with a letter or digit. They are saved lowercase. Use at most 20 tags and 20 aliases. Names are at most 120 bytes, categories and tags 64 bytes, URLs and queries 4096 bytes. URL placeholders can only appear after the host. [Template examples](shortcuts.md#url-parameters).
 
+For an unfiltered walk, use `?limit=500&after=LAST_ID` instead of an offset after the first page. Supply the final visible item ID from the preceding page. Omit `q` and `offset`. A missing or no-longer-visible position returns 409. Restart the walk after a concurrent change.
+
 ### Browser sessions
 
-`GET /api/session` returns `setupRequired`, `setupKeyRequired`, `open`, `anonymous`, `oidc`, `mcp` and either a `user` or `null`. The user has `id`, `username`, `admin`, `owner` and `local` fields. Administrators also receive `oidcRedirectURI` when a public origin is configured. In open mode, visitors have owner access. Anonymous resolution grants access only to shared destinations and provider fallbacks, without suggestions.
+`GET /api/session` returns `setupRequired`, `setupKeyRequired`, `open`, `anonymous`, `oidc`, `mcp` and either a `user` or `null`. The user has `id`, `username`, `admin`, `owner`, `local` and `suspended` fields. Administrators also receive `oidcRedirectURI` when a public origin is configured. In open mode, visitors have owner access. Anonymous resolution grants access only to shared destinations and provider fallbacks, without suggestions.
+
+Signed-in sessions include two opaque values. The account’s `directoryRevision` tracks edits and `usageRevision` tracks committed visit counts. A tab checks both values and the account ID before reusing its directory. A restart, eviction or relevant write requires a fresh fetch. If `directoryRevision` changes during pagination, discard the partial result and restart. Count changes alone do not move cursors. The dashboard sends `X-Waystone-Account` with directory loads, edits and transfers to reject requests for a different account (409). This optional consistency check never grants access.
 
 Use a same-origin browser session for account management. API tokens cannot change accounts or issue new tokens.
 
@@ -87,6 +94,7 @@ Use a same-origin browser session for account management. API tokens cannot chan
 | PUT `/api/password` | Send `currentPassword` and the new `password` for a local account. |
 | PUT `/api/settings` | Administrators set `anonymous`. On an open instance, adding `username` and `password` enables authentication and revokes existing tokens. |
 | GET or POST `/api/users` | Administrators list users or create a local user with `username`, `password` and `admin`. |
+| PUT `/api/users/{id}/suspension` | Administrators send `{"suspended":true}` to block access and revoke sessions and tokens, or false to allow a fresh sign-in. Excludes yourself and the owner. Returns 204. |
 | DELETE `/api/users/{id}` | Remove an account as an administrator. |
 | GET or POST `/api/tokens` | List your token metadata or send `name` to create one. Only the create response contains `token`. |
 | DELETE `/api/tokens/{id}` | Revoke one of your tokens. |

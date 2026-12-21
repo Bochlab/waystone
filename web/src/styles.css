@@ -21,13 +21,13 @@
   --panel: #142565;
   --line: #aec9ff38;
   --control: #080f33b3;
-  --border: #85acf285;
+  --border: #85acf2;
   --hover: #a9ceff22;
   --active: #398fe145;
   --accent: #78f5ea;
   --primary: #65efd1;
   --on-primary: #062738;
-  --danger: #ffabbd;
+  --danger: #ffbdcb;
   --gold: #ffd676;
   --spacing-page: clamp(18px, 2vw, 32px);
   --spacing-panel: clamp(17px, 1.7vw, 26px);
@@ -46,14 +46,14 @@
   --panel: #fff;
   --line: #e0e5ec;
   --control: #f8fafc;
-  --border: #cbd4e0;
+  --border: #7c8b9e;
   --hover: #f1f5f9;
   --active: #e1f5f2;
   --accent: #08766f;
   --primary: #0f766e;
   --on-primary: white;
   --danger: #b51d41;
-  --gold: #a66502;
+  --gold: #995c00;
 }
 
 [data-theme="dark"] {
@@ -63,7 +63,7 @@
   --panel: #151920;
   --line: #2b313b;
   --control: #0e1117;
-  --border: #374151;
+  --border: #69778a;
   --hover: #232a36;
   --active: #12353a;
   --accent: #65e7d1;
@@ -248,7 +248,7 @@ input, select, textarea {
   line-height: 1.45; border: 1px solid var(--border); border-radius: 7px; color: var(--ink);
   font-weight: 400; background: var(--control);
 }
-input::placeholder { color: var(--muted); opacity: .78; }
+input::placeholder { color: var(--muted); opacity: 1; }
 input:read-only:not([type="checkbox"]) { color: var(--muted); }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 input[type="checkbox"] { min-height: 0; width: 18px; height: 18px; flex: none; margin-top: 1px; }
@@ -478,6 +478,9 @@ p.count { margin-bottom: 6px; }
 .instructions .copy-field { margin-top: 12px; }
 .theme { display: grid; grid-template-columns: 1fr auto; }
 .theme[aria-pressed="true"], .palettes button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.theme[aria-pressed="true"]:focus-visible, .palettes button[aria-pressed="true"]:focus-visible {
+  outline: 3px dashed var(--ink); outline-offset: 4px;
+}
 .palettes { display: grid; grid-template-columns: repeat(auto-fit,minmax(115px,1fr)); gap: 12px; }
 .palettes button {
   display: flex;

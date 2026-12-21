@@ -1,14 +1,17 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/bochlab/waystone/internal/auth"
 	"github.com/bochlab/waystone/internal/catalog"
@@ -16,17 +19,22 @@ import (
 	"github.com/bochlab/waystone/internal/testdb"
 )
 
-func exercise(t *testing.T, dsn string) {
+func clearAuthConfig(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{"WAYSTONE_OIDC_ISSUER", "WAYSTONE_OIDC_CLIENT_ID", "WAYSTONE_OIDC_CLIENT_SECRET", "WAYSTONE_SETUP_KEY"} {
+	for _, k := range []string{"WAYSTONE_OIDC_ISSUER", "WAYSTONE_OIDC_CLIENT_ID", "WAYSTONE_OIDC_CLIENT_SECRET", "WAYSTONE_SETUP_KEY", "WAYSTONE_TRUSTED_PROXIES"} {
 		t.Setenv(k, "")
 	}
+}
+
+func exercise(t *testing.T, dsn string) {
+	t.Helper()
+	clearAuthConfig(t)
 	db, err := catalog.Open(t.Context(), t.TempDir(), dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := auth.New(t.Context(), db, "")
+	a, err := auth.New(t.Context(), db.Read, db.Write, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,16 +42,19 @@ func exercise(t *testing.T, dsn string) {
 		"index.html":    {Data: []byte("Waystone UI")},
 		"assets/app.js": {Data: []byte("app")},
 	}
-	handler, err := New(a, catalog.Store{DB: db}, assets, &discovery.Service{}, Config{Version: "test", MCP: true})
+	store := catalog.NewStore(db)
+	defer store.WaitForVisits()
+	handler, err := New(a, store, assets, &discovery.Service{}, Config{Version: "test", MCP: true, Metrics: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ts := httptest.NewServer(handler)
 	defer ts.Close()
 	client := ts.Client()
+	client.Timeout = 5 * time.Second
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	client.Jar, _ = cookiejar.New(nil)
-	token := ""
+	token, account := "", ""
 	request := func(method, path, body string, status int) string {
 		t.Helper()
 		r, err := http.NewRequest(method, ts.URL+path, strings.NewReader(body))
@@ -51,6 +62,7 @@ func exercise(t *testing.T, dsn string) {
 			t.Fatal(err)
 		}
 		r.Header.Set("Accept", "application/json, text/event-stream")
+		r.Header.Set("X-Waystone-Account", account)
 		if method == "POST" || method == "PUT" {
 			r.Header.Set("Content-Type", "application/json")
 		}
@@ -73,6 +85,9 @@ func exercise(t *testing.T, dsn string) {
 			t.Fatal("missing referrer policy")
 		}
 		if status == 302 {
+			if res.Header.Get("Cache-Control") != "no-store" {
+				t.Fatal("cacheable redirect")
+			}
 			return res.Header.Get("Location")
 		}
 		return string(data)
@@ -85,6 +100,8 @@ func exercise(t *testing.T, dsn string) {
 		t.Fatal("missing frontend asset")
 	}
 	get("/api/discovery", 401)
+	get("/api/metrics", 401)
+	get("/api/diagnostics", 401)
 	get("/api/shortcuts", 401)
 	if !strings.HasPrefix(get("/s/go?q=nas", 302), "/?next=") {
 		t.Fatal("missing login return")
@@ -94,13 +111,43 @@ func exercise(t *testing.T, dsn string) {
 	request("POST", "/api/setup", `{"username":"`+strings.Repeat("a", 128<<10)+`"}`, 413)
 	request("POST", "/api/setup", `{"username":"admin","password":"local-test-pass","anonymous":true}`, 204)
 	request("POST", "/api/import", `{"data":"`+strings.Repeat(" ", catalog.MaxImportBytes)+`"}`, 413)
+	request("POST", "/api/import?preview=true", `{"data":"version: 1"}`, 400)
 	request("POST", "/api/import", `{"data":"version: 1"}`, 200)
+	request("POST", "/api/import/preview", `{"data":"version: 1`+strings.Repeat(" ", 129<<10)+`"}`, 200)
+	account = "different-account"
+	get("/api/export?parts=true", 409)
+	request("POST", "/api/import", `{"data":"version: 1"}`, 409)
+	request("POST", "/api/shortcuts", "{}", 409)
+	get("/api/shortcuts", 409)
+	account = ""
+	dbName := "SQLite"
+	if dsn != "" {
+		dbName = "PostgreSQL"
+		if db.Stats().MaxOpenConnections != 8 {
+			t.Fatal("PostgreSQL should retain its eight-connection budget")
+		}
+	} else if db.Write.Stats().MaxOpenConnections != 1 {
+		t.Fatal("SQLite needs a single writer")
+	}
+	if db.Read == db.Write {
+		t.Fatal("saturated writers must leave connections available for redirects")
+	}
+	var session auth.Session
+	if err := json.Unmarshal([]byte(get("/api/session", 200)), &session); err != nil || !session.MCP || session.DirectoryRevision == "" || session.UsageRevision == "" {
+		t.Fatal("missing configured MCP or directory revision")
+	}
+	info := get("/api/diagnostics", 200)
+	for _, text := range []string{"Database " + dbName + " (ready)", "Local sign-in true", "Anonymous resolution true", "MCP true", "OpenID Connect false", "Discovery disabled"} {
+		if !strings.Contains(info, text) {
+			t.Fatal("missing diagnostic field", text)
+		}
+	}
 	if strings.TrimSpace(get("/api/discovery", 200)) != "[]" {
 		t.Fatal("disabled discovery should return an empty list")
 	}
 	request("POST", "/api/shortcuts", `{"name":"NAS","keyword":"nas","url":"http://storage.local","aliases":["files"]}`, 200)
 	request("POST", "/api/shortcuts", `{"name":"Lab","keyword":"lab","url":"http://lab.local","personal":true}`, 200)
-	for _, query := range []string{"limit=0", "limit=501", "limit=a", "offset=-1", "offset=a"} {
+	for _, query := range []string{"limit=0", "limit=501", "limit=a", "offset=-1", "offset=a", "after=", "after=x&q=nas", "after=x&offset=0"} {
 		get("/api/shortcuts?"+query, 400)
 	}
 	if page := get("/api/shortcuts?limit=1&offset=1", 200); strings.Contains(page, "lab.local") || !strings.Contains(page, "storage.local") {
@@ -108,9 +155,34 @@ func exercise(t *testing.T, dsn string) {
 	}
 	request("POST", "/api/shortcuts", `{"name":"Bad","keyword":"bad","url":"javascript:alert(1)"}`, 400)
 	request("POST", "/api/providers", `{"name":"GitHub","key":"git","template":"https://git.example/search?q={q}"}`, 200)
-	if get("/s/go?q=files", 302) != "http://storage.local" || get("/s/git?q=a+%26+b", 302) != "https://git.example/search?q=a%20%26%20b" {
-		t.Fatal("redirect")
+	// Saved site-search templates must keep working across upgrades.
+	for path, want := range map[string]string{
+		"/s/go?q=files":               "http://storage.local",
+		"/s/go?q=NAS":                 "http://storage.local",
+		"/s/git?q=a+%26+b":            "https://git.example/search?q=a%20%26%20b",
+		"/s/git?q=caf%C3%A9%20%2B%23": "https://git.example/search?q=caf%C3%A9%20%2B%23",
+	} {
+		if got := get(path, 302); got != want {
+			t.Fatalf("%s redirected to %q, want %q", path, got, want)
+		}
 	}
+	// A writer holds the provider lock until after the browser receives its 302.
+	store.WaitForVisits()
+	tx, err := db.Write.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec("UPDATE providers SET uses=uses WHERE id='go'"); err != nil {
+		t.Fatal(err)
+	}
+	if get("/s/go?q=nas", 302) != "http://storage.local" {
+		t.Fatal("redirect blocked by writer")
+	}
+	if err = tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	store.WaitForVisits()
 	if !strings.Contains(get("/api/resolve?provider=go&q=na", 200), "storage.local") {
 		t.Fatal("suggestion")
 	}
@@ -118,7 +190,62 @@ func exercise(t *testing.T, dsn string) {
 		t.Fatal("export")
 	}
 	const member = `{"username":"reader","password":"local-member-pass"}`
-	request("POST", "/api/users", member, 201)
+	var reader auth.User
+	if err := json.Unmarshal([]byte(request("POST", "/api/users", member, 201)), &reader); err != nil {
+		t.Fatal(err)
+	}
+	ownerJar := client.Jar
+	client.Jar, _ = cookiejar.New(nil)
+	request("POST", "/api/login", member, 204)
+	var private catalog.Shortcut
+	if err := json.Unmarshal([]byte(request("POST", "/api/shortcuts", `{"name":"Mine","keyword":"nas","url":"https://private.example","personal":true,"favorite":true}`, 200)), &private); err != nil {
+		t.Fatal(err)
+	}
+	var issued struct{ Token string }
+	if err := json.Unmarshal([]byte(request("POST", "/api/tokens", `{"name":"member"}`, 201)), &issued); err != nil || issued.Token == "" {
+		t.Fatal("member token")
+	}
+	for _, format := range []string{"yaml", "json"} {
+		var parts []string
+		raw := get("/api/export?parts=true&format="+format, 200)
+		if err := json.Unmarshal([]byte(raw), &parts); err != nil || len(parts) != 1 || !strings.Contains(parts[0], private.URL) || strings.Contains(raw, "storage.local") || strings.Contains(raw, "lab.local") {
+			t.Fatal("wrong export visibility")
+		}
+		body, _ := json.Marshal(map[string]string{"data": parts[0]})
+		if detail := request("POST", "/api/import/preview", string(body), 409); !strings.Contains(detail, "go/nas") {
+			t.Fatal("missing import conflict")
+		}
+	}
+	memberJar := client.Jar
+	client.Jar = ownerJar
+	path := "/api/users/" + reader.ID + "/suspension"
+	request("PUT", path, `{"suspended":true}`, 204)
+	if strings.Contains(get("/api/export", 200), private.URL) || !strings.Contains(get("/api/users", 200), `"suspended":true`) {
+		t.Fatal("suspension exposed private data or missing status")
+	}
+	client.Jar = memberJar
+	get("/api/shortcuts", 401)
+	request("POST", "/api/login", member, 401)
+	if get("/s/go?q=nas", 302) != "http://storage.local" {
+		t.Fatal("suspended session used a personal override")
+	}
+	token = issued.Token
+	get("/api/shortcuts", 401)
+	request("POST", "/mcp", "{}", 401)
+	token = ""
+	client.Jar = ownerJar
+	request("PUT", path, `{"suspended":false}`, 204)
+	client.Jar = memberJar
+	get("/api/shortcuts", 401)
+	token = issued.Token
+	request("POST", "/mcp", "{}", 401)
+	token = ""
+	request("POST", "/api/login", member, 204)
+	if list := get("/api/shortcuts", 200); !strings.Contains(list, private.ID) || !strings.Contains(list, `"favorite":true`) || get("/s/go?q=nas", 302) != private.URL {
+		t.Fatal("personal favorite or override lost on reactivation")
+	}
+	request("DELETE", "/api/shortcuts/"+private.ID, "", 204)
+	client.Jar = ownerJar
 	request("POST", "/mcp", "{}", 401)
 	raw := request("POST", "/api/tokens", `{"name":"test"}`, 201)
 	var out struct{ Token string }
@@ -135,6 +262,8 @@ func exercise(t *testing.T, dsn string) {
 	}
 	request("POST", "/api/login", member, 204)
 	get("/api/discovery", 403)
+	get("/api/metrics", 403)
+	get("/api/diagnostics", 403)
 	request("POST", "/api/logout", "{}"+strings.Repeat(" ", 128<<10), 413)
 	request("POST", "/api/logout", `{"unexpected":true}`, 400)
 	get("/api/shortcuts", 200)
@@ -201,10 +330,151 @@ func exercise(t *testing.T, dsn string) {
 	if strings.Contains(call("list_providers", "{}"), "YouTube") {
 		t.Fatal("MCP delete was not applied")
 	}
+	// The first update in the batch must roll back if the shortcut update fails.
+	store.WaitForVisits()
+	counts := func() (int, int) {
+		t.Helper()
+		var provider, shortcut int
+		if err := db.Read.QueryRow("SELECT p.uses,s.uses FROM providers p JOIN shortcuts s ON s.provider=p.key WHERE s.keyword='nas'").Scan(&provider, &shortcut); err != nil {
+			t.Fatal(err)
+		}
+		return provider, shortcut
+	}
+	pBefore, sBefore := counts()
+	fault := `CREATE TRIGGER block_count BEFORE UPDATE OF uses ON shortcuts BEGIN SELECT RAISE(ABORT,'private_error'); END`
+	if dsn != "" {
+		fault = `ALTER TABLE shortcuts ADD CONSTRAINT private_error CHECK (uses<0) NOT VALID`
+	}
+	if _, err := db.Write.Exec(fault); err != nil {
+		t.Fatal(err)
+	}
+	readMetrics := func() report {
+		t.Helper()
+		data := get("/api/metrics", 200)
+		for _, secret := range []string{token, "reader", "private", "storage", "local", "files", "https", "http://", "ws_"} {
+			if strings.Contains(data, secret) {
+				t.Fatal("sensitive data in metrics")
+			}
+		}
+		var m report
+		if err := json.Unmarshal([]byte(data), &m); err != nil {
+			t.Fatal(err)
+		}
+		for _, totals := range []lookups{m.Navigation, m.Preview} {
+			var sum uint64
+			for _, n := range totals.Latency {
+				sum += n
+			}
+			if sum != totals.Errors+totals.Hits+totals.Misses || len(m.BoundsMS) != len(totals.Latency)-1 {
+				t.Fatal("incorrect latency histogram")
+			}
+		}
+		return m
+	}
+	before := readMetrics()
+	if before.CounterFailures != 0 {
+		t.Fatalf("lost %d visits before fault injection", before.CounterFailures)
+	}
+	var log bytes.Buffer
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	if !strings.Contains(get("/api/resolve?provider=go&q=files", 200), "storage.local") {
+		t.Fatal("preview failed")
+	}
+	call("resolve_shortcut", `{"provider":"go","query":"files"}`)
+	store.WaitForVisits()
+	if store.VisitFailures() != 0 {
+		t.Fatal("preview attempted a write")
+	}
+	for range 2 {
+		if get("/s/go?q=files+private_search", 302) != "http://storage.local" {
+			t.Fatal("failed counter suppressed redirect")
+		}
+		store.WaitForVisits()
+	}
+	if p, s := counts(); p != pBefore || s != sBefore || store.VisitFailures() != 2 {
+		t.Fatal("non-atomic or unreported counter failure")
+	}
+	if strings.Count(log.String(), "Visit counts lost") != 1 || strings.Contains(log.String(), "private_") || strings.Contains(log.String(), "storage.local") || strings.Contains(log.String(), "files") {
+		t.Fatal("expected one redacted warning")
+	}
+	get("/s/go?q=no-such-keyword", 200)
+	get("/api/resolve?provider=unknown&q=anything", 200)
+	if _, err := db.Write.Exec("ALTER TABLE keywords RENAME TO offline_keywords"); err != nil {
+		t.Fatal(err)
+	}
+	get("/s/go?q=files", 500)
+	get("/api/resolve?provider=go&q=files", 500)
+	after := readMetrics()
+	if after.CounterFailures != 2 || after.Database.Limit != db.Stats().MaxOpenConnections ||
+		after.Navigation.Hits != before.Navigation.Hits+2 || after.Navigation.Errors != before.Navigation.Errors+1 ||
+		after.Preview.Hits != before.Preview.Hits+2 || after.Preview.Errors != before.Preview.Errors+1 ||
+		after.Navigation.Misses != before.Navigation.Misses+1 || after.Preview.Misses != before.Preview.Misses+1 {
+		t.Fatalf("metrics mismatch: %+v -> %+v", before, after)
+	}
 }
 
-func TestImportAdmission(t *testing.T) {
-	s := server{imports: make(chan struct{}, 1)}
+func TestOperationalAccess(t *testing.T) {
+	db, err := catalog.Open(t.Context(), t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	clearAuthConfig(t)
+	a, err := auth.New(t.Context(), db.Read, db.Write, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := func(cfg Config) http.Handler {
+		h, err := New(a, catalog.NewStore(db), fstest.MapFS{"index.html": {}}, &discovery.Service{}, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	check := func(h http.Handler, method, path, body string, want int) {
+		t.Helper()
+		req := httptest.NewRequest(method, "http://localhost"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Fatalf("%s: status %d, want %d", path, rec.Code, want)
+		}
+	}
+	check(app(Config{}), "GET", "/api/metrics", "", 404)
+	h := app(Config{Metrics: true})
+	check(h, "POST", "/api/setup", `{"open":true}`, 204)
+	check(h, "GET", "/api/metrics", "", 403)
+	check(h, "GET", "/api/diagnostics", "", 403)
+	s := server{store: catalog.NewStore(db)}
+	const secret = "private.example.org"
+	sources := []discovery.Status{
+		{Source: "docker", State: "error", LastSync: time.Unix(1, 0)},
+		{Source: "kubernetes", State: secret},
+		{Source: secret},
+	}
+	session := auth.Session{OIDC: true, OIDCRedirectURI: secret, User: &auth.User{ID: secret, Username: secret}}
+	text := s.diagnostics(t.Context(), Config{BaseURL: secret, Version: secret}, session, sources)
+	if strings.Contains(text, secret) || !strings.Contains(text, "Waystone dev") || !strings.Contains(text, "OpenID Connect true") || !strings.Contains(text, "docker discovery error, last success 1970-01-01T00:00:01Z") || !strings.Contains(text, "kubernetes discovery unknown, last success none since startup") {
+		t.Fatal("unsafe or incomplete diagnostics")
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(s.diagnostics(t.Context(), Config{Version: "0.2.2"}, session, nil), "Waystone 0.2.2\nDatabase SQLite (unavailable)") {
+		t.Fatal("missing release version or readiness failure")
+	}
+}
+
+func TestTransferAdmission(t *testing.T) {
+	s := server{imports: make(chan struct{}, 1), exports: make(chan struct{}, 1)}
+	s.exports <- struct{}{}
+	rec := httptest.NewRecorder()
+	s.export(rec, httptest.NewRequest("GET", "/api/export?parts=true", nil), auth.User{})
+	if rec.Code != 429 || rec.Header().Get("Retry-After") == "" {
+		t.Fatal("a second export could hold another database reader")
+	}
 	try := func(body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/api/import", strings.NewReader(body))
 		r.ContentLength = -1

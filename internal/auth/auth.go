@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -50,46 +51,51 @@ const LocalUsernameIndex = `CREATE UNIQUE INDEX local_username ON users (` + loc
 
 var UsernameMigration = []string{`DROP INDEX local_username`, LocalUsernameIndex}
 
+var SuspensionMigration = []string{`ALTER TABLE users ADD COLUMN suspended BOOLEAN NOT NULL DEFAULT FALSE`}
+
 type User struct {
-	ID       string `json:"id"`
-	Username string `json:"username"`
-	Admin    bool   `json:"admin"`
-	Local    bool   `json:"local"`
-	Owner    bool   `json:"owner"`
+	ID        string `json:"id"`
+	Username  string `json:"username"`
+	Admin     bool   `json:"admin"`
+	Local     bool   `json:"local"`
+	Owner     bool   `json:"owner"`
+	Suspended bool   `json:"suspended"`
 }
 
 type Session struct {
-	SetupRequired    bool   `json:"setupRequired"`
-	SetupKeyRequired bool   `json:"setupKeyRequired"`
-	Open             bool   `json:"open"`
-	Anonymous        bool   `json:"anonymous"`
-	OIDC             bool   `json:"oidc"`
-	OIDCRedirectURI  string `json:"oidcRedirectURI,omitempty"`
-	MCP              bool   `json:"mcp"`
-	User             *User  `json:"user"`
+	SetupRequired     bool   `json:"setupRequired"`
+	SetupKeyRequired  bool   `json:"setupKeyRequired"`
+	Open              bool   `json:"open"`
+	Anonymous         bool   `json:"anonymous"`
+	OIDC              bool   `json:"oidc"`
+	OIDCRedirectURI   string `json:"oidcRedirectURI,omitempty"`
+	MCP               bool   `json:"mcp"`
+	User              *User  `json:"user"`
+	DirectoryRevision string `json:"directoryRevision,omitempty"`
+	UsageRevision     string `json:"usageRevision,omitempty"`
 }
 
 type Service struct {
-	db        *sql.DB
-	secure    bool
-	setupKey  string
-	oidc      oidcConfig
-	proxies   trustedProxies
-	setups    *throttle
-	logins    *throttle
-	usernames *throttle
-	hashes    chan struct{}
+	read, write *sql.DB
+	secure      bool
+	setupKey    string
+	oidc        oidcConfig
+	proxies     trustedProxies
+	setups      *throttle
+	logins      *throttle
+	usernames   *throttle
+	hashes      chan struct{}
 }
 
 var ErrUnauthorized = errors.New("invalid API token")
 
-func New(ctx context.Context, db *sql.DB, baseURL string) (*Service, error) {
+func New(ctx context.Context, read, write *sql.DB, baseURL string) (*Service, error) {
 	proxies, err := parseProxies(os.Getenv("WAYSTONE_TRUSTED_PROXIES"))
 	if err != nil {
 		return nil, err
 	}
 	s := &Service{
-		db:       db,
+		read: read, write: write,
 		setupKey: os.Getenv("WAYSTONE_SETUP_KEY"),
 		secure:   strings.HasPrefix(strings.ToLower(baseURL), "https://"),
 		proxies:  proxies,
@@ -104,15 +110,17 @@ func New(ctx context.Context, db *sql.DB, baseURL string) (*Service, error) {
 	}
 	// Sweep credentials left over from previous runs, including pending sign-ins.
 	for _, q := range []string{"DELETE FROM sessions WHERE expires <= $1", "DELETE FROM oidc_flows WHERE expires <= $1"} {
-		if _, err := db.ExecContext(ctx, q, time.Now().Unix()); err != nil {
+		if _, err := write.ExecContext(ctx, q, time.Now().Unix()); err != nil {
 			return nil, err
 		}
 	}
 	return s, nil
 }
 
-func (s *Service) Routes(r chi.Router) {
-	r.Get("/api/session", s.session)
+func (s *Service) Routes(r chi.Router, describe func(*Session)) {
+	r.Get("/api/session", func(w http.ResponseWriter, r *http.Request) {
+		s.session(w, r, describe)
+	})
 	r.Post("/api/setup", s.setup)
 	r.Post("/api/login", s.login)
 	r.Post("/api/logout", s.logout)
@@ -120,6 +128,7 @@ func (s *Service) Routes(r chi.Router) {
 	r.Put("/api/settings", s.browser(true, perAccount(s.settings)))
 	r.Get("/api/users", s.browser(true, s.users))
 	r.Post("/api/users", s.browser(true, perAccount(s.addUser)))
+	r.Put("/api/users/{id}/suspension", s.browser(true, s.suspension))
 	r.Delete("/api/users/{id}", s.browser(true, s.deleteUser))
 	r.Get("/api/tokens", s.browser(false, s.tokens))
 	r.Post("/api/tokens", s.browser(false, s.addToken))
@@ -133,7 +142,9 @@ func failure(w http.ResponseWriter, err error) {
 		httpjson.Error(w, 401, "Invalid API token")
 		return
 	}
-	slog.Error("account operation failed", "error", err)
+	if !errors.Is(err, context.Canceled) {
+		slog.Error("account operation failed", "type", fmt.Sprintf("%T", err))
+	}
 	httpjson.Error(w, 500, "Account operation failed")
 }
 
@@ -177,9 +188,9 @@ func (s *Service) Bearer(r *http.Request) (*User, error) {
 	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || !strings.HasPrefix(parts[1], "ws_") {
 		return nil, ErrUnauthorized
 	}
-	u, err := findUser(s.db.QueryRowContext(r.Context(), `SELECT `+userFields+`
+	u, err := findUser(s.read.QueryRowContext(r.Context(), `SELECT `+userFields+`
 		FROM users u JOIN api_tokens t ON t.user_id = u.id
-		WHERE t.digest = $1 AND (u.issuer IS NULL OR u.issuer = $2)`, digest(parts[1]), s.oidc.issuer))
+		WHERE t.digest = $1 AND NOT u.suspended AND (u.issuer IS NULL OR u.issuer = $2)`, digest(parts[1]), s.oidc.issuer))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUnauthorized
 	}
@@ -187,11 +198,22 @@ func (s *Service) Bearer(r *http.Request) (*User, error) {
 }
 
 func (s *Service) Session(r *http.Request) (Session, error) {
-	session := Session{MCP: os.Getenv("WAYSTONE_MCP") == "true"}
-	var owner User
-	err := s.db.QueryRowContext(r.Context(), `SELECT u.id, u.username, u.admin, u.password_hash IS NULL, a.anonymous
-		FROM auth_settings a JOIN users u ON a.owner = u.id WHERE a.id = 1`).
-		Scan(&owner.ID, &owner.Username, &owner.Admin, &session.Open, &session.Anonymous)
+	var session Session
+	var token string
+	if c, err := r.Cookie(s.cookieName(r, "waystone")); err == nil {
+		token = digest(c.Value)
+	}
+	var user User
+	// Read settings and the current identity together on every request, including redirects.
+	err := s.read.QueryRowContext(r.Context(), `SELECT a.anonymous, owner.password_hash IS NULL,
+		COALESCE(u.id,''), COALESCE(u.username,''), COALESCE(u.admin,FALSE),
+		u.password_hash IS NOT NULL, COALESCE(u.id=a.owner,FALSE)
+		FROM auth_settings a JOIN users owner ON a.owner=owner.id
+		LEFT JOIN sessions s ON s.digest=$1 AND s.expires>$2
+		LEFT JOIN users u ON u.id=CASE WHEN owner.password_hash IS NULL THEN a.owner ELSE s.user_id END
+			AND NOT u.suspended AND (u.issuer IS NULL OR u.issuer=$3)
+		WHERE a.id=1`, token, time.Now().Unix(), s.oidc.issuer).
+		Scan(&session.Anonymous, &session.Open, &user.ID, &user.Username, &user.Admin, &user.Local, &user.Owner)
 	if errors.Is(err, sql.ErrNoRows) {
 		session.SetupRequired = true
 		session.SetupKeyRequired = s.setupKey != ""
@@ -203,26 +225,20 @@ func (s *Service) Session(r *http.Request) (Session, error) {
 	session.OIDC = !session.Open && s.oidc.issuer != ""
 	if r.Header.Get("Authorization") != "" {
 		session.User, err = s.Bearer(r)
-	} else if session.Open {
-		owner.Owner = true
-		session.User = &owner
-	} else if c, e := r.Cookie(s.cookieName(r, "waystone")); e == nil {
-		session.User, err = findUser(s.db.QueryRowContext(r.Context(), `SELECT `+userFields+`
-			FROM users u JOIN sessions s ON s.user_id = u.id
-			WHERE s.digest = $1 AND s.expires > $2 AND (u.issuer IS NULL OR u.issuer = $3)`,
-			digest(c.Value), time.Now().Unix(), s.oidc.issuer))
-		if errors.Is(err, sql.ErrNoRows) {
-			err = nil
-		}
+	} else if user.ID != "" {
+		session.User = &user
 	}
 	return session, err
 }
 
-func (s *Service) session(w http.ResponseWriter, r *http.Request) {
+func (s *Service) session(w http.ResponseWriter, r *http.Request, describe func(*Session)) {
 	session, err := s.Session(r)
 	if err != nil {
 		failure(w, err)
 		return
+	}
+	if describe != nil {
+		describe(&session)
 	}
 	if session.User != nil && session.User.Admin {
 		session.OIDCRedirectURI = s.oidc.client.RedirectURL
@@ -269,7 +285,7 @@ func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c, err := r.Cookie(s.cookieName(r, "waystone")); err == nil {
-		if _, err := s.db.ExecContext(r.Context(), "DELETE FROM sessions WHERE digest = $1", digest(c.Value)); err != nil {
+		if _, err := s.write.ExecContext(r.Context(), "DELETE FROM sessions WHERE digest = $1", digest(c.Value)); err != nil {
 			failure(w, err)
 			return
 		}

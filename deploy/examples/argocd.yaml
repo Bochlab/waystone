@@ -7,7 +7,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/bochlab/waystone.git
-    targetRevision: v0.2.2
+    targetRevision: v0.3.0
     path: charts/waystone
     helm:
       valuesObject:

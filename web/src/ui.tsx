@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { AlertTriangle, Check, Copy, X } from 'lucide-react'
 
 // shadcn/ui button adapted for native controls and Waystone's two themes.
 export function Button({ variant = 'default', type = 'button', className = '', ...props }:
   ComponentProps<'button'> & { variant?: 'default' | 'outline' | 'ghost' | 'destructive' }) {
   return <button type={type} data-slot="button" data-variant={variant}
-    className={'inline-flex items-center justify-center gap-2 rounded-md font-semibold transition-colors disabled:opacity-50 ' + className}
+    className={'inline-flex items-center justify-center gap-2 rounded-md font-semibold disabled:opacity-50 ' + className}
     {...props} />
 }
 
@@ -13,8 +13,10 @@ export function Brand() {
   return <a href="/" className="brand flex items-center gap-2"><img src="/waystone.svg" alt="" width="34" height="38" />Waystone</a>
 }
 
-export function Alert({ children }: { children: ReactNode }) {
-  return <div className="alert flex items-start gap-2" role="alert"><AlertTriangle size={18} /><span>{children}</span></div>
+export function Alert({ children, focus = false }: { children: ReactNode, focus?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (focus) ref.current?.focus() }, [focus])
+  return <div ref={ref} tabIndex={focus ? -1 : undefined} className="alert flex items-start gap-2" role="alert"><AlertTriangle size={18} /><span>{children}</span></div>
 }
 
 export function Form({ children, onSave, className = '' }: {
@@ -30,7 +32,7 @@ export function Form({ children, onSave, className = '' }: {
     setError('')
     setPending(true)
     try {
-      await onSave(new FormData(event.currentTarget))
+      await onSave(new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter))
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -39,26 +41,28 @@ export function Form({ children, onSave, className = '' }: {
   }}>
     <fieldset className={'stack ' + className} disabled={pending}>
       {children}
-      {error && <Alert>{error}</Alert>}
+      {error && <Alert focus>{error}</Alert>}
     </fieldset>
   </form>
 }
 
-export function Dialog({ title, children, close, className = '' }: {
+export function Dialog({ title, children, close, className = '', descriptionId }: {
   title: string
+  descriptionId?: string
   children: ReactNode
   close: () => void
   className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
-  useEffect(() => {
+  // Close while still attached so the native dialog can restore focus.
+  useLayoutEffect(() => {
     const dialog = ref.current!
+    dialog.querySelector<HTMLElement>('[data-focus]')?.setAttribute('autofocus', '')
     dialog.showModal()
-    dialog.querySelector<HTMLElement>('[data-focus]')?.focus()
     return () => dialog.close()
   }, [])
-  return <dialog ref={ref} className={'panel ' + className} aria-labelledby={id} onCancel={e => {
+  return <dialog ref={ref} className={'panel ' + className} aria-labelledby={id} aria-describedby={descriptionId} onCancel={e => {
     e.stopPropagation()
     close()
   }}>
@@ -72,14 +76,15 @@ export function Dialog({ title, children, close, className = '' }: {
 
 export function Confirm({ title, message, close, action, submit = 'Delete' }: {
   title: string
-  message: string
+  message: ReactNode
   close: () => void
   action: () => Promise<void>
   submit?: string
 }) {
-  return <Dialog title={title} close={close} className="compact">
+  const id = useId()
+  return <Dialog title={title} close={close} className="compact" descriptionId={id}>
     <Form onSave={action}>
-      <p>{message}</p>
+      <p id={id}>{message}</p>
       <div className="actions">
         <Button variant="outline" onClick={close} data-focus>Cancel</Button>
         <Button type="submit" variant="destructive">{submit}</Button>

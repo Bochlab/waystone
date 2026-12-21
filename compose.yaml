@@ -1,6 +1,6 @@
 services:
   waystone:
-    image: ${WAYSTONE_IMAGE:-ghcr.io/bochlab/waystone:0.2.2}
+    image: ${WAYSTONE_IMAGE:-ghcr.io/bochlab/waystone:0.3.0}
     restart: unless-stopped
     ports:
       - "${WAYSTONE_BIND:-127.0.0.1}:8080:8080"
@@ -16,6 +16,7 @@ services:
       - WAYSTONE_OIDC_CLIENT_ID
       - WAYSTONE_OIDC_CLIENT_SECRET
       - WAYSTONE_MCP
+      - WAYSTONE_METRICS
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

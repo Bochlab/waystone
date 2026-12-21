@@ -4,6 +4,7 @@ export interface User {
   local: boolean
   admin: boolean
   owner: boolean
+  suspended: boolean
 }
 
 export interface Session {
@@ -15,6 +16,8 @@ export interface Session {
   oidcRedirectURI?: string
   mcp: boolean
   user: User | null
+  directoryRevision?: string
+  usageRevision?: string
 }
 
 export interface Provider {
@@ -93,6 +96,7 @@ export function commandPath(command: string, providers: Provider[]) {
 }
 
 export interface Catalog {
+  account: string
   shortcuts: Shortcut[]
   providers: Provider[]
   admin: boolean

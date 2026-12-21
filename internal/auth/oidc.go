@@ -153,9 +153,9 @@ func (s *Service) startOIDC(w http.ResponseWriter, r *http.Request) {
 	// Only the browser holds the intended search and PKCE verifier.
 	flow := nonce + "." + verifier + "." + base64.RawURLEncoding.EncodeToString([]byte(next))
 	now := time.Now()
-	_, err = s.db.ExecContext(ctx, "DELETE FROM oidc_flows WHERE expires <= $1", now.Unix())
+	_, err = s.write.ExecContext(ctx, "DELETE FROM oidc_flows WHERE expires <= $1", now.Unix())
 	if err == nil {
-		_, err = s.db.ExecContext(ctx, "INSERT INTO oidc_flows(digest,state,expires) VALUES($1,$2,$3)",
+		_, err = s.write.ExecContext(ctx, "INSERT INTO oidc_flows(digest,state,expires) VALUES($1,$2,$3)",
 			digest(flow), state, now.Add(flowAge).Unix())
 	}
 	if err != nil {
@@ -177,7 +177,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	flow := strings.Split(c.Value, ".")
-	result, err := s.db.ExecContext(ctx, `DELETE FROM oidc_flows WHERE digest = $1 AND state = $2 AND expires > $3`,
+	result, err := s.write.ExecContext(ctx, `DELETE FROM oidc_flows WHERE digest = $1 AND state = $2 AND expires > $3`,
 		digest(c.Value), q.Get("state"), time.Now().Unix())
 	if err != nil {
 		oidcError(w, r, "flow storage")
@@ -220,7 +220,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.write.BeginTx(ctx, nil)
 	if err != nil {
 		oidcError(w, r, "account storage")
 		return
@@ -230,7 +230,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	freshID := rand.Text()
 	var id string
 	err = tx.QueryRowContext(ctx, `INSERT INTO users(id,username,admin,issuer,subject)
-		VALUES($1,$2,FALSE,$3,$4) ON CONFLICT (issuer,subject) DO UPDATE SET username = excluded.username
+		VALUES($1,$2,FALSE,$3,$4) ON CONFLICT (issuer,subject) DO UPDATE SET username = excluded.username WHERE NOT users.suspended
 		RETURNING id`, freshID, name, s.oidc.issuer, idToken.Subject).Scan(&id)
 	if err != nil || s.signIn(w, r, tx, id) != nil {
 		oidcError(w, r, "account storage")

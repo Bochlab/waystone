@@ -4,6 +4,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"mime"
@@ -11,14 +12,12 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/bochlab/waystone/internal/auth"
 	"github.com/bochlab/waystone/internal/catalog"
 	"github.com/bochlab/waystone/internal/discovery"
 	"github.com/bochlab/waystone/internal/httpjson"
 	"github.com/go-chi/chi/v5"
-	"go.yaml.in/yaml/v3"
 )
 
 type server struct {
@@ -26,12 +25,14 @@ type server struct {
 	store    catalog.Store
 	index    []byte
 	imports  chan struct{}
+	exports  chan struct{}
+	metrics  *metrics
 }
 
 type Config struct {
 	BaseURL, AllowedHosts string
 	Version               string
-	MCP                   bool
+	MCP, Metrics          bool
 }
 
 func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *discovery.Service, cfg Config) (http.Handler, error) {
@@ -43,14 +44,16 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	if err != nil {
 		return nil, err
 	}
-	s := server{accounts, store, index, make(chan struct{}, 1)}
+	s := server{accounts: accounts, store: store, index: index,
+		imports: make(chan struct{}, 1), exports: make(chan struct{}, 1)}
+	if cfg.Metrics {
+		s.metrics = &metrics{}
+	}
 	r := chi.NewRouter()
 	r.Use(headers, hosts.check, http.NewCrossOriginProtection().Handler)
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-		defer cancel()
-		if store.DB.PingContext(ctx) != nil {
+		if !s.ready(r.Context()) {
 			w.WriteHeader(503)
 			return
 		}
@@ -69,9 +72,18 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	})
 	r.Get("/waystone.svg", files.ServeHTTP)
 	r.Get("/licenses.txt", files.ServeHTTP)
-	accounts.Routes(r)
+	accounts.Routes(r, func(session *auth.Session) {
+		session.MCP = cfg.MCP
+		if session.User != nil {
+			rev := store.Revision(session.User.ID)
+			session.DirectoryRevision, session.UsageRevision = rev.Directory, rev.Usage
+		}
+	})
 	r.Get("/s/{provider}", s.resolve)
 	r.Get("/api/resolve", s.resolve)
+	r.Get("/api/diagnostics", s.protectedAdmin(func(w http.ResponseWriter, r *http.Request, session auth.Session) {
+		respond(w, map[string]string{"summary": s.diagnostics(r.Context(), cfg, session, syncer.Status())}, nil)
+	}))
 	r.Get("/api/discovery", s.private(func(w http.ResponseWriter, _ *http.Request, user auth.User) {
 		if !user.Admin {
 			httpjson.Error(w, 403, "Administrator access required.")
@@ -90,6 +102,12 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	r.Put("/api/shortcuts/{id}/favorite", s.private(s.favorite))
 	r.Get("/api/export", s.private(s.export))
 	r.Post("/api/import", s.private(s.importData))
+	r.Post("/api/import/preview", s.private(s.importData))
+	if cfg.Metrics {
+		r.Get("/api/metrics", s.protectedAdmin(func(w http.ResponseWriter, _ *http.Request, _ auth.Session) {
+			respond(w, s.report(syncer), nil)
+		}))
+	}
 	if cfg.MCP {
 		r.Handle("/mcp", s.mcpHandler(cfg.Version))
 	}
@@ -111,7 +129,7 @@ func headers(next http.Handler) http.Handler {
 				return
 			}
 			limit := int64(128 << 10)
-			if r.URL.Path == "/api/import" {
+			if r.URL.Path == "/api/import" || r.URL.Path == "/api/import/preview" {
 				limit = catalog.MaxImportBytes
 				if r.ContentLength > limit {
 					httpjson.Error(w, 413, "Split the import into requests of at most 1 MiB each.")
@@ -137,7 +155,9 @@ func safeError(err error) *catalog.Problem {
 	if errors.Is(err, auth.ErrUnauthorized) {
 		return &catalog.Problem{Status: 401, Message: "Invalid API token."}
 	}
-	slog.Error("operation failed", "error", err)
+	if !errors.Is(err, context.Canceled) {
+		slog.Error("operation failed", "type", fmt.Sprintf("%T", err))
+	}
 	return &catalog.Problem{Status: 500, Message: "The server could not complete this operation."}
 }
 
@@ -155,6 +175,22 @@ func respond(w http.ResponseWriter, result any, err error) {
 }
 
 func (s server) private(fn func(http.ResponseWriter, *http.Request, auth.User)) http.HandlerFunc {
+	return s.signedIn(func(w http.ResponseWriter, r *http.Request, session auth.Session) {
+		fn(w, r, *session.User)
+	})
+}
+
+func (s server) protectedAdmin(fn func(http.ResponseWriter, *http.Request, auth.Session)) http.HandlerFunc {
+	return s.signedIn(func(w http.ResponseWriter, r *http.Request, session auth.Session) {
+		if session.Open || !session.User.Admin {
+			httpjson.Error(w, 403, "A signed-in administrator is required.")
+			return
+		}
+		fn(w, r, session)
+	})
+}
+
+func (s server) signedIn(fn func(http.ResponseWriter, *http.Request, auth.Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		session, err := s.accounts.Session(r)
 		if err != nil {
@@ -165,18 +201,26 @@ func (s server) private(fn func(http.ResponseWriter, *http.Request, auth.User)) 
 			httpjson.Error(w, 401, "Sign in first.")
 			return
 		}
-		fn(w, r, *session.User)
+		if account := r.Header.Get("X-Waystone-Account"); account != "" && account != session.User.ID {
+			httpjson.Error(w, 409, "Account changed. Reload the directory.")
+			return
+		}
+		fn(w, r, session)
 	}
 }
 
 func (s server) resolve(w http.ResponseWriter, r *http.Request) {
+	start := s.metrics.start()
+	provider := chi.URLParam(r, "provider")
+	navigate := provider != ""
 	session, err := s.accounts.Session(r)
 	if err != nil {
+		if !errors.Is(err, auth.ErrUnauthorized) {
+			s.metrics.record(start, navigate, false, true)
+		}
 		respond(w, nil, err)
 		return
 	}
-	provider := chi.URLParam(r, "provider")
-	navigate := provider != ""
 	if session.User == nil && !session.Anonymous {
 		if navigate {
 			http.Redirect(w, r, "/?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
@@ -189,10 +233,12 @@ func (s server) resolve(w http.ResponseWriter, r *http.Request) {
 	if session.User != nil {
 		user = *session.User
 	}
+	query := r.URL.Query()
 	if !navigate {
-		provider = r.URL.Query().Get("provider")
+		provider = query.Get("provider")
 	}
-	result, err := s.store.Resolve(r.Context(), user, provider, r.URL.Query().Get("q"), navigate)
+	result, err := s.store.Resolve(r.Context(), user, provider, query.Get("q"), navigate)
+	s.metrics.record(start, navigate, result.URL != "", err != nil)
 	if err != nil || !navigate {
 		respond(w, result, err)
 		return
@@ -239,6 +285,16 @@ func (s server) shortcuts(w http.ResponseWriter, r *http.Request, user auth.User
 			httpjson.Error(w, 400, "Use whole numbers for limit and offset.")
 			return
 		}
+		if q.Has("after") {
+			after := q.Get("after")
+			if after == "" || len(after) > 128 || q.Has("offset") || q.Has("q") {
+				httpjson.Error(w, 400, "Supply the last ID without q or offset.")
+				return
+			}
+			result, err := s.store.ShortcutsAfter(r.Context(), user, after, limit)
+			respond(w, result, err)
+			return
+		}
 		result, err := s.store.ShortcutsPage(r.Context(), user, q.Get("q"), limit, offset)
 		respond(w, result, err)
 	case "DELETE":
@@ -263,43 +319,94 @@ func (s server) favorite(w http.ResponseWriter, r *http.Request, user auth.User)
 	respond(w, nil, s.store.Favorite(r.Context(), user, chi.URLParam(r, "id"), input.Favorite))
 }
 
+// Streaming a snapshot to a slow client holds a database reader. Reserve
+// separate slots so imports and exports can overlap without using every reader.
+func admitTransfer(w http.ResponseWriter, slot chan struct{}) bool {
+	select {
+	case slot <- struct{}{}:
+		return true
+	default:
+		w.Header().Set("Retry-After", "2")
+		httpjson.Error(w, 429, "Another transfer of this kind is running. Try again in a moment.")
+		return false
+	}
+}
+
 func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
-	result, err := s.store.Export(r.Context(), user)
-	if err != nil {
-		respond(w, nil, err)
+	format := strings.ToLower(r.URL.Query().Get("format"))
+	if format == "" {
+		format = "json"
+	}
+	if format != "json" && format != "yaml" {
+		httpjson.Error(w, 400, "Choose JSON or YAML.")
 		return
 	}
-	switch strings.ToLower(r.URL.Query().Get("format")) {
-	case "yaml":
-		data, err := yaml.Marshal(result)
-		if err != nil {
+	if !admitTransfer(w, s.exports) {
+		return
+	}
+	defer func() { <-s.exports }()
+	parts := r.URL.Query().Get("parts") == "true"
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if !parts {
+		w.Header().Set("Content-Disposition", `attachment; filename="waystone.`+format+`"`)
+		if format == "yaml" {
+			w.Header().Set("Content-Type", "application/yaml")
+		}
+	}
+	started := false
+	err := s.store.WriteExport(r.Context(), user, format, parts, func(data []byte) error {
+		if parts {
+			separator := "["
+			if started {
+				separator = ","
+			}
+			if _, err := w.Write([]byte(separator)); err != nil {
+				return err
+			}
+		}
+		started = true
+		_, err := w.Write(data)
+		return err
+	})
+	if err != nil {
+		if !started {
+			w.Header().Del("Content-Disposition")
 			respond(w, nil, err)
 			return
 		}
-		w.Header().Set("Content-Disposition", `attachment; filename="waystone.yaml"`)
-		w.Header().Set("Content-Type", "application/yaml")
-		w.Write(data)
-	case "", "json":
-		w.Header().Set("Content-Disposition", `attachment; filename="waystone.json"`)
-		respond(w, result, nil)
-	default:
-		httpjson.Error(w, 400, "Choose JSON or YAML.")
+		// Never finish a partial snapshot or append error details to it.
+		panic(http.ErrAbortHandler)
+	}
+	if parts {
+		w.Write([]byte("]"))
 	}
 }
 
 func (s server) importData(w http.ResponseWriter, r *http.Request, user auth.User) {
-	select {
-	case s.imports <- struct{}{}:
-		defer func() { <-s.imports }()
-	default:
-		w.Header().Set("Retry-After", "2")
-		httpjson.Error(w, 429, "Another import is running. Try again in a moment.")
+	if !admitTransfer(w, s.imports) {
 		return
 	}
+	defer func() { <-s.imports }()
 	var input struct {
 		Data string `json:"data"`
 	}
 	if !httpjson.Read(w, r, &input) {
+		return
+	}
+	// A separate route makes a preview safe even against older servers
+	// that ignore query parameters and commit every POST to /api/import.
+	if r.URL.Path == "/api/import/preview" {
+		counts, err := s.store.PreviewImport(r.Context(), user, input.Data)
+		if err != nil {
+			p := safeError(err)
+			httpjson.Error(w, p.Status, fmt.Sprintf("%d shortcuts, %d providers. %s", counts.Shortcuts, counts.Providers, p.Message))
+			return
+		}
+		respond(w, counts, nil)
+		return
+	}
+	if r.URL.Query().Has("preview") {
+		httpjson.Error(w, 400, "Use /api/import/preview to check a file without importing it.")
 		return
 	}
 	result, err := s.store.Import(r.Context(), user, input.Data)

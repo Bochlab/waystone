@@ -26,7 +26,7 @@ func (s Store) Resolve(ctx context.Context, user auth.User, provider, input stri
 	// Read the fallback and effective shortcut in one snapshot. A rename must
 	// never turn a saved keyword into an external search.
 	var providerID, template, id, target string
-	err := s.DB.QueryRowContext(ctx, `SELECT p.id,p.template,COALESCE(s.id,''),COALESCE(s.url,'')
+	err := s.DB.Read.QueryRowContext(ctx, `SELECT p.id,p.template,COALESCE(s.id,''),COALESCE(s.url,'')
  FROM providers p
  LEFT JOIN keywords k ON k.provider=p.key AND k.keyword=$2 AND k.scope IN ('',$3)
  LEFT JOIN shortcuts s ON s.id=k.shortcut AND NOT s.stale AND (s.owner IS NULL OR s.owner=$3)
@@ -58,27 +58,21 @@ func (s Store) Resolve(ctx context.Context, user auth.User, provider, input stri
 		return result, nil
 	}
 	if navigate {
-		err = s.transaction(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, "UPDATE providers SET uses=uses+1 WHERE id=$1", providerID); err != nil {
-				return err
-			}
-			if id != "" {
-				_, err := tx.ExecContext(ctx, "UPDATE shortcuts SET uses=uses+1 WHERE id=$1", id)
-				return err
-			}
-			return nil
-		})
+		s.count(visit{providerID, id})
 	}
-	return result, err
+	return result, nil
 }
 
 func (s Store) suggestions(ctx context.Context, user auth.User, provider, q string) ([]Shortcut, error) {
-	// Suggestions launch by keyword. Exclude destinations hidden by personal overrides.
-	rows, err := s.DB.QueryContext(ctx, "SELECT "+shortcutColumns+` FROM shortcuts s
- WHERE (s.owner IS NULL OR s.owner=$1) AND s.provider=$2 AND NOT s.stale AND NOT EXISTS (
- SELECT 1 FROM keywords k WHERE k.provider=s.provider AND k.keyword=s.keyword
- AND k.scope=$1 AND k.shortcut<>s.id)
- ORDER BY s.uses DESC,s.keyword,s.owner IS NULL,s.id`, user.ID, provider)
+	threshold := max(2, len(q)/3)
+	// Skip impossible edit distances before sorting and decoding full rows.
+	// Long prefixes and aliases still qualify. Exclude shadowed destinations.
+	rows, err := s.DB.Read.QueryContext(ctx, "SELECT "+shortcutColumns+` FROM shortcuts s
+ WHERE s.provider=$2 AND NOT s.stale
+ AND (s.aliases<>'[]' OR length(s.keyword) BETWEEN $3 AND $4 OR substr(s.keyword,1,length($5))=$5)
+ AND (s.owner=$1 OR (s.owner IS NULL AND s.keyword NOT IN (
+   SELECT keyword FROM keywords WHERE provider=$2 AND scope=$1)))
+ ORDER BY s.uses DESC,s.keyword,s.owner IS NULL,s.id`, user.ID, provider, len(q)-threshold, len(q)+threshold, q)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +96,7 @@ func (s Store) suggestions(ctx context.Context, user auth.User, provider, q stri
 			}
 			score = min(score, distance(q, k))
 		}
-		if score > max(2, len(q)/3) {
+		if score > threshold {
 			continue
 		}
 		// Rows arrive in tie-break order. Keep only the five closest matches.

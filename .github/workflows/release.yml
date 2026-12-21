@@ -86,7 +86,7 @@ jobs:
           WAYSTONE_ADDR: 127.0.0.1:18080
         run: |
           if [[ "$ARCHIVE" == *.zip ]]; then
-            pwsh -NoProfile -Command 'Expand-Archive -LiteralPath $env:ARCHIVE -DestinationPath .'
+            pwsh -NoProfile -Command "Expand-Archive -LiteralPath '$ARCHIVE' -DestinationPath ."
           else
             tar -xzf "$ARCHIVE"
           fi
@@ -96,7 +96,7 @@ jobs:
           trap 'kill "$server"' EXIT
           curl -fsS --retry 5 --retry-connrefused "http://$WAYSTONE_ADDR/readyz"
           ./waystone healthcheck
-          curl -fsS "http://$WAYSTONE_ADDR/" | grep -q Waystone
+          curl -fsS "http://$WAYSTONE_ADDR/" | grep Waystone >/dev/null
 
   publish:
     if: github.event_name == 'push'

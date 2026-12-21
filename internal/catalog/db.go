@@ -13,7 +13,7 @@ import (
 
 	"github.com/bochlab/waystone/internal/auth"
 	"github.com/jackc/pgx/v5/pgconn"
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5/stdlib"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -53,49 +53,137 @@ var migrations = [][]string{
 	},
 	{`CREATE INDEX shortcuts_owner ON shortcuts(owner)`},
 	auth.UsernameMigration,
+	auth.SuspensionMigration,
+	{
+		`CREATE INDEX shortcuts_directory ON shortcuts(provider,keyword,(owner IS NULL),id)`,
+		`DROP INDEX shortcuts_provider`,
+	},
+	{
+		`ALTER TABLE providers ADD COLUMN import_locked BOOLEAN NOT NULL DEFAULT FALSE`,
+		`UPDATE providers SET import_locked=TRUE WHERE id='go' AND uses>0`,
+	},
 }
 
-func Open(ctx context.Context, dir, dsn string) (*sql.DB, error) {
-	driver := "pgx"
+// Keep readers available for sessions and redirects even when all writers
+// are waiting on locks or commits. Offline recovery only needs one pool.
+type Database struct {
+	Read, Write *sql.DB
+}
+
+func (db *Database) Close() error {
+	if db.Read == db.Write {
+		return db.Write.Close()
+	}
+	return errors.Join(db.Read.Close(), db.Write.Close())
+}
+
+func (db *Database) Stats() sql.DBStats {
+	s := db.Read.Stats()
+	if db.Read != db.Write {
+		w := db.Write.Stats()
+		s.MaxOpenConnections += w.MaxOpenConnections
+		s.OpenConnections += w.OpenConnections
+		s.InUse += w.InUse
+		s.Idle += w.Idle
+		s.WaitCount += w.WaitCount
+		s.WaitDuration += w.WaitDuration
+		s.MaxIdleClosed += w.MaxIdleClosed
+		s.MaxIdleTimeClosed += w.MaxIdleTimeClosed
+		s.MaxLifetimeClosed += w.MaxLifetimeClosed
+	}
+	return s
+}
+
+func (s Store) Engine() string {
+	switch s.DB.Read.Driver().(type) {
+	case *sqlite.Driver:
+		return "SQLite"
+	case *stdlib.Driver:
+		return "PostgreSQL"
+	default:
+		return "unknown"
+	}
+}
+
+func Open(ctx context.Context, dir, dsn string) (*Database, error) {
+	return open(ctx, dir, dsn, false)
+}
+
+// OpenExisting avoids creating or migrating an installation during owner recovery.
+func OpenExisting(ctx context.Context, dir, dsn string) (*Database, error) {
+	return open(ctx, dir, dsn, true)
+}
+
+func open(ctx context.Context, dir, dsn string, existing bool) (*Database, error) {
+	driver, reader, writers := "pgx", dsn, 4
 	if dsn == "" {
-		driver = "sqlite"
+		driver, writers = "sqlite", 1
 		path, err := filepath.Abs(dir)
 		if err != nil {
 			return nil, err
 		}
-		if err = os.MkdirAll(path, 0700); err != nil {
-			return nil, err
+		if !existing {
+			if err = os.MkdirAll(path, 0700); err != nil {
+				return nil, err
+			}
 		}
 		u := url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(path, "waystone.db"))}
 		if !strings.HasPrefix(u.Path, "/") {
 			u.Path = "/" + u.Path
 		}
-		dsn = u.String() + "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate"
+		dsn = u.String() + "?_busy_timeout=5000&_foreign_keys=1"
+		if existing {
+			dsn += "&mode=rw"
+		} else {
+			reader = dsn + "&mode=rw&_query_only=1"
+			dsn += "&_journal_mode=WAL"
+		}
+		dsn += "&_txlock=immediate"
 	} else if !strings.HasPrefix(dsn, "postgres://") && !strings.HasPrefix(dsn, "postgresql://") {
 		return nil, errors.New("WAYSTONE_DATABASE_URL must be a PostgreSQL URL")
 	}
-	db, err := sql.Open(driver, dsn)
-	if err != nil {
-		return nil, errors.New("could not open database configuration")
-	}
-	db.SetMaxOpenConns(8)
-	if driver == "sqlite" {
-		db.SetMaxOpenConns(1)
-	}
 	connect, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	if err = db.PingContext(connect); err != nil {
-		db.Close()
-		if driver == "pgx" {
-			return nil, errors.New("cannot connect to PostgreSQL, check WAYSTONE_DATABASE_URL and server availability")
+	openPool := func(source string, limit int) (*sql.DB, error) {
+		db, err := sql.Open(driver, source)
+		if err != nil {
+			return nil, errors.New("could not open database configuration")
 		}
+		db.SetMaxOpenConns(limit)
+		db.SetMaxIdleConns(limit)
+		if err := db.PingContext(connect); err != nil {
+			db.Close()
+			if driver == "pgx" {
+				return nil, errors.New("cannot connect to PostgreSQL, check WAYSTONE_DATABASE_URL and server availability")
+			}
+			return nil, err
+		}
+		return db, nil
+	}
+	db, err := openPool(dsn, writers)
+	if err != nil {
+		return nil, err
+	}
+	pools := &Database{Read: db, Write: db}
+	if existing {
+		var version int
+		if err = db.QueryRowContext(connect, "SELECT MAX(version) FROM schema_versions").Scan(&version); err != nil || version != len(migrations) {
+			db.Close()
+			return nil, errors.New("recovery requires an existing database matching this Waystone version")
+		}
+		return pools, nil
+	}
+	// Open both pools before a large index build can outlast the connection timeout.
+	pools.Read, err = openPool(reader, 4)
+	if err != nil {
+		db.Close()
 		return nil, err
 	}
 	if err = migrate(ctx, db); err != nil {
-		db.Close()
+		pools.Close()
 		return nil, fmt.Errorf("migrate database: %w", err)
 	}
-	return db, nil
+	return pools, nil
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {
