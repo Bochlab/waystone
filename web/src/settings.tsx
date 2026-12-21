@@ -1,0 +1,250 @@
+import { useEffect, useState } from 'react'
+import { Check, Download, Globe, KeyRound, LockKeyhole, Palette, Plus, Shield, Trash2, Upload, Users } from 'lucide-react'
+import { AccountFields } from './access'
+import { api } from './api'
+import { type Session, type User } from './model'
+import { palettes, themes, type Theme } from './preferences'
+import { Alert, Button, Confirm, CopyField, Dialog, Form } from './ui'
+
+interface Preferences {
+  user: User
+  theme: Theme
+  onTheme: (theme: Theme) => void
+  palette: string
+  onPalette: (name: string) => void
+  sound: boolean
+  onSound: () => void
+}
+
+export function Settings({ user, theme, onTheme, palette, onPalette, sound, onSound }: Preferences) {
+  const [changed, setChanged] = useState(0)
+  return <>
+    <section className="panel stack">
+      <h2><Palette />Appearance</h2>
+      <p>Theme and sound preferences are saved in this browser.</p>
+      <div className="themes">
+        {(Object.keys(themes) as Theme[]).map(key => <button className="theme" key={key}
+          aria-pressed={key === theme} onClick={() => onTheme(key)}>
+          <div className={'swatch ' + key} aria-hidden="true"><span>Aa</span></div>
+          <strong>{themes[key]}</strong>{key === theme && <Check />}
+        </button>)}
+      </div>
+      {theme === 'materia' && <fieldset>
+        <legend className="mb-3 font-semibold">Window color</legend>
+        <div className="palettes">
+          {palettes.map(name => <button key={name} data-palette={name} aria-pressed={palette === name}
+            onClick={() => onPalette(name)}>{name}{palette === name && <Check />}</button>)}
+        </div>
+      </fieldset>}
+      <label className="choice"><input type="checkbox" checked={sound} onChange={onSound} />Sound effects</label>
+    </section>
+    {user.local && <section className="panel stack">
+      <h2><LockKeyhole />Change password</h2>
+      <Form key={changed} onSave={async data => {
+        await api('password', 'PUT', Object.fromEntries(data))
+        setChanged(n => n + 1)
+      }}>
+        <div className="fields">
+          <label>Current password<input type="password" name="currentPassword" autoComplete="current-password" required /></label>
+          <label>New password<input type="password" name="password" autoComplete="new-password" minLength={12} required />
+            <small>At least 12 characters.</small>
+          </label>
+        </div>
+        <div className="actions"><Button type="submit">Change password</Button></div>
+        {!!changed && <p role="status">Password changed. Other browser sessions have been signed out.</p>}
+      </Form>
+    </section>}
+    {user.admin && <section className="panel stack">
+      <h2><Shield />System settings</h2>
+      <p>Manage <a href="#auth">authentication and users</a>, set each provider’s <a href="#providers">fallback behavior</a> or <a href="#transfer">transfer data</a>.</p>
+    </section>}
+    <a href="/licenses.txt" target="_blank" rel="noreferrer">Third-party licenses ↗</a>
+  </>
+}
+
+function useRows<T>(path: string) {
+  const [rows, setRows] = useState<T[]>([])
+  const [error, setError] = useState('')
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    let active = true
+    setError('')
+    api<T[]>(path).then(data => { if (active) setRows(data) }).catch(err => { if (active) setError(err.message) })
+    return () => { active = false }
+  }, [path, revision])
+  return { rows, error, reload: () => setRevision(n => n + 1) }
+}
+
+function UserList({ current }: { current: User }) {
+  const { rows, error, reload } = useRows<User>('users')
+  const [creating, setCreating] = useState(false)
+  const [remove, setRemove] = useState<User | null>(null)
+  return <section className="panel">
+    <div className="section-top">
+      <h2><Users />Users</h2>
+      <Button variant="outline" onClick={() => setCreating(true)}><Plus />Add user</Button>
+    </div>
+    {error && <Alert>{error}</Alert>}
+    <ul>{rows.map(user => <li className="line" key={user.id}>
+      <div className="flex-1">
+        <strong>{user.username}</strong> {user.id === current.id && <small>(you)</small>}
+        <small className="block">{user.local ? 'Local' : 'OpenID Connect'} · {user.admin ? 'Administrator' : 'User'}</small>
+      </div>
+      {!user.owner && user.id !== current.id && <Button className="icon danger" variant="ghost"
+        aria-label={'Delete ' + user.username} title="Delete user" onClick={() => setRemove(user)}><Trash2 /></Button>}
+    </li>)}</ul>
+    {creating && <Dialog title="Add user" close={() => setCreating(false)}>
+      <Form onSave={async data => {
+        await api('users', 'POST', { username: data.get('username'), password: data.get('password'), admin: data.has('admin') })
+        setCreating(false)
+        reload()
+      }}>
+        <AccountFields />
+        <label className="choice"><input type="checkbox" name="admin" />Administrator</label>
+        <div className="actions"><Button type="submit">Create user</Button></div>
+      </Form>
+    </Dialog>}
+    {remove && <Confirm title="Delete user?" close={() => setRemove(null)}
+      message={'Delete ' + remove.username + ', their personal shortcuts, favorites and API tokens? This cannot be undone.' +
+        (remove.local ? '' : ' Revoke access at the identity provider to prevent a new account on sign-in.')}
+      action={async () => {
+        await api('users/' + remove.id, 'DELETE')
+        setRemove(null)
+        reload()
+      }} />}
+  </section>
+}
+
+export function Authentication({ session, onSession }: { session: Session, onSession: (next: Session) => void }) {
+  const [saved, setSaved] = useState(false)
+  return <>
+    <section className="panel stack">
+      <h2><Shield />{session.open ? 'Require sign-in' : 'Shared shortcuts'}</h2>
+      <Form onSave={async data => {
+        await api('settings', 'PUT', { ...Object.fromEntries(data), anonymous: data.has('anonymous') })
+        if (session.open) location.reload()
+        else {
+          onSession({ ...session, anonymous: data.has('anonymous') })
+          setSaved(true)
+        }
+      }}>
+        {session.open && <>
+          <Alert>Anyone with access currently has administrator permissions. Enabling sign-in keeps your shortcuts and revokes existing API tokens.</Alert>
+          <AccountFields />
+        </>}
+        <label className="choice">
+          <input type="checkbox" name="anonymous" defaultChecked={!session.open && session.anonymous} onChange={() => setSaved(false)} />
+          <span>Allow shared shortcuts without sign-in
+            <small>Visitors can resolve shared links and use search providers. Personal shortcuts and the dashboard require an account.</small>
+          </span>
+        </label>
+        <div className="actions">
+          {saved && <span role="status">Settings saved</span>}
+          <Button type="submit">{session.open ? 'Enable sign-in' : 'Save settings'}</Button>
+        </div>
+      </Form>
+    </section>
+    {!session.open && <UserList current={session.user!} />}
+    <section className="panel stack">
+      <h2><KeyRound />OpenID Connect</h2>
+      <p>{session.oidc ? 'Single sign-on is enabled. New users receive a standard account.' :
+        'Single sign-on is disabled. Connect Authentik or another OpenID provider through server environment variables.'}</p>
+      <CopyField label="Redirect URI" value={location.origin + '/auth/callback'} />
+      <details>
+        <summary>Server configuration</summary>
+        <p>Set <code>WAYSTONE_BASE_URL</code> to the public HTTPS origin and supply <code>WAYSTONE_OIDC_ISSUER</code>, <code>WAYSTONE_OIDC_CLIENT_ID</code> and <code>WAYSTONE_OIDC_CLIENT_SECRET</code> on the server. Restart Waystone after changes. Sign-in must be enabled.</p>
+      </details>
+    </section>
+  </>
+}
+
+interface Token {
+  id: string
+  name: string
+  createdAt: string
+}
+
+export function Tokens({ mcp }: { mcp: boolean }) {
+  const { rows, error, reload } = useRows<Token>('tokens')
+  const [revoke, setRevoke] = useState<Token | null>(null)
+  const [secret, setSecret] = useState<string>()
+  return <>
+    <section className="panel stack">
+      <h2><KeyRound />Create API token</h2>
+      <p>Use one token per integration. Tokens inherit your shortcut and provider permissions and work until revoked.</p>
+      <Form className="token-form" onSave={async data => {
+        const result = await api<{ token: string }>('tokens', 'POST', { name: data.get('name') })
+        setSecret(result.token)
+        reload()
+      }}>
+        <label>Token name<input required maxLength={64} name="name" placeholder="My integration" /></label>
+        <Button type="submit"><Plus />Create token</Button>
+      </Form>
+      {secret && <Dialog title="Save your token" close={() => setSecret(undefined)}>
+        <div className="stack">
+          <p>Copy this token to a secure location now. It won’t be shown again.</p>
+          <CopyField label="API token" value={secret} />
+          <div className="actions"><Button onClick={() => setSecret(undefined)}>Done</Button></div>
+        </div>
+      </Dialog>}
+    </section>
+    <section className="panel stack">
+      <h2>Active tokens</h2>
+      {error ? <Alert>{error}</Alert> : !rows.length ? <p>No tokens yet.</p> :
+        <ul>{rows.map(token => <li key={token.id} className="line">
+          <div className="flex-1">
+            <strong>{token.name}</strong>
+            <small className="block">Created {new Date(token.createdAt).toLocaleString()}</small>
+          </div>
+          <Button className="danger" variant="ghost" onClick={() => setRevoke(token)}>Revoke</Button>
+        </li>)}</ul>}
+      {revoke && <Confirm title="Revoke token?" close={() => setRevoke(null)}
+        message={'Integrations using ' + revoke.name + ' will immediately lose access.'} submit="Revoke"
+        action={async () => {
+          await api('tokens/' + revoke.id, 'DELETE')
+          setRevoke(null)
+          reload()
+        }} />}
+    </section>
+    <section className="panel stack">
+      <h2><Globe />Connect a client</h2>
+      <p>Send <code>Authorization: Bearer YOUR_TOKEN</code> with requests.</p>
+      <CopyField label="REST API" value={location.origin + '/api'} />
+      {mcp ? <CopyField label="MCP server" value={location.origin + '/mcp'} /> :
+        <p>The optional MCP server is disabled.</p>}
+    </section>
+  </>
+}
+
+export function Transfer({ admin, refresh }: { admin: boolean, refresh: (notice: string) => void }) {
+  const [imported, setImported] = useState('')
+  return <>
+    <section className="panel stack">
+      <h2><Download />Export</h2>
+      <p>{admin ? 'Download providers, shared shortcuts and your personal shortcuts.' : 'Download your personal shortcuts.'} This excludes accounts, credentials and system settings. Use a database backup for a full restore.</p>
+      <div className="flex flex-wrap gap-3">
+        <a className="outline-link" href="/api/export?format=json" download><Download />Export JSON</a>
+        <a className="outline-link" href="/api/export?format=yaml" download><Download />Export YAML</a>
+      </div>
+    </section>
+    <section className="panel stack">
+      <h2><Upload />Import</h2>
+      <p>Add entries from a Waystone export. If the file conflicts with existing entries, the whole import stops without saving changes.</p>
+      <Form onSave={async data => {
+        setImported('')
+        const file = data.get('file') as File
+        if (file.size > 16 * 1024 * 1024) throw new Error('Import a file smaller than 16 MiB.')
+        const { providers, shortcuts } = await api<{ providers: number, shortcuts: number }>('import', 'POST', { data: await file.text() })
+        setImported('Imported ' + shortcuts + (shortcuts === 1 ? ' shortcut' : ' shortcuts') +
+          ' and ' + providers + (providers === 1 ? ' provider.' : ' providers.'))
+        refresh('Import complete')
+      }}>
+        <label>JSON or YAML file
+          <input type="file" name="file" accept=".json,.yaml,.yml" required onChange={() => setImported('')} />
+        </label>
+        <div className="actions"><Button type="submit"><Upload />Import file</Button></div>
+        {imported && <p role="status">{imported}</p>}
+      </Form>
+    </section>
+  </>
+}

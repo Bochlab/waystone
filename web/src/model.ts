@@ -1,0 +1,95 @@
+export interface User {
+  id: string
+  username: string
+  local: boolean
+  admin: boolean
+  owner: boolean
+}
+
+export interface Session {
+  setupRequired: boolean
+  setupKeyRequired: boolean
+  open: boolean
+  anonymous: boolean
+  oidc: boolean
+  mcp: boolean
+  user: User | null
+}
+
+export interface Provider {
+  id: string
+  key: string
+  name: string
+  template: string
+  enabled: boolean
+  uses: number
+}
+
+export interface Shortcut {
+  id: string
+  provider: string
+  keyword: string
+  name: string
+  url: string
+  aliases: string[]
+  category: string
+  tags: string[]
+  personal: boolean
+  favorite: boolean
+  uses: number
+}
+
+export interface Resolution {
+  url: string
+  message: string
+  suggestions: Shortcut[]
+}
+
+export const keywordPattern = '[a-z0-9][a-z0-9._\\-]{0,63}'
+const resolutionPath = new RegExp('^/s/' + keywordPattern + '$')
+
+export function searchPath(provider: string, query: string) {
+  return '/s/' + encodeURIComponent(provider) + '?' + new URLSearchParams({ q: query })
+}
+
+// Rebuild a local route instead of navigating to untrusted return URLs.
+export function loginReturn(next: string | null) {
+  if (!next) return '/'
+  const [path, query] = next.split(/\?(.*)/s)
+  return resolutionPath.test(path) ? searchPath(path.slice(3), new URLSearchParams(query).get('q') ?? '') : '/'
+}
+
+export function chromePolicy(origin: string, providers: Provider[]) {
+  return {
+    SiteSearchSettings: providers.filter(p => p.enabled).map(p => ({
+      name: p.name, shortcut: p.key, url: origin + '/s/' + p.key + '?q={searchTerms}',
+    })),
+  }
+}
+
+export function commaList(value: string) {
+  return [...new Set(value.split(',').map(s => s.trim()).filter(Boolean))]
+}
+
+export function matches(s: Shortcut, query: string) {
+  const text = [s.provider, s.keyword, s.name, s.url, s.category, ...s.aliases, ...s.tags].join(' ').toLowerCase()
+  return query.toLowerCase().split(/\s+/).every(word => text.includes(word))
+}
+
+export function needsInput(s: Shortcut) {
+  return /\{[q1-9]\}/.test(s.url)
+}
+
+export function commandPath(command: string, providers: Provider[]) {
+  const trimmed = command.trim()
+  const [key, rest] = trimmed.split(/\s+(.+)/s)
+  const provider = rest && providers.find(p => p.key === key.toLowerCase())
+  return provider ? searchPath(provider.key, rest) : searchPath('go', trimmed)
+}
+
+export interface Catalog {
+  shortcuts: Shortcut[]
+  providers: Provider[]
+  admin: boolean
+  refresh: (notice: string) => void
+}

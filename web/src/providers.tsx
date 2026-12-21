@@ -1,0 +1,180 @@
+import { useState } from 'react'
+import { ArrowRight, Globe, Monitor, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { api } from './api'
+import { chromePolicy, keywordPattern, needsInput, type Catalog, type Provider } from './model'
+import { SiteIcon } from './shortcuts'
+import { Button, Confirm, CopyField, Dialog, Form } from './ui'
+
+type Preset = Pick<Provider, 'key' | 'name' | 'template'>
+const presets: Preset[] = [
+  { key: 'git', name: 'GitHub', template: 'https://github.com/search?q={q}' },
+  { key: 'yt', name: 'YouTube', template: 'https://www.youtube.com/results?search_query={q}' },
+  { key: 'wiki', name: 'Wikipedia', template: 'https://en.wikipedia.org/w/index.php?search={q}' },
+  { key: 'docs', name: 'MDN Web Docs', template: 'https://developer.mozilla.org/en-US/search?q={q}' },
+  { key: 'docker', name: 'Docker Hub', template: 'https://hub.docker.com/search?q={q}' },
+  { key: 'ddg', name: 'DuckDuckGo', template: 'https://duckduckgo.com/?q={q}' },
+]
+
+function ProviderEditor({ initial, close, catalog }: {
+  initial: Provider | Preset
+  close: () => void
+  catalog: Catalog
+}) {
+  const existing = 'id' in initial ? initial : null
+  const [key, setKey] = useState(initial.key)
+  const [remove, setRemove] = useState(false)
+  const path = existing ? 'providers/' + existing.id : 'providers'
+  if (existing && remove) return <Confirm title="Delete provider?" close={() => setRemove(false)}
+    message={'This will stop searches under ' + existing.key + '. Move or delete all shortcuts under this provider first.'}
+    action={async () => {
+      await api(path, 'DELETE')
+      catalog.refresh('Provider deleted')
+      close()
+    }} />
+  return <Dialog title={existing ? 'Edit provider' : 'New provider'} close={close}>
+    <Form onSave={async data => {
+      await api(path, existing ? 'PUT' : 'POST', {
+        key, name: data.get('name'), template: data.get('template'), enabled: data.has('enabled'),
+      })
+      catalog.refresh(existing ? 'Provider updated' : 'Provider created')
+      close()
+    }}>
+      <label>Name<input name="name" data-focus required maxLength={120} defaultValue={initial.name} placeholder="GitHub" /></label>
+      <label>Shortcut
+        <input required maxLength={64} value={key} pattern={keywordPattern} readOnly={existing?.key === 'go'} autoCapitalize="none"
+          onChange={e => setKey(e.target.value.toLowerCase())} placeholder="git" />
+        <small>{existing && key !== existing.key ? 'Changing this shortcut requires updating browser settings.' :
+          'Type this first in the address bar, then press Space or Tab.'}</small>
+      </label>
+      <label>Search URL
+        <input name="template" type="url" maxLength={4096} pattern="https?://.+" defaultValue={initial.template}
+          autoCapitalize="none" spellCheck={false} placeholder="https://github.com/search?q={q}" />
+        <small>Use {'{q}'} for the full query. Unknown keywords go to this URL. Leave it empty to show suggestions instead.</small>
+      </label>
+      <label className="choice"><input type="checkbox" name="enabled" defaultChecked={existing?.enabled ?? true} />Enabled</label>
+      <div className="actions">
+        {existing && existing.key !== 'go' && <Button variant="ghost" className="danger mr-auto" aria-label="Delete provider" title="Delete provider" onClick={() => setRemove(true)}><Trash2 /></Button>}
+        <Button variant="outline" onClick={close}>Cancel</Button>
+        <Button type="submit">{existing ? 'Save changes' : 'Create provider'}</Button>
+      </div>
+    </Form>
+  </Dialog>
+}
+
+export function Providers({ catalog }: { catalog: Catalog }) {
+  const [edit, setEdit] = useState<Provider | Preset | null>(null)
+  const available = presets.filter(t => !catalog.providers.some(p => p.key === t.key))
+  return <>
+    <header className="page-top">
+      <h1>Providers</h1>
+      {catalog.admin && <Button onClick={() => setEdit({ name: '', key: '', template: '' })}><Plus />New provider</Button>}
+    </header>
+    <section className="panel">
+      <h2><Globe />Search providers</h2>
+      <p className="mt-2">Each provider gets one browser shortcut. Waystone checks your saved keywords before using the search URL.</p>
+      <ul className="providers mt-4">
+        {catalog.providers.map(p => <li className="line" key={p.id}>
+          <SiteIcon name={p.name} />
+          <div className="flex-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <strong>{p.name}</strong><kbd>{p.key}</kbd>{!p.enabled && <small>Disabled</small>}
+            </div>
+            <small className="block truncate" title={p.template}>{p.template || 'Suggest similar shortcuts on a miss'}</small>
+          </div>
+          <span className="uses">{p.uses.toLocaleString()} <small>{p.uses === 1 ? 'use' : 'uses'}</small></span>
+          {p.enabled && <a href={'#browser/' + p.key} className="icon" title="Browser setup" aria-label={'Set up ' + p.name}><Monitor /></a>}
+          {catalog.admin && <Button variant="ghost" className="icon" onClick={() => setEdit(p)} aria-label={'Edit ' + p.name} title="Edit provider"><Pencil /></Button>}
+        </li>)}
+      </ul>
+    </section>
+    {catalog.admin && !!available.length && <section className="panel">
+      <h2><Search />Provider templates</h2>
+      <p className="mt-2">Choose a starting point and customize it before adding it.</p>
+      <div className="favorite-grid mt-5">
+        {available.map(t => <button className="tile" key={t.key} onClick={() => setEdit(t)}>
+          <SiteIcon name={t.name} /><span className="min-w-0 flex-1"><strong>{t.name}</strong><small className="block">{t.key}</small></span><Plus />
+        </button>)}
+      </div>
+    </section>}
+    {edit && <ProviderEditor initial={edit} catalog={catalog} close={() => setEdit(null)} />}
+  </>
+}
+
+const browsers = [
+  {
+    name: 'Chrome & Chromium',
+    settings: 'chrome://settings/searchEngines',
+    add: 'Under Site search, choose Add.',
+    save: 'Copy the three values into the form and select Add.',
+  },
+  {
+    name: 'Edge',
+    settings: 'edge://settings/privacy/services/search/searchEngines',
+    add: 'In Manage search engines, choose Add.',
+    save: 'Enter the name, shortcut and URL, then save.',
+  },
+  {
+    name: 'Firefox',
+    settings: 'about:preferences#search',
+    add: 'In Firefox 140 or newer, look for Search Shortcuts or Additional search engines and select Add.',
+    save: 'Enter the name, URL and shortcut as the keyword. Select Add Engine.',
+  },
+]
+
+export function BrowserSetup({ catalog, selected }: { catalog: Catalog, selected?: string }) {
+  const active = catalog.providers.filter(p => p.enabled)
+  const provider = active.find(p => p.key === selected) || active.find(p => p.key === 'go') || active[0]
+  const example = catalog.shortcuts.find(s => s.provider === provider?.key && !needsInput(s))?.keyword
+  const [browser, setBrowser] = useState(() =>
+    browsers[navigator.userAgent.includes('Firefox/') ? 2 : navigator.userAgent.includes('Edg/') ? 1 : 0])
+  return <>
+    <header className="page-top"><h1>Browser setup</h1></header>
+    {!provider ? <section className="panel">Enable a <a href="#providers">provider</a> first.</section> : <>
+      <section className="panel stack">
+        <h2><Monitor />Choose your browser</h2>
+        <div className="flex flex-wrap gap-2">
+          {browsers.map(b => <Button key={b.name} variant={browser === b ? 'default' : 'outline'}
+            aria-pressed={browser === b} onClick={() => setBrowser(b)}>{b.name}</Button>)}
+        </div>
+        <div className="browser-grid">
+          <div className="stack">
+            <ol className="instructions">
+              <li>Paste this settings address into a new tab.
+                <CopyField label="Settings address" value={browser.settings} />
+              </li>
+              <li>{browser.add}</li>
+              <li>{browser.save}</li>
+            </ol>
+            <p>Set up each provider once. New shortcuts under it work right away.</p>
+          </div>
+          <div className="stack inset">
+            <label>Provider
+              <select value={provider.key} onChange={e => { location.hash = 'browser/' + e.target.value }}>
+                {active.map(p => <option key={p.id} value={p.key}>{p.name} · {p.key}</option>)}
+              </select>
+            </label>
+            <CopyField label="Name" value={provider.name} />
+            <CopyField label="Shortcut" value={provider.key} />
+            <CopyField label="URL" value={location.origin + '/s/' + provider.key + '?q=%s'} />
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2 items-center">
+          Try it in your address bar <ArrowRight /><kbd>{provider.key}</kbd><kbd>Space</kbd>
+          <kbd>{example || (provider.template ? 'waystone' : 'your keyword')}</kbd><kbd>Enter</kbd>
+        </div>
+        {!example && !provider.template && <p><a href="#shortcuts">Create a shortcut</a> under {provider.key} to try it.</p>}
+      </section>
+      <section className="panel">
+        <details>
+          <summary>Managed Chrome &amp; Google Workspace</summary>
+          <div className="stack mt-4">
+            <p>In the Google Admin console, open Devices → Chrome → Settings → Users &amp; browsers. Select the organizational unit, find Site search, and add each entry’s name, shortcut and URL. Save and verify in <code>chrome://policy</code>.</p>
+            <p>Use <code>{'{searchTerms}'}</code> for managed browsers. The JSON below includes all enabled providers. Check that each device can reach this address.</p>
+            <CopyField label="Chrome SiteSearchSettings policy" multiline value={JSON.stringify(chromePolicy(location.origin, active), null, 2)} />
+            <a href="https://chromeenterprise.google/policies/#SiteSearchSettings" target="_blank" rel="noreferrer">Chrome policy reference ↗</a>
+          </div>
+        </details>
+      </section>
+    </>}
+  </>
+}

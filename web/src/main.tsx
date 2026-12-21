@@ -1,0 +1,183 @@
+import { useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  ArrowLeftRight, Check, Globe, KeyRound, LayoutDashboard, Link2, LogOut, Menu, Monitor,
+  Settings2, Shield, Star, Volume2, VolumeX,
+} from 'lucide-react'
+import { api } from './api'
+import { Login, Setup, Welcome } from './access'
+import { type Catalog, type Provider, type Session, type Shortcut } from './model'
+import { chime, initialPalette, initialSound, initialTheme, save, type Theme } from './preferences'
+import { BrowserSetup, Providers } from './providers'
+import { Authentication, Settings, Tokens, Transfer } from './settings'
+import { Library, Missing } from './shortcuts'
+import { Alert, Brand, Button, Dialog } from './ui'
+import './styles.css'
+
+const pages = [
+  ['dashboard', 'Dashboard', LayoutDashboard],
+  ['shortcuts', 'Shortcuts', Link2],
+  ['favorites', 'Favorites', Star],
+  ['providers', 'Providers', Globe],
+  ['browser', 'Browser setup', Monitor],
+  ['transfer', 'Import & export', ArrowLeftRight],
+  ['api', 'API tokens', KeyRound],
+  ['auth', 'Authentication', Shield],
+  ['settings', 'Settings', Settings2],
+] as const
+
+document.documentElement.dataset.theme = initialTheme
+document.documentElement.dataset.palette = initialPalette
+
+function Workspace({ session, onSession }: { session: Session, onSession: (session: Session) => void }) {
+  const user = session.user!
+  const [hash, setHash] = useState(location.hash)
+  const [route, selected] = hash.slice(1).split('/')
+  const [page, title] = pages.find(([key]) => key === route && (key !== 'auth' || user.admin)) ?? pages[0]
+  const [menu, setMenu] = useState(false)
+  const [theme, setTheme] = useState<Theme>(initialTheme)
+  const [palette, setPalette] = useState(initialPalette)
+  const [sound, setSound] = useState(initialSound)
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [data, setData] = useState<{ providers: Provider[], shortcuts: Shortcut[] }>()
+  const [revision, setRevision] = useState(0)
+  const refresh = (message: string) => {
+    setRevision(n => n + 1)
+    setNotice(message)
+  }
+
+  useEffect(() => {
+    let active = true
+    Promise.all([api<Provider[]>('providers'), api<Shortcut[]>('shortcuts')])
+      .then(([providers, shortcuts]) => {
+        if (!active) return
+        setData({ providers, shortcuts })
+        setError('')
+      }).catch(err => { if (active) setError(err.message) })
+    return () => { active = false }
+  }, [revision])
+
+  useEffect(() => {
+    function navigate() {
+      setHash(location.hash)
+      setMenu(false)
+    }
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [])
+
+  useEffect(() => {
+    document.title = title + ' · Waystone'
+    window.scrollTo(0, 0)
+  }, [title])
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), 2600)
+    return () => clearTimeout(timer)
+  }, [notice, revision])
+
+  useEffect(() => {
+    if (!sound) return
+    function play(e: MouseEvent) {
+      if (e.target instanceof Element && e.target.closest('button,a')) chime()
+    }
+    document.addEventListener('click', play)
+    return () => document.removeEventListener('click', play)
+  }, [sound])
+
+  function onSound() {
+    if (!sound) chime()
+    save('sound', sound ? 'off' : 'on')
+    setSound(!sound)
+  }
+
+  function onTheme(next: Theme) {
+    setTheme(next)
+    document.documentElement.dataset.theme = next
+    save('theme', next)
+  }
+
+  function onPalette(name: string) {
+    setPalette(name)
+    document.documentElement.dataset.palette = name
+    save('palette', name)
+  }
+
+  async function logout() {
+    try {
+      await api('logout', 'POST', {})
+      location.replace('/')
+    } catch (err) { setError((err as Error).message) }
+  }
+
+  const catalog: Catalog | undefined = data && { ...data, admin: user.admin, refresh }
+  const navigation = <>
+    <nav aria-label="Main">
+      {pages.map(([key, label, Icon]) => {
+        if (key === 'auth' && !user.admin) return null
+        const count = key === 'shortcuts' ? data?.shortcuts.length :
+          key === 'favorites' ? data?.shortcuts.filter(s => s.favorite).length : undefined
+        return <a href={'#' + key} key={key} aria-current={key === page ? 'page' : undefined} onClick={() => setMenu(false)}>
+          <Icon />{label}{!!count && <span className="count" aria-hidden="true">{count}</span>}
+        </a>
+      })}
+    </nav>
+    <div className="account">
+      <a href={session.open ? '#auth' : '#settings'} className="profile" onClick={() => setMenu(false)}>
+        <span className="avatar">{user.username[0]?.toUpperCase()}</span>
+        <span className="min-w-0"><strong className="truncate block">{user.username}</strong>
+          <small className="block">{session.open ? 'Open access' : user.admin ? 'Administrator' : 'User'}</small>
+        </span>
+      </a>
+      {!session.open && <Button variant="ghost" className="icon" aria-label="Sign out" title="Sign out" onClick={logout}><LogOut /></Button>}
+    </div>
+  </>
+
+  return <div className="shell">
+    <a href="#main" className="skip" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
+    <aside className="panel sidebar">
+      <div className="sidebar-head">
+        <Brand />
+        <Button className="icon" variant="ghost" aria-label="Sound effects" title={sound ? 'Mute sound' : 'Enable sound'}
+          aria-pressed={sound} onClick={onSound}>{sound ? <Volume2 /> : <VolumeX />}</Button>
+        <Button variant="ghost" className="icon menu-button" aria-label="Open navigation" onClick={() => setMenu(true)}><Menu /></Button>
+      </div>
+      <div className="desktop-nav">{navigation}</div>
+    </aside>
+    {menu && <Dialog title="Navigation" className="mobile-nav" close={() => setMenu(false)}>{navigation}</Dialog>}
+    <main className="content" id="main" tabIndex={-1} key={page}>
+      {error && <Alert>{error} <button onClick={() => location.reload()}>Reload</button></Alert>}
+      {!catalog && !error && <p role="status">Loading shortcuts…</p>}
+      {catalog && (page === 'dashboard' || page === 'shortcuts' || page === 'favorites') &&
+        <Library catalog={catalog} page={page} title={title} />}
+      {catalog && page === 'providers' && <Providers catalog={catalog} />}
+      {catalog && page === 'browser' && <BrowserSetup catalog={catalog} selected={selected} />}
+      {['auth', 'settings', 'transfer', 'api'].includes(page) && <header className="page-top"><h1>{title}</h1></header>}
+      {page === 'settings' && <Settings user={user} theme={theme} onTheme={onTheme} palette={palette} onPalette={onPalette}
+        sound={sound} onSound={onSound} />}
+      {page === 'auth' && <Authentication session={session} onSession={onSession} />}
+      {page === 'transfer' && <Transfer admin={user.admin} refresh={refresh} />}
+      {page === 'api' && <Tokens mcp={session.mcp} />}
+    </main>
+    {notice && <div className="toast panel" role="status"><Check />{notice}</div>}
+  </div>
+}
+
+function App() {
+  const [session, setSession] = useState<Session>()
+  const [error, setError] = useState('')
+  useEffect(() => {
+    api<Session>('session').then(setSession).catch(err => setError(err.message))
+  }, [])
+
+  if (error) return <Welcome><Alert>{error}</Alert><Button onClick={() => location.reload()}>Retry</Button></Welcome>
+  if (!session) return <div className="loading" role="status">Loading Waystone…</div>
+  if (session.setupRequired) return <Setup needsKey={session.setupKeyRequired} />
+  if (location.pathname.startsWith('/s/')) return <Missing loggedIn={!!session.user} />
+  if (!session.user) return <Login session={session} />
+  return <Workspace session={session} onSession={setSession} />
+}
+
+createRoot(document.getElementById('root')!).render(<App />)

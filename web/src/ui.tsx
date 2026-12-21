@@ -1,0 +1,122 @@
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { AlertTriangle, Check, Copy, X } from 'lucide-react'
+
+// shadcn/ui button adapted for native controls and Waystone's two themes.
+export function Button({ variant = 'default', type = 'button', className = '', ...props }:
+  ComponentProps<'button'> & { variant?: 'default' | 'outline' | 'ghost' | 'destructive' }) {
+  return <button type={type} data-slot="button" data-variant={variant}
+    className={'inline-flex items-center justify-center gap-2 rounded-md font-semibold transition-colors disabled:opacity-50 ' + className}
+    {...props} />
+}
+
+export function Brand() {
+  return <a href="/" className="brand flex items-center gap-2"><img src="/waystone.svg" alt="" width="34" height="38" />Waystone</a>
+}
+
+export function Alert({ children }: { children: ReactNode }) {
+  return <div className="alert flex items-start gap-2" role="alert"><AlertTriangle size={18} /><span>{children}</span></div>
+}
+
+export function Form({ children, onSave, className = '' }: {
+  children: ReactNode
+  onSave: (data: FormData) => Promise<void> | void
+  className?: string
+}) {
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+  return <form aria-busy={pending} onSubmit={async event => {
+    event.preventDefault()
+    if (pending) return
+    setError('')
+    setPending(true)
+    try {
+      await onSave(new FormData(event.currentTarget))
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setPending(false)
+    }
+  }}>
+    <fieldset className={'stack ' + className} disabled={pending}>
+      {children}
+      {error && <Alert>{error}</Alert>}
+    </fieldset>
+  </form>
+}
+
+export function Dialog({ title, children, close, className = '' }: {
+  title: string
+  children: ReactNode
+  close: () => void
+  className?: string
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  useEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    dialog.querySelector<HTMLElement>('[data-focus]')?.focus()
+    return () => dialog.close()
+  }, [])
+  return <dialog ref={ref} className={'panel ' + className} aria-labelledby={id} onCancel={close}>
+    <div className="flex items-center justify-between gap-3 mb-5">
+      <h2 id={id}>{title}</h2>
+      <Button variant="ghost" className="icon" aria-label="Close" onClick={close}><X /></Button>
+    </div>
+    {children}
+  </dialog>
+}
+
+export function Confirm({ title, message, close, action, submit = 'Delete' }: {
+  title: string
+  message: string
+  close: () => void
+  action: () => Promise<void>
+  submit?: string
+}) {
+  return <Dialog title={title} close={close} className="compact">
+    <Form onSave={action}>
+      <p>{message}</p>
+      <div className="actions">
+        <Button variant="outline" onClick={close} data-focus>Cancel</Button>
+        <Button type="submit" variant="destructive">{submit}</Button>
+      </div>
+    </Form>
+  </Dialog>
+}
+
+export function CopyField({ label, value, multiline = false }: {
+  label: string
+  value: string
+  multiline?: boolean
+}) {
+  const id = useId()
+  const [status, setStatus] = useState('')
+  const Control = multiline ? 'textarea' : 'input'
+  useEffect(() => {
+    if (!status) return
+    const timer = setTimeout(() => setStatus(''), 2500)
+    return () => clearTimeout(timer)
+  }, [status])
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value)
+      setStatus('Copied')
+    } catch {
+      const input = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement
+      input.focus()
+      input.select()
+      setStatus('Use your device’s copy command.')
+    }
+  }
+  return <div className="copy-field">
+    <label htmlFor={id}>{label}</label>
+    <div className="flex gap-2 items-start">
+      <Control id={id} readOnly value={value} onFocus={e => e.target.select()} />
+      <Button variant="outline" onClick={copy} aria-label={'Copy ' + label} title={'Copy ' + label} className="icon">
+        {status === 'Copied' ? <Check /> : <Copy />}
+      </Button>
+    </div>
+    <small role="status" className={status === 'Copied' ? 'sr-only' : ''}>{status}</small>
+  </div>
+}
