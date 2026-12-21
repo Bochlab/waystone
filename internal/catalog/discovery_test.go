@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -209,12 +211,24 @@ func TestCatalogMigration(t *testing.T) {
 
 func exerciseMigration(t *testing.T, postgres bool) {
 	ctx := t.Context()
-	driver, dsn := "sqlite", ":memory:"
+	dir := t.TempDir()
+	driver, dsn := "sqlite", filepath.Join(dir, "waystone.db")
+	var pgURL string
 	index := `SELECT EXISTS (SELECT 1 FROM pragma_index_info('shortcuts_owner') WHERE name='owner')`
 	if postgres {
 		driver, dsn = "pgx", testdb.Postgres(t)
+		pgURL = dsn
 		index = `SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname=current_schema()
  AND tablename='shortcuts' AND indexname='shortcuts_owner' AND indexdef LIKE '%(owner)')`
+	}
+	if existing, err := OpenExisting(ctx, dir, pgURL); err == nil {
+		existing.Close()
+		t.Fatal("recovery initialized a database")
+	}
+	if !postgres {
+		if _, err := os.Stat(dsn); !os.IsNotExist(err) {
+			t.Fatal("recovery created a SQLite file")
+		}
 	}
 	db, err := sql.Open(driver, dsn)
 	check(t, err)
@@ -228,8 +242,15 @@ func exerciseMigration(t *testing.T, postgres bool) {
 	_, err = db.Exec(`INSERT INTO shortcuts(id,provider,keyword,name,url,aliases,category,tags,uses)
  VALUES('old','go','nas','Storage','https://nas.example.com','[]','','[]',7)`)
 	check(t, err)
+	if existing, err := OpenExisting(ctx, dir, pgURL); err == nil {
+		existing.Close()
+		t.Fatal("recovery opened an incompatible schema")
+	}
 	check(t, migrate(ctx, db))
-	items, err := NewStore(&Database{Read: db, Write: db}).ShortcutsPage(ctx, guest, "", MaxPageSize, 0)
+	existing, err := OpenExisting(ctx, dir, pgURL)
+	check(t, err)
+	defer existing.Close()
+	items, err := NewStore(existing).ShortcutsPage(ctx, guest, "", MaxPageSize, 0)
 	check(t, err)
 	if len(items) != 1 || items[0].Source != "" || items[0].Stale || items[0].Uses != 7 {
 		t.Fatal(items)
