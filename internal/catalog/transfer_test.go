@@ -1,6 +1,11 @@
 package catalog
 
-import "testing"
+import (
+	"encoding/json/v2"
+	"strconv"
+	"strings"
+	"testing"
+)
 
 func TestDuplicateImportProviders(t *testing.T) {
 	const original = `{"key":"go","name":"Waystone","enabled":true}`
@@ -37,7 +42,15 @@ func TestImportFormats(t *testing.T) {
 				_, err := s.Import(ctx, admin, bad)
 				status(t, err, 400)
 			}
-			_, err := s.Import(ctx, admin, `{version: 1, providers: [{key: media, name: Media, enabled: true}]}`)
+			const duplicate = `{"version":1,"shortcuts":[
+ {"provider":"go","keyword":"test","name":"Test","url":"https://example.org/","aliases":["one"],"personal":true},
+ {"provider":"go","keyword":"ONE","name":"One","url":"https://example.org/","personal":true}]}`
+			counts, err := s.PreviewImport(ctx, guest, duplicate)
+			status(t, err, 409)
+			if counts.Shortcuts != 2 || !strings.Contains(err.Error(), "go/one") {
+				t.Fatal("missing alias conflict", counts, err)
+			}
+			_, err = s.Import(ctx, admin, `{version: 1, providers: [{key: media, name: Media, enabled: true}]}`)
 			check(t, err)
 			_, err = s.Import(ctx, admin, `{"version":1,"shortcuts":[
  {"provider":"media","keyword":"photos","name":"Photos \ud83d\udcf7","url":"https:\/\/photos.example.org\/"}]}`)
@@ -48,5 +61,102 @@ func TestImportFormats(t *testing.T) {
 				t.Fatalf("unexpected imported shortcuts: %+v", items)
 			}
 		})
+	}
+}
+
+func TestTransferParts(t *testing.T) {
+	// The raw JSON fits but escaped quotes in the request push it over 1 MiB.
+	e := Export{Version: 1}
+	for i := range 235 {
+		e.Shortcuts = append(e.Shortcuts, Shortcut{
+			Provider: "go", Keyword: "key" + strconv.Itoa(i), Name: strings.Repeat("\"\\", 55),
+			URL: "https://example.org/" + strings.Repeat("x", 3980), Personal: true,
+		})
+	}
+	raw, err := json.Marshal(e)
+	check(t, err)
+	if len(raw) > MaxImportBytes {
+		t.Fatal("fixture should fit before wrapping", len(raw))
+	}
+	parts, err := e.Parts("json")
+	check(t, err)
+	if len(parts) != 2 {
+		t.Fatalf("got %d parts", len(parts))
+	}
+	n := 0
+	for _, part := range parts {
+		body, err := json.Marshal(map[string]string{"data": part})
+		check(t, err)
+		if len(body) > MaxImportBytes {
+			t.Fatal("part too large", len(body))
+		}
+		f, err := readImport(guest, part)
+		check(t, err)
+		for _, item := range f.Shortcuts {
+			if item.Keyword != e.Shortcuts[n].Keyword || item.Name != e.Shortcuts[n].Name || !item.Personal {
+				t.Fatal("changed entry", n)
+			}
+			n++
+		}
+	}
+	if n != len(e.Shortcuts) {
+		t.Fatal(n)
+	}
+}
+
+// Run the expensive end-to-end boundary checks explicitly with -benchtime=1x.
+func BenchmarkTransfer(b *testing.B) {
+	for name, postgres := range map[string]bool{"SQLite": false, "PostgreSQL": true} {
+		for _, format := range []string{"json", "yaml"} {
+			b.Run(name+"/"+format, func(b *testing.B) {
+				payload := Export{Version: 1}
+				for i := range maxImportEntries + 1 {
+					payload.Providers = append(payload.Providers, Provider{Key: "p" + strconv.Itoa(i), Name: "P", Enabled: true})
+				}
+				for i := range 260 {
+					payload.Shortcuts = append(payload.Shortcuts, Shortcut{
+						Provider: "p10000", Keyword: "key" + strconv.Itoa(i), Name: "Photos \"📷\" \\ & <>",
+						URL: "https://example.org/" + strings.Repeat("x", 3980), Personal: i%2 == 0, Favorite: true,
+					})
+				}
+				for b.Loop() {
+					s := testStore(b, postgres)
+					parts, err := payload.Parts(format)
+					check(b, err)
+					if len(parts) < 3 {
+						b.Fatal("expected splits by entries and bytes")
+					}
+					for _, file := range parts {
+						body, err := json.Marshal(map[string]string{"data": file})
+						check(b, err)
+						if len(body) > MaxImportBytes {
+							b.Fatal("oversized request")
+						}
+						want, err := s.PreviewImport(b.Context(), admin, file)
+						check(b, err)
+						got, err := s.Import(b.Context(), admin, file)
+						check(b, err)
+						if got != want {
+							b.Fatal("preview disagrees", got, want)
+						}
+					}
+					got, err := s.Export(b.Context(), admin)
+					check(b, err)
+					if len(got.Providers) != len(payload.Providers)+1 || len(got.Shortcuts) != len(payload.Shortcuts) {
+						b.Fatal("lost entries")
+					}
+					for _, item := range got.Shortcuts {
+						if !item.Favorite || item.Name != payload.Shortcuts[0].Name || item.URL != payload.Shortcuts[0].URL {
+							b.Fatal("lost fields")
+						}
+					}
+					other, err := s.Export(b.Context(), guest)
+					check(b, err)
+					if len(other.Shortcuts)+len(other.Providers) != 0 {
+						b.Fatal("export leaked data")
+					}
+				}
+			})
+		}
 	}
 }

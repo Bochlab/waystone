@@ -30,7 +30,7 @@ export function Form({ children, onSave, className = '' }: {
     setError('')
     setPending(true)
     try {
-      await onSave(new FormData(event.currentTarget))
+      await onSave(new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter))
     } catch (err) {
       setError((err as Error).message)
     } finally {

@@ -103,6 +103,7 @@ func exercise(t *testing.T, dsn string) {
 	request("POST", "/api/setup", `{"username":"`+strings.Repeat("a", 128<<10)+`"}`, 413)
 	request("POST", "/api/setup", `{"username":"admin","password":"local-test-pass","anonymous":true}`, 204)
 	request("POST", "/api/import", `{"data":"`+strings.Repeat(" ", catalog.MaxImportBytes)+`"}`, 413)
+	request("POST", "/api/import?preview=false", `{"data":"version: 1"}`, 400)
 	request("POST", "/api/import", `{"data":"version: 1"}`, 200)
 	if strings.TrimSpace(get("/api/discovery", 200)) != "[]" {
 		t.Fatal("disabled discovery should return an empty list")
@@ -158,6 +159,17 @@ func exercise(t *testing.T, dsn string) {
 	var issued struct{ Token string }
 	if err := json.Unmarshal([]byte(request("POST", "/api/tokens", `{"name":"member"}`, 201)), &issued); err != nil || issued.Token == "" {
 		t.Fatal("member token")
+	}
+	for _, format := range []string{"yaml", "json"} {
+		var parts []string
+		raw := get("/api/export?parts=true&format="+format, 200)
+		if err := json.Unmarshal([]byte(raw), &parts); err != nil || len(parts) != 1 || !strings.Contains(parts[0], private.URL) || strings.Contains(raw, "storage.local") || strings.Contains(raw, "lab.local") {
+			t.Fatal("wrong export visibility")
+		}
+		body, _ := json.Marshal(map[string]string{"data": parts[0]})
+		if detail := request("POST", "/api/import?preview=true", string(body), 409); !strings.Contains(detail, "go/nas") {
+			t.Fatal("missing import conflict")
+		}
 	}
 	memberJar := client.Jar
 	client.Jar = ownerJar

@@ -105,17 +105,30 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
   const download = page.waitForEvent('download')
   await page.getByText('Export JSON').click()
   expect((await download).suggestedFilename()).toBe('waystone.json')
+  const received: string[] = []
+  page.on('download', file => received.push(file.suggestedFilename()))
+  await page.route('**/api/export?parts=true&format=yaml', route => route.fulfill({ json: ['version: 1', 'version: 1'] }))
+  await button('Export YAML').click()
+  await expect(page.getByRole('alert')).toContainText('Download all 2 parts')
+  expect(received).toEqual([])
+  await button('waystone-001.yaml').click()
+  await expect.poll(() => received).toEqual(['waystone-001.yaml'])
   await page.locator('input[type=file]').setInputFiles({
     name: 'large.yaml', mimeType: 'application/yaml', buffer: Buffer.alloc(1024 * 1024, ' '),
   })
-  await button('Import file').click()
+  await button('Preview file').click()
   await expect(page.getByText(/Split the file into smaller imports/)).toBeVisible()
   await page.locator('input[type=file]').setInputFiles({
     name: 'example.yaml', mimeType: 'application/yaml',
     buffer: Buffer.from('version: 1\nshortcuts:\n- {provider: go, name: Storage, keyword: nas, url: "https://nas.example.com", tags: ["home, family", "home, family"]}\n'),
   })
-  await button('Import file').click()
+  await button('Preview file').click()
+  await expect(page.getByText(/Ready to import 1 shortcut/)).toBeVisible()
+  expect(await (await page.request.get('/api/shortcuts?q=nas')).json()).toHaveLength(0)
+  await button('Confirm import').click()
   await expect(page.getByText(/Imported 1 shortcut/)).toBeVisible()
+  await button('Preview file').click()
+  await expect(page.getByRole('alert').filter({ hasText: 'go/nas' })).toBeVisible()
   await go('Shortcuts')
   await button('Edit Storage').click()
   await dialog.getByLabel('Name', { exact: true }).fill('Home NAS')

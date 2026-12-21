@@ -59,8 +59,9 @@ Send JSON with `Content-Type: application/json` on POST and PUT. Collections are
 | PUT `/api/shortcuts/{id}/favorite` | Set `{"favorite":true}` or false for the current account |
 | GET `/api/resolve?provider=go&q=nas` | Preview a match or suggestions |
 | GET `/api/discovery` | Administrators can check sync status for each configured source. Returns `[]` when disabled. |
-| GET `/api/export?format=yaml` | Download YAML or JSON for this account |
-| POST `/api/import` | Send `{"data":"...file contents..."}`. Returns counts. See [transfer rules](backup.md). |
+| GET `/api/export?format=yaml` | Download YAML or JSON for this account. Append `&parts=true` for an ordered JSON array of complete version 1 file strings from one snapshot. |
+| POST `/api/import?preview=true` | Check one file in a read-only snapshot. Returns `providers` and `shortcuts` counts, or the first conflict. |
+| POST `/api/import` | Send `{"data":"...file contents..."}` as for preview. Checks the file again and commits it atomically. Returns counts. See [transfer rules](backup.md). |
 | GET `/healthz` and `/readyz` | Unauthenticated liveness and database readiness |
 
 ### Limits and pagination

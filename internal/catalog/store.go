@@ -199,6 +199,8 @@ func (s Store) SaveShortcut(ctx context.Context, user auth.User, id string, item
 
 const personalLimit = 1000
 
+var quotaExceeded = &Problem{409, fmt.Sprintf("An account can have up to %d personal shortcuts.", personalLimit)}
+
 func checkPersonalLimit(ctx context.Context, tx *sql.Tx, user auth.User, id string, personal bool) error {
 	// New shared entries and edits by non-admins cannot change ownership.
 	if (id == "" && !personal) || (id != "" && !user.Admin) {
@@ -234,19 +236,23 @@ func checkPersonalLimit(ctx context.Context, tx *sql.Tx, user auth.User, id stri
 		return err
 	}
 	if full {
-		return &Problem{409, fmt.Sprintf("An account can have up to %d personal shortcuts.", personalLimit)}
+		return quotaExceeded
 	}
 	return nil
 }
 
-func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, item *Shortcut) error {
+func (item *Shortcut) validateManual(user auth.User) error {
 	if !item.Personal && !user.Admin {
 		return forbidden
 	}
 	if item.Source != "" || item.Stale {
 		return invalid("Discovery fields are read-only.")
 	}
-	if err := item.validate(); err != nil {
+	return item.validate()
+}
+
+func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, item *Shortcut) error {
+	if err := item.validateManual(user); err != nil {
 		return err
 	}
 	var exists bool

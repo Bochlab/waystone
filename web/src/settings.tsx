@@ -268,38 +268,82 @@ export function Tokens({ mcp }: { mcp: boolean }) {
   </div>
 }
 
+interface Counts { providers: number, shortcuts: number }
+
+function summary({ providers, shortcuts }: Counts) {
+  return shortcuts + (shortcuts === 1 ? ' shortcut' : ' shortcuts') +
+    ' and ' + providers + (providers === 1 ? ' provider.' : ' providers.')
+}
+
+function download(data: string, filename: string) {
+  const link = document.createElement('a')
+  link.download = filename
+  link.href = URL.createObjectURL(new Blob([data]))
+  link.click()
+  URL.revokeObjectURL(link.href)
+}
+
 export function Transfer({ admin, discovered, refresh }: { admin: boolean, discovered: boolean, refresh: (notice: string) => void }) {
+  const [files, setFiles] = useState<{ format: string, parts: string[] }>()
+  const [preview, setPreview] = useState<{ data: string, counts: Counts }>()
   const [imported, setImported] = useState('')
   return <>
     <section className="panel stack">
       <h2><Download />Export</h2>
       <p>{admin ? 'Download providers, shared shortcuts and your personal shortcuts.' : 'Download your personal shortcuts.'} This excludes {admin && discovered && 'discovered shortcuts, '}accounts, credentials and system settings. Use a database backup for a full restore.</p>
-      <div className="flex flex-wrap gap-3">
-        <a className="outline-link" href="/api/export?format=json" download><Download />Export JSON</a>
-        <a className="outline-link" href="/api/export?format=yaml" download><Download />Export YAML</a>
-      </div>
+      <Form onSave={async data => {
+        setFiles(undefined)
+        const format = String(data.get('format'))
+        const parts = await api<string[]>('export?parts=true&format=' + format)
+        if (parts.length === 1) download(parts[0], 'waystone.' + format)
+        else setFiles({ format, parts })
+      }}>
+        <div className="flex flex-wrap gap-3">
+          {['json', 'yaml'].map(format => <Button key={format} name="format" value={format} type="submit" variant="outline">
+            <Download />Export {format.toUpperCase()}
+          </Button>)}
+        </div>
+      </Form>
+      {files && <>
+        <Alert>This directory exceeds the single-file import limit. Download all {files.parts.length} parts from this snapshot and import them in order. Earlier parts stay committed if a later part fails.</Alert>
+        <div className="flex flex-wrap gap-3">
+          {files.parts.map((part, i) => {
+            const name = 'waystone-' + String(i + 1).padStart(3, '0') + '.' + files.format
+            return <Button key={name} variant="outline" onClick={() => download(part, name)}><Download />{name}</Button>
+          })}
+        </div>
+      </>}
     </section>
     <section className="panel stack">
       <h2><Upload />Import</h2>
-      <p>Add entries from a Waystone export. Conflicts cancel the whole import. Each request can contain up to 1 MiB after JSON encoding.</p>
+      <p>Preview one file at a time. Personal shortcuts will belong to your account. Each file is limited to 10,000 entries and 1 MiB after JSON encoding. A conflict cancels only that file.</p>
       <ImportExamples />
       <Form onSave={async data => {
         setImported('')
+        if (preview) {
+          setPreview(undefined)
+          const counts = await api<Counts>('import', 'POST', { data: preview.data })
+          setImported('Imported ' + summary(counts))
+          refresh('Import complete')
+          return
+        }
         const file = data.get('file') as File
         const maxBytes = 1024 * 1024
         const sizeError = 'Split the file into smaller imports. Each request must fit in 1 MiB after JSON encoding.'
         if (file.size > maxBytes) throw new Error(sizeError)
         const body = { data: await file.text() }
         if (new TextEncoder().encode(JSON.stringify(body)).length > maxBytes) throw new Error(sizeError)
-        const { providers, shortcuts } = await api<{ providers: number, shortcuts: number }>('import', 'POST', body)
-        setImported('Imported ' + shortcuts + (shortcuts === 1 ? ' shortcut' : ' shortcuts') +
-          ' and ' + providers + (providers === 1 ? ' provider.' : ' providers.'))
-        refresh('Import complete')
+        const counts = await api<Counts>('import?preview=true', 'POST', body)
+        setPreview({ ...body, counts })
       }}>
         <label>JSON or YAML file
-          <input type="file" name="file" accept=".json,.yaml,.yml" required onChange={() => setImported('')} />
+          <input type="file" name="file" accept=".json,.yaml,.yml" required onChange={() => {
+            setImported('')
+            setPreview(undefined)
+          }} />
         </label>
-        <div className="actions"><Button type="submit"><Upload />Import file</Button></div>
+        {preview && <p role="status">Ready to import {summary(preview.counts)} No changes yet.</p>}
+        <div className="actions"><Button type="submit"><Upload />{preview ? 'Confirm import' : 'Preview file'}</Button></div>
         {imported && <p role="status">{imported}</p>}
       </Form>
     </section>

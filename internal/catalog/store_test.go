@@ -178,11 +178,17 @@ func exercise(t *testing.T, postgres bool) {
 		data, err := marshal(backup)
 		check(t, err)
 		fresh := testStore(t, postgres)
+		preview, err := fresh.PreviewImport(ctx, admin, string(data))
+		check(t, err)
+		_, err = fresh.PreviewImport(ctx, guest, string(data))
+		status(t, err, 403)
 		counts, err := fresh.Import(ctx, admin, string(data))
 		check(t, err)
-		if counts.Shortcuts != 2 {
+		if counts != preview || counts.Shortcuts != 2 {
 			t.Fatal(counts)
 		}
+		_, err = fresh.PreviewImport(ctx, admin, string(data))
+		status(t, err, 409)
 		_, err = fresh.Import(ctx, admin, string(data))
 		status(t, err, 409)
 		_, err = fresh.Import(ctx, guest, string(data))

@@ -4,6 +4,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"mime"
@@ -264,13 +265,22 @@ func (s server) favorite(w http.ResponseWriter, r *http.Request, user auth.User)
 }
 
 func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
+	format := strings.ToLower(r.URL.Query().Get("format"))
+	if format != "" && format != "json" && format != "yaml" {
+		httpjson.Error(w, 400, "Choose JSON or YAML.")
+		return
+	}
 	result, err := s.store.Export(r.Context(), user)
 	if err != nil {
 		respond(w, nil, err)
 		return
 	}
-	switch strings.ToLower(r.URL.Query().Get("format")) {
-	case "yaml":
+	if r.URL.Query().Get("parts") == "true" {
+		parts, err := result.Parts(format)
+		respond(w, parts, err)
+		return
+	}
+	if format == "yaml" {
 		data, err := yaml.Marshal(result)
 		if err != nil {
 			respond(w, nil, err)
@@ -279,12 +289,10 @@ func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
 		w.Header().Set("Content-Disposition", `attachment; filename="waystone.yaml"`)
 		w.Header().Set("Content-Type", "application/yaml")
 		w.Write(data)
-	case "", "json":
-		w.Header().Set("Content-Disposition", `attachment; filename="waystone.json"`)
-		respond(w, result, nil)
-	default:
-		httpjson.Error(w, 400, "Choose JSON or YAML.")
+		return
 	}
+	w.Header().Set("Content-Disposition", `attachment; filename="waystone.json"`)
+	respond(w, result, nil)
 }
 
 func (s server) importData(w http.ResponseWriter, r *http.Request, user auth.User) {
@@ -300,6 +308,20 @@ func (s server) importData(w http.ResponseWriter, r *http.Request, user auth.Use
 		Data string `json:"data"`
 	}
 	if !httpjson.Read(w, r, &input) {
+		return
+	}
+	if q := r.URL.Query(); q.Has("preview") {
+		if q.Get("preview") != "true" {
+			httpjson.Error(w, 400, "Use preview=true to check a file without importing it.")
+			return
+		}
+		counts, err := s.store.PreviewImport(r.Context(), user, input.Data)
+		if err != nil {
+			p := safeError(err)
+			httpjson.Error(w, p.Status, fmt.Sprintf("%d shortcuts, %d providers. %s", counts.Shortcuts, counts.Providers, p.Message))
+			return
+		}
+		respond(w, counts, nil)
 		return
 	}
 	result, err := s.store.Import(r.Context(), user, input.Data)

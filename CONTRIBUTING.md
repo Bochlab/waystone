@@ -45,6 +45,8 @@ CodeRabbit reviews are optional and run on request. Choose a local CLI review or
 
 [Dependabot](.github/dependabot.yml) checks Go, npm, GitHub Actions and Docker build images weekly. Review updates before merging. Keep `modernc.org/libc` at the [exact version the SQLite driver requires](https://pkg.go.dev/modernc.org/sqlite#hdr-Fragile_modernc_org_libc_dependency). Match the Go version in `go.mod` and the Docker builder. Use the same supported Node.js LTS in Docker and CI.
 
+For directory transfer changes, run `go test ./internal/catalog -run '^$' -bench '^BenchmarkTransfer$' -benchtime=1x` with the disposable PostgreSQL URL. This round-trips 10,001 providers and large escaped files in both formats without slowing every pull request.
+
 Follow the [native browser checklist](docs/browser.md#native-browser-release-check) before a release. Use isolated test profiles.
 
 Before tagging, run `go list -m -u all` and `npm outdated --prefix web`, repeating the npm check for `site` and `e2e`. Refresh compatible versions and lockfiles together. Check image index digests and action commit pins when updating them.

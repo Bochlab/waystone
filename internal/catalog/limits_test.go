@@ -26,9 +26,12 @@ func exerciseQuota(t *testing.T, s Store) {
  INSERT INTO shortcuts(id,provider,keyword,name,url,aliases,category,tags,owner)
  SELECT id||n,'go','old'||n,'Old','https://old.example.org','[]','','[]',id FROM users CROSS JOIN seq`)
 	check(t, err)
-	_, err = s.Import(ctx, guest, `{"version":1,"shortcuts":[
+	const tooMany = `{"version":1,"shortcuts":[
  {"provider":"go","keyword":"one","name":"One","url":"https://one.example.org","personal":true},
- {"provider":"go","keyword":"two","name":"Two","url":"https://two.example.org","personal":true}]}`)
+ {"provider":"go","keyword":"two","name":"Two","url":"https://two.example.org","personal":true}]}`
+	_, err = s.PreviewImport(ctx, guest, tooMany)
+	status(t, err, 409)
+	_, err = s.Import(ctx, guest, tooMany)
 	status(t, err, 409)
 	items, err := s.ShortcutsPage(ctx, guest, "", MaxPageSize, MaxPageSize)
 	check(t, err)
