@@ -113,6 +113,11 @@ func exercise(t *testing.T, s Store) {
 	status(t, err, 403)
 	p, err = s.SaveProvider(ctx, admin, "", p)
 	check(t, err)
+	res, err = s.Resolve(ctx, guest, "git", "two words", false)
+	check(t, err)
+	if res.URL != "https://github.com/search?q=two%20words" {
+		t.Fatal(res)
+	}
 	res, err = s.Resolve(ctx, guest, "git", "a/b & c", true)
 	check(t, err)
 	if res.URL != "https://github.com/search?q=a%2Fb%20%26%20c" {

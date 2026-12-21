@@ -133,6 +133,11 @@ func exercise(t *testing.T, dsn string) {
 	if !strings.Contains(call("resolve_shortcut", `{"provider":"go","query":"argo"}`), "argo.local") {
 		t.Fatal("resolution")
 	}
+	const search = "https://github.com/search?q=two%20words"
+	if !strings.Contains(get("/api/resolve?provider=git&q=two+words", 200), search) ||
+		!strings.Contains(call("resolve_shortcut", `{"provider":"git","query":"two words"}`), search) {
+		t.Fatal("provider fallback preview")
+	}
 	var created []catalog.Shortcut
 	if json.Unmarshal([]byte(get("/api/shortcuts?q=argo", 200)), &created) != nil || len(created) != 1 {
 		t.Fatal("MCP shortcut missing from REST directory")
