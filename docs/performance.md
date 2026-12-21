@@ -1,0 +1,37 @@
+# Redirect performance
+
+## Investigate a slow lookup
+
+Use a **synthetic shared keyword** and a small, fast page you control on the local network. Check the expected destination privately. Do not share URLs, query text, IP addresses, cookies, tokens, HAR files, proxy logs or browser recordings.
+
+1. Open the local page directly. Then type the shortcut in your normal profile. Repeat after a quiet period and at least 20 times warm. In browser network tools, preserve the navigation across redirects. A hit has **one** Waystone document request, a 302 and no script. A login, miss, extra HTTP-to-HTTPS hop or request to a different host has a different path. Register the final HTTPS origin directly.
+2. Compare Enter to dispatch, DNS, TCP, TLS, waiting for response headers, the redirect handoff and the **destination** connection and load. Check for name resolution retries, IPv6 reachability, proxy authentication, cold starts and extensions if dispatch or connection setup dominates. Try a clean profile. Compare the same destination on the same network.
+3. Where anonymous shared lookups are **already** enabled, time a GET without following redirects. Otherwise use the signed-in browser timing panel. Keep authentication enabled. The following command discards the body and prints only status and cumulative seconds. Verify the exact Location privately in the browser. A 302 to sign-in is not a hit.
+
+```sh
+curl -sS -o /dev/null -w 'status=%{response_code} dns=%{time_namelookup} connected=%{time_connect} secure=%{time_appconnect} first=%{time_starttransfer} total=%{time_total}\n' \
+  'https://go.example.com/s/go?q=photos'
+```
+
+4. Compare the public origin with a trusted loopback connection to the **same** backend, using the same test entry. Subtract adjacent timestamps to estimate transport stages. A proxy's upstream response time can separate backend wait from proxy work. Disable proxy caching and avoid logging paths, query strings or credentials. If both paths are slow, check database waits, disk latency and concurrent imports or discovery. Keep SQLite on local storage with reliable locking.
+5. Report only version, browser, engine, approximate catalog size, access mode, sample sizes, stage medians and p95s for cold and warm tests. Include the direct destination control. A local benchmark cannot establish why another installation paused.
+
+## Reproduce the workload
+
+From a clean development shell, [build the UI](../CONTRIBUTING.md#local-development) and install the e2e dependencies and Chromium. Set `WAYSTONE_TEST_DATABASE_URL` only to a **disposable** PostgreSQL database where the role can create schemas. Without it the PostgreSQL cases skip. Choose a disk-backed temporary directory on the test storage. Run the two passes separately, outside normal CI.
+
+```sh
+export TMPDIR="$(mktemp -d "$HOME/waystone-profile.XXXXXX")"
+CGO_ENABLED=0 go test -c -o "$TMPDIR/profile" .
+WAYSTONE_PROFILE=http "$TMPDIR/profile" -test.run TestRedirectProfile -test.v
+WAYSTONE_PROFILE=browser "$TMPDIR/profile" -test.run 'TestRedirectProfile/.*/^(10|1000|10000)$' -test.v
+```
+
+The HTTP pass seeds 10, 100, 1,000, 10,000 and 50,000 entries. A real loopback client checks the status, exact Location and no-store policy without following the redirect. Each profile line gives engine and size, case, request count, requests/second, allocated bytes/request and aggregate pool wait milliseconds/request. Allocation includes the test client and concurrent work. Following rows give nearest-rank p50, p95 and p99 in milliseconds for the full handler, first response byte and completed HTTP response.
+
+- Cold closes idle HTTP and database connections between requests. It does not flush OS or database caches. Warm uses keep-alive and a signed-in session. Anonymous, personal, override, alias and parameter cases use the same directory.
+- Mixed uses eight concurrent signed-in clients plus a loop alternating a favorite edit and a changed discovery snapshot, with a 5 ms pause per iteration. This is deliberately heavier than the normal one-minute discovery interval.
+- Miss measures the browser's initial local miss response. Suggest measures the separate signed-in preview for a typo. With few samples, upper percentiles represent the maximum.
+- The browser pass uses Chromium with JavaScript disabled for navigation, a separate local destination and a loopback TLS reverse proxy with a test certificate. Cold creates fresh browser contexts. Warm skips the first navigation. Unavailable timing phases are omitted. Dispatch includes automation overhead. Handoff ends when the destination request starts. Total includes page load. The dashboard measurement uses JavaScript and times visibility refresh through the final session response, including API body bytes before compression and excluding headers and rendering.
+
+Keep new tests small. Run these profiles when investigating performance or checking a release. Shared CI machines are unsuitable for hard latency thresholds.
