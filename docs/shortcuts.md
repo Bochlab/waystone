@@ -41,4 +41,4 @@ The Docker or Kubernetes label under a keyword identifies a [discovered shortcut
 
 ## Unknown keywords
 
-Leave a provider’s **Search URL** empty to see suggestions for unknown keywords when signed in. Set a search URL to forward the full unmatched query, including any typos, to that site. Keep the default `go` provider local if your keywords are private.
+Leave a provider’s **Search URL** empty to see suggestions for unknown keywords when signed in. Set a search URL to forward the full unmatched query, including any typos, to that site. The provider editor shows the receiving hostname before you save. That site can also receive [unavailable discovered keywords](discovery.md#check-the-result) when there is no active personal or shared match. Keep the default `go` provider local if your keywords are private.

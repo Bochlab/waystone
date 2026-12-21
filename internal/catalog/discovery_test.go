@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bochlab/waystone/internal/auth"
 	"github.com/bochlab/waystone/internal/testdb"
 )
 
@@ -97,6 +98,21 @@ func exerciseDiscovery(t *testing.T, postgres bool) {
 	check(t, err)
 	if res.URL != "" || len(res.Suggestions) != 0 {
 		t.Fatal("stale link resolved or suggested", res)
+	}
+	for _, fallback := range []string{"", "https://search.example.org/?q={q}"} {
+		_, err = s.SaveProvider(ctx, admin, "go", Provider{Key: "go", Name: "Waystone", Enabled: true, Template: fallback})
+		check(t, err)
+		for _, u := range []auth.User{guest, admin, {}} {
+			res, err = s.Resolve(ctx, u, "go", "photos", true)
+			check(t, err)
+			want := strings.ReplaceAll(fallback, "{q}", "photos")
+			if u == guest {
+				want = private.URL
+			}
+			if res.URL != want {
+				t.Fatalf("retired keyword resolved to %q, expected %q", res.URL, want)
+			}
+		}
 	}
 	_, err = s.SaveShortcut(ctx, admin, "", Shortcut{Provider: "go", Keyword: "photos", Name: "Reclaimed", URL: manual.URL})
 	check(t, err)

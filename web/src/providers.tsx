@@ -50,6 +50,13 @@ function Templates({ providers, add }: { providers: Provider[], add: (t: Preset)
   </section>
 }
 
+function fallback(template: string) {
+  if (!template.trim()) return 'Local suggestions for signed-in users'
+  const url = URL.parse(template)
+  if (!url?.hostname || !['http:', 'https:'].includes(url.protocol)) return 'Enter an HTTP or HTTPS search URL.'
+  return 'Unmatched searches go to ' + url.hostname
+}
+
 function ProviderEditor({ initial, close, catalog }: {
   initial: Provider | Preset
   close: () => void
@@ -57,6 +64,7 @@ function ProviderEditor({ initial, close, catalog }: {
 }) {
   const existing = 'id' in initial ? initial : null
   const [key, setKey] = useState(initial.key)
+  const [template, setTemplate] = useState(initial.template)
   const [remove, setRemove] = useState(false)
   const path = existing ? 'providers/' + existing.id : 'providers'
   return <Dialog title={existing ? 'Edit provider' : 'New provider'} close={close}>
@@ -77,10 +85,15 @@ function ProviderEditor({ initial, close, catalog }: {
           'Type this first in the address bar, then press Space.'}</small>
       </label>
       <label>Search URL
-        <input name="template" type="url" maxLength={4096} pattern="https?://.+" defaultValue={initial.template}
+        <input name="template" type="url" maxLength={4096} pattern="https?://.+" value={template}
+          onChange={e => setTemplate(e.target.value)} aria-describedby="fallback"
           autoCapitalize="none" spellCheck={false} placeholder="https://github.com/search?q={q}" />
-        <small>Use {'{q}'} for the full query. Unknown keywords go to this URL. Leave it empty to show suggestions instead.</small>
+        <small>Use {'{q}'} for the full query. Leave empty to keep searches local.</small>
       </label>
+      <div id="fallback" className="inset" role="status">
+        <strong>{fallback(template)}</strong>
+        {key === 'go' && template.trim() && <p className="mt-2">Enabling this search sends the full query, including typos and unavailable discovered keywords, to that site. This can reveal private names.</p>}
+      </div>
       <label className="choice"><input type="checkbox" name="enabled" defaultChecked={existing?.enabled ?? true} />Enabled</label>
       <div className="actions">
         {existing && existing.key !== 'go' && <Button variant="ghost" className="danger mr-auto" aria-label="Delete provider" title="Delete provider" onClick={() => setRemove(true)}><Trash2 /></Button>}
@@ -115,7 +128,7 @@ export function Providers({ catalog }: { catalog: Catalog }) {
             <div className="flex flex-wrap items-center gap-2">
               <strong>{p.name}</strong><kbd>{p.key}</kbd>{!p.enabled && <small>Disabled</small>}
             </div>
-            <small className="block truncate" title={p.template}>{p.template || 'Suggest similar shortcuts on a miss'}</small>
+            <small className="block">{fallback(p.template)}</small>
           </div>
           <span className="uses">{p.uses.toLocaleString()} <small>{p.uses === 1 ? 'use' : 'uses'}</small></span>
           {p.enabled && <a href={'#browser/' + p.key} className="icon" title="Browser setup" aria-label={'Set up ' + p.name}><Monitor /></a>}
