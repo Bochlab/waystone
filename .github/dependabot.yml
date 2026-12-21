@@ -1,0 +1,45 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      go-modules:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # The SQLite driver requires the exact libc version in its go.mod.
+      - dependency-name: modernc.org/libc
+        update-types: [version-update:semver-major, version-update:semver-minor, version-update:semver-patch]
+
+  - package-ecosystem: npm
+    directories: [/web, /site, /e2e]
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      javascript:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    ignore:
+      # Choose new Node LTS lines alongside CI and release builds.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
