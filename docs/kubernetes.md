@@ -80,6 +80,6 @@ To check a change locally, run `deploy/test-chart.sh` and inspect `helm template
 Local testing used Helm 3 and 4 for rendering, plus two disposable Kubernetes clusters.
 
 - On kind with Kubernetes 1.37, checks covered the restricted namespace, SQLite upgrade and retained claim reinstall, external PostgreSQL 18, CloudNativePG 1.31 with PostgreSQL 19, and HTTPS traffic through Traefik Ingress and HTTPRoute. The Kubernetes API admitted the Cilium Gateway manifest. The routing test used Traefik's own Gateway class and listener port.
-- On two Docker-provisioned Talos 1.14.8 nodes with Kubernetes 1.37.1 and local-path storage, checks covered setup, alias resolution, upgrade and SQLite persistence.
+- On two Docker-provisioned Talos 1.14.8 nodes with Kubernetes 1.37.1, checks covered restricted pods, setup, alias resolution, Helm upgrades, SQLite persistence and CloudNativePG 1.31 with PostgreSQL 19. The lab used local-path provisioner 0.0.35. Service DNS worked after enabling `nftables.masqueradeAll` on its kube-proxy. Only the test worker used an adjusted free-space threshold. These settings were specific to the disposable Docker environment.
 
 Verify the Cilium, Longhorn, Argo CD and Infisical controllers separately in your environment.
