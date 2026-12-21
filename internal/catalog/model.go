@@ -140,24 +140,27 @@ func validateURL(raw string) error {
 // Escape every argument as one component, even when it occurs in the path.
 func expand(pattern, input string) (string, string) {
 	words := strings.Fields(input)
-	message := ""
+	required := 0
 	target := parameter.ReplaceAllStringFunc(pattern, func(p string) string {
 		v := input
 		if p != "{q}" {
 			n := int(p[1] - '0')
 			if n > len(words) {
-				message = fmt.Sprintf("This shortcut needs at least %d arguments.", n)
+				required = max(required, n)
 				return ""
 			}
 			v = words[n-1]
 		}
 		if v == "" {
-			message = "Enter a search term or an argument."
+			required = max(required, 1)
 		}
 		return strings.ReplaceAll(url.QueryEscape(v), "+", "%20")
 	})
-	if message != "" {
-		return "", message
+	if required == 1 {
+		return "", "Enter a search term or an argument."
+	}
+	if required > 1 {
+		return "", fmt.Sprintf("This shortcut needs at least %d arguments.", required)
 	}
 	if len(target) > 16384 {
 		return "", "The resulting URL is too long."

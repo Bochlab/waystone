@@ -82,7 +82,7 @@ func run() error {
 	srv := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 90 * time.Second}
 	stopped := make(chan error, 1)
 	go func() { stopped <- srv.ListenAndServe() }()
-	slog.Info("Waystone", "version", version, "address", addr)
+	slog.Info("Waystone", "version", version)
 	select {
 	case err := <-stopped:
 		return err

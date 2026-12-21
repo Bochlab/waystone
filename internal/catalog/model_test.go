@@ -20,4 +20,10 @@ func TestURL(t *testing.T) {
 	if got, msg = expand("https://git/{2}", "one"); got != "" || msg == "" {
 		t.Fatal("missing parameter")
 	}
+	if got, msg = expand("https://git/{2}/{1}?q={q}", ""); got != "" || msg != "This shortcut needs at least 2 arguments." {
+		t.Fatal(got, msg)
+	}
+	if got, msg = expand("https://git/{1}", ""); got != "" || msg != "Enter a search term or an argument." {
+		t.Fatal(got, msg)
+	}
 }

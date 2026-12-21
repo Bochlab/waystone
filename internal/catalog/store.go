@@ -140,20 +140,31 @@ func shortcuts(ctx context.Context, db reader, user auth.User, query, suggestFor
 	}
 	defer rows.Close()
 	result := []Shortcut{}
-	query = key(query)
+	terms := strings.Fields(strings.ToLower(query))
+nextItem:
 	for rows.Next() {
 		item, err := scanShortcut(rows)
 		if err != nil {
 			return nil, err
 		}
-		if query == "" || strings.Contains(strings.ToLower(strings.Join([]string{item.Provider, item.Keyword, item.Name, item.URL, item.Category, strings.Join(item.Tags, " "), strings.Join(item.Aliases, " ")}, " ")), query) {
-			result = append(result, item)
+		if len(terms) > 0 {
+			text := strings.ToLower(strings.Join([]string{item.Provider, item.Keyword, item.Name, item.URL,
+				item.Category, strings.Join(item.Tags, " "), strings.Join(item.Aliases, " ")}, " "))
+			for _, term := range terms {
+				if !strings.Contains(text, term) {
+					continue nextItem
+				}
+			}
 		}
+		result = append(result, item)
 	}
 	return result, rows.Err()
 }
 
 func (s Store) Shortcuts(ctx context.Context, user auth.User, query string) ([]Shortcut, error) {
+	if !clean(query, 4096) {
+		return nil, invalid("Use at most 4096 bytes of plain text for search.")
+	}
 	return shortcuts(ctx, s.DB, user, query, "")
 }
 

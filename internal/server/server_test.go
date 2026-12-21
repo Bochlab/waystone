@@ -133,10 +133,29 @@ func exercise(t *testing.T, dsn string) {
 	if !strings.Contains(call("resolve_shortcut", `{"provider":"go","query":"argo"}`), "argo.local") {
 		t.Fatal("resolution")
 	}
-	call("list_shortcuts", "{}")
+	var created []catalog.Shortcut
+	if json.Unmarshal([]byte(get("/api/shortcuts?q=argo", 200)), &created) != nil || len(created) != 1 {
+		t.Fatal("MCP shortcut missing from REST directory")
+	}
+	call("update_shortcut", `{"id":"`+created[0].ID+`","provider":"go","name":"Argo CD","url":"https://new.local","keyword":"argo","personal":true}`)
+	if !strings.Contains(call("list_shortcuts", "{}"), "new.local") || get("/s/go?q=argo", 302) != "https://new.local" {
+		t.Fatal("MCP edit was not applied")
+	}
 	call("save_provider", `{"key":"yt","name":"YouTube","template":"https://youtube.com/results?search_query={q}","enabled":true}`)
 	if !strings.Contains(call("list_providers", "{}"), "YouTube") {
 		t.Fatal("provider")
+	}
+	var providers []catalog.Provider
+	if json.Unmarshal([]byte(get("/api/providers", 200)), &providers) != nil {
+		t.Fatal("invalid provider list")
+	}
+	for _, p := range providers {
+		if p.Key == "yt" {
+			call("delete_provider", `{"id":"`+p.ID+`"}`)
+		}
+	}
+	if strings.Contains(call("list_providers", "{}"), "YouTube") {
+		t.Fatal("MCP delete was not applied")
 	}
 }
 

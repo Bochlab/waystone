@@ -41,7 +41,7 @@ Send JSON with `Content-Type: application/json` on POST and PUT. Collections are
 | GET `/api/providers` | List providers, including disabled entries |
 | POST `/api/providers` | Create a provider as administrator |
 | PUT or DELETE `/api/providers/{id}` | Replace or delete as administrator. Move shortcuts before deletion. The default go key is permanent. |
-| GET `/api/shortcuts?q=term` | List visible shortcuts. Optional case-insensitive text filter over metadata, aliases and URLs. |
+| GET `/api/shortcuts?q=term` | List visible shortcuts. Each search word must occur somewhere in the metadata, aliases or URL. Matching ignores case and word order. |
 | POST `/api/shortcuts` | Create a shortcut. Defaults to provider go, personal for regular users and shared for administrators. |
 | PUT or DELETE `/api/shortcuts/{id}` | Replace or delete your personal entry or, as administrator, a shared entry |
 | PUT `/api/shortcuts/{id}/favorite` | Set `{"favorite":true}` or false for the current account |
