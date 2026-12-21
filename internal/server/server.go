@@ -1,0 +1,253 @@
+// Package server connects the browser UI and API to the same catalog.
+package server
+
+import (
+	"errors"
+	"io/fs"
+	"log/slog"
+	"mime"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+	"go.yaml.in/yaml/v3"
+	"waystone/internal/auth"
+	"waystone/internal/catalog"
+	"waystone/internal/httpjson"
+)
+
+type server struct {
+	accounts *auth.Service
+	store    catalog.Store
+	index    []byte
+}
+
+func New(accounts *auth.Service, store catalog.Store, assets fs.FS, version string, mcpEnabled bool) (http.Handler, error) {
+	index, err := fs.ReadFile(assets, "index.html")
+	if err != nil {
+		return nil, err
+	}
+	s := server{accounts, store, index}
+	r := chi.NewRouter()
+	r.Use(headers, http.NewCrossOriginProtection().Handler)
+	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
+		if store.DB.PingContext(r.Context()) != nil {
+			w.WriteHeader(503)
+			return
+		}
+		w.Write([]byte("ok"))
+	})
+	r.Get("/", s.page)
+	files := http.FileServerFS(assets)
+	r.Get("/assets/*", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		files.ServeHTTP(w, r)
+	})
+	r.Get("/waystone.svg", files.ServeHTTP)
+	r.Get("/licenses.txt", files.ServeHTTP)
+	accounts.Routes(r)
+	r.Get("/s/{provider}", s.resolve)
+	r.Get("/api/resolve", s.resolve)
+	r.Get("/api/providers", s.private(s.providers))
+	r.Post("/api/providers", s.private(s.providers))
+	r.Put("/api/providers/{id}", s.private(s.providers))
+	r.Delete("/api/providers/{id}", s.private(s.providers))
+	r.Get("/api/shortcuts", s.private(s.shortcuts))
+	r.Post("/api/shortcuts", s.private(s.shortcuts))
+	r.Put("/api/shortcuts/{id}", s.private(s.shortcuts))
+	r.Delete("/api/shortcuts/{id}", s.private(s.shortcuts))
+	r.Put("/api/shortcuts/{id}/favorite", s.private(s.favorite))
+	r.Get("/api/export", s.private(s.export))
+	r.Post("/api/import", s.private(s.importData))
+	if mcpEnabled {
+		r.Handle("/mcp", s.mcpHandler(version))
+	}
+	return r, nil
+}
+
+func headers(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Cache-Control", "no-store")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'")
+		if r.Method == "POST" || r.Method == "PUT" {
+			media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if media != "application/json" {
+				httpjson.Error(w, 415, "Send JSON with Content-Type application/json.")
+				return
+			}
+			limit := int64(128 << 10)
+			if r.URL.Path == "/api/import" {
+				limit = 16 << 20
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s server) page(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(s.index)
+}
+
+func safeError(err error) *catalog.Problem {
+	var problem *catalog.Problem
+	if errors.As(err, &problem) {
+		return problem
+	}
+	if errors.Is(err, auth.ErrUnauthorized) {
+		return &catalog.Problem{Status: 401, Message: "Invalid API token."}
+	}
+	slog.Error("operation failed", "error", err)
+	return &catalog.Problem{Status: 500, Message: "The server could not complete this operation."}
+}
+
+func respond(w http.ResponseWriter, result any, err error) {
+	if err != nil {
+		p := safeError(err)
+		httpjson.Error(w, p.Status, p.Message)
+		return
+	}
+	if result == nil {
+		w.WriteHeader(204)
+		return
+	}
+	httpjson.Write(w, 200, result)
+}
+
+func (s server) private(fn func(http.ResponseWriter, *http.Request, auth.User)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		session, err := s.accounts.Session(r)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		if session.User == nil {
+			httpjson.Error(w, 401, "Sign in first.")
+			return
+		}
+		fn(w, r, *session.User)
+	}
+}
+
+func (s server) resolve(w http.ResponseWriter, r *http.Request) {
+	session, err := s.accounts.Session(r)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	provider := chi.URLParam(r, "provider")
+	navigate := provider != ""
+	if session.User == nil && !session.Anonymous {
+		if navigate {
+			http.Redirect(w, r, "/?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+		} else {
+			httpjson.Error(w, 401, "Sign in first.")
+		}
+		return
+	}
+	user := auth.User{}
+	if session.User != nil {
+		user = *session.User
+	}
+	if !navigate {
+		provider = r.URL.Query().Get("provider")
+	}
+	result, err := s.store.Resolve(r.Context(), user, provider, r.URL.Query().Get("q"), navigate)
+	if err != nil || !navigate {
+		respond(w, result, err)
+		return
+	}
+	if result.URL == "" {
+		s.page(w, r)
+		return
+	}
+	http.Redirect(w, r, result.URL, http.StatusFound)
+}
+
+func (s server) providers(w http.ResponseWriter, r *http.Request, user auth.User) {
+	id := chi.URLParam(r, "id")
+	switch r.Method {
+	case "GET":
+		result, err := s.store.Providers(r.Context())
+		respond(w, result, err)
+	case "DELETE":
+		respond(w, nil, s.store.DeleteProvider(r.Context(), user, id))
+	default:
+		item := catalog.Provider{Enabled: true}
+		if !httpjson.Read(w, r, &item) {
+			return
+		}
+		result, err := s.store.SaveProvider(r.Context(), user, id, item)
+		respond(w, result, err)
+	}
+}
+
+func (s server) shortcuts(w http.ResponseWriter, r *http.Request, user auth.User) {
+	id := chi.URLParam(r, "id")
+	switch r.Method {
+	case "GET":
+		result, err := s.store.Shortcuts(r.Context(), user, r.URL.Query().Get("q"))
+		respond(w, result, err)
+	case "DELETE":
+		respond(w, nil, s.store.DeleteShortcut(r.Context(), user, id))
+	default:
+		item := catalog.Shortcut{Provider: "go", Personal: !user.Admin}
+		if !httpjson.Read(w, r, &item) {
+			return
+		}
+		result, err := s.store.SaveShortcut(r.Context(), user, id, item)
+		respond(w, result, err)
+	}
+}
+
+func (s server) favorite(w http.ResponseWriter, r *http.Request, user auth.User) {
+	var input struct {
+		Favorite bool `json:"favorite"`
+	}
+	if !httpjson.Read(w, r, &input) {
+		return
+	}
+	respond(w, nil, s.store.Favorite(r.Context(), user, chi.URLParam(r, "id"), input.Favorite))
+}
+
+func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
+	result, err := s.store.Export(r.Context(), user)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	switch strings.ToLower(r.URL.Query().Get("format")) {
+	case "yaml":
+		data, err := yaml.Marshal(result)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		w.Header().Set("Content-Disposition", `attachment; filename="waystone.yaml"`)
+		w.Header().Set("Content-Type", "application/yaml")
+		w.Write(data)
+	case "", "json":
+		w.Header().Set("Content-Disposition", `attachment; filename="waystone.json"`)
+		respond(w, result, nil)
+	default:
+		httpjson.Error(w, 400, "Choose JSON or YAML.")
+	}
+}
+
+func (s server) importData(w http.ResponseWriter, r *http.Request, user auth.User) {
+	var input struct {
+		Data string `json:"data"`
+	}
+	if !httpjson.Read(w, r, &input) {
+		return
+	}
+	result, err := s.store.Import(r.Context(), user, input.Data)
+	respond(w, result, err)
+}

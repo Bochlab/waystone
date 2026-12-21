@@ -17,10 +17,10 @@ func Error(w http.ResponseWriter, status int, message string) {
 	Write(w, status, map[string]string{"error": message})
 }
 
-func Read(w http.ResponseWriter, r *http.Request, v any) bool {
+func Read[T any](w http.ResponseWriter, r *http.Request, v *T) bool {
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(v) != nil || decoder.Decode(new(any)) != io.EOF {
+	if decoder.Decode(&v) != nil || v == nil || decoder.Decode(new(any)) != io.EOF {
 		Error(w, http.StatusBadRequest, "Expected a single JSON object with valid fields.")
 		return false
 	}
