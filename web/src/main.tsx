@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeftRight, Check, Globe, KeyRound, LayoutDashboard, Link2, LogOut, Menu, Monitor,
@@ -98,10 +98,13 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
     }
   }, [])
 
+  const previousPage = useRef(page)
   useEffect(() => {
     document.title = title + ' · Waystone'
+    if (page !== previousPage.current) document.getElementById('main')?.focus()
+    previousPage.current = page
     window.scrollTo(0, 0)
-  }, [title])
+  }, [page, title])
 
   useEffect(() => {
     if (!notice) return
@@ -178,7 +181,7 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
       <div className="desktop-nav">{navigation}</div>
     </aside>
     {menu && <Dialog title="Navigation" className="mobile-nav" close={() => setMenu(false)}>{navigation}</Dialog>}
-    <main className="content" id="main" tabIndex={-1} key={page}>
+    <main className="content" id="main" aria-label={title} tabIndex={-1} key={page}>
       {error && <Alert>{error} <button onClick={() => location.reload()}>Reload</button></Alert>}
       {!catalog && !error && <p role="status">Loading shortcuts…</p>}
       {catalog && (page === 'dashboard' || page === 'shortcuts' || page === 'favorites') &&

@@ -35,6 +35,17 @@ Go tests use temporary SQLite databases. To include PostgreSQL, point `WAYSTONE_
 
 For resolver, storage or large-directory changes, run the [opt-in latency and transfer measurements](docs/performance.md) locally.
 
+### Accessibility checks
+
+The Chromium management tests include axe-core rules for [WCAG 2.2 A and AA](https://www.w3.org/TR/WCAG22/), checks of text and control colors against each Materia panel corner and both Modern palettes, and keyboard and reflow regressions. Use `(cd e2e && npm test -- --project=management)` after rebuilding the executable and site. Passing automated checks does not establish conformance.
+
+Before releasing interface changes, use a keyboard and a screen reader such as NVDA with Firefox or VoiceOver with Safari. Record the browser, operating system, assistive technology, theme and any barriers.
+
+- Complete both setup steps, go back, sign in and correct an error. Confirm the step, labels, required fields, error and success messages are announced clearly, without repeats.
+- Tab and Shift+Tab through the skip link, main navigation, phone menu, search, filters, favorite button and shortcut editor. Verify logical order, visible unobscured focus, control names and pressed states. Check that Escape returns from the deletion confirmation to the editor and from the editor to its opener.
+- Use Enter and Space to act on controls. Check the result count and status announcements after changes. Confirm focus remains usable after deleting the focused item.
+- Check both themes at phone and desktop widths, 200% text zoom and 400% browser zoom from 1280 px. Look for clipped content, overlaps and horizontal page scrolling. Review image backgrounds, hover, focus, selected and error states manually. Repeat with reduced motion and forced colors.
+
 ## Pull requests
 
 Start a branch from the latest `main` and open a pull request against `main`. Keep each change focused. Include a regression test for a bug, run `gofmt` on edited Go files and commit any changed lockfiles. For visible changes, include screenshots of both themes with sample data. Call out changes to stored data, configuration or public endpoints. Include license notices for any new assets.
