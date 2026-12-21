@@ -70,7 +70,12 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	})
 	r.Get("/waystone.svg", files.ServeHTTP)
 	r.Get("/licenses.txt", files.ServeHTTP)
-	accounts.Routes(r, store.Revision)
+	accounts.Routes(r, func(session *auth.Session) {
+		session.MCP = cfg.MCP
+		if session.User != nil {
+			session.DirectoryRevision = store.Revision(session.User.ID)
+		}
+	})
 	r.Get("/s/{provider}", s.resolve)
 	r.Get("/api/resolve", s.resolve)
 	r.Get("/api/diagnostics", s.protectedAdmin(func(w http.ResponseWriter, r *http.Request, session auth.Session) {
@@ -223,10 +228,11 @@ func (s server) resolve(w http.ResponseWriter, r *http.Request) {
 	if session.User != nil {
 		user = *session.User
 	}
+	query := r.URL.Query()
 	if !navigate {
-		provider = r.URL.Query().Get("provider")
+		provider = query.Get("provider")
 	}
-	result, err := s.store.Resolve(r.Context(), user, provider, r.URL.Query().Get("q"), navigate)
+	result, err := s.store.Resolve(r.Context(), user, provider, query.Get("q"), navigate)
 	s.metrics.record(start, navigate, result.URL != "", err != nil)
 	if err != nil || !navigate {
 		respond(w, result, err)

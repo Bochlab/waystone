@@ -126,6 +126,10 @@ func exercise(t *testing.T, dsn string) {
 	} else if db.Write.Stats().MaxOpenConnections != 1 || db.Read == db.Write {
 		t.Fatal("SQLite needs a single writer separate from redirect reads")
 	}
+	var session auth.Session
+	if err := json.Unmarshal([]byte(get("/api/session", 200)), &session); err != nil || !session.MCP || session.DirectoryRevision == "" {
+		t.Fatal("missing configured MCP or directory revision")
+	}
 	info := get("/api/diagnostics", 200)
 	for _, text := range []string{"Database " + dbName + " (ready)", "Local sign-in true", "Anonymous resolution true", "MCP true", "OpenID Connect false", "Discovery disabled"} {
 		if !strings.Contains(info, text) {
@@ -362,6 +366,9 @@ func exercise(t *testing.T, dsn string) {
 		return m
 	}
 	before := readMetrics()
+	if before.CounterFailures != 0 {
+		t.Fatalf("lost %d visits before fault injection", before.CounterFailures)
+	}
 	var log bytes.Buffer
 	defer slog.SetDefault(slog.Default())
 	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))

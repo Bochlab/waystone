@@ -116,9 +116,9 @@ func New(ctx context.Context, read, write *sql.DB, baseURL string) (*Service, er
 	return s, nil
 }
 
-func (s *Service) Routes(r chi.Router, revision func(string) string) {
+func (s *Service) Routes(r chi.Router, describe func(*Session)) {
 	r.Get("/api/session", func(w http.ResponseWriter, r *http.Request) {
-		s.session(w, r, revision)
+		s.session(w, r, describe)
 	})
 	r.Post("/api/setup", s.setup)
 	r.Post("/api/login", s.login)
@@ -195,7 +195,7 @@ func (s *Service) Bearer(r *http.Request) (*User, error) {
 }
 
 func (s *Service) Session(r *http.Request) (Session, error) {
-	session := Session{MCP: os.Getenv("WAYSTONE_MCP") == "true"}
+	var session Session
 	var token string
 	if c, err := r.Cookie(s.cookieName(r, "waystone")); err == nil {
 		token = digest(c.Value)
@@ -228,14 +228,14 @@ func (s *Service) Session(r *http.Request) (Session, error) {
 	return session, err
 }
 
-func (s *Service) session(w http.ResponseWriter, r *http.Request, revision func(string) string) {
+func (s *Service) session(w http.ResponseWriter, r *http.Request, describe func(*Session)) {
 	session, err := s.Session(r)
 	if err != nil {
 		failure(w, err)
 		return
 	}
-	if session.User != nil && revision != nil {
-		session.DirectoryRevision = revision(session.User.ID)
+	if describe != nil {
+		describe(&session)
 	}
 	if session.User != nil && session.User.Admin {
 		session.OIDCRedirectURI = s.oidc.client.RedirectURL
