@@ -14,13 +14,15 @@ import (
 type visit struct{ provider, shortcut string }
 
 type visits struct {
-	mu       sync.Mutex
-	pending  map[visit]int64
-	dropped  int64
-	running  bool
-	worker   sync.WaitGroup
-	failed   atomic.Uint64
-	warnings *rate.Limiter
+	mu              sync.Mutex
+	pending         map[visit]int64
+	dropped         int64
+	running         bool
+	defaultUsed     bool
+	defaultRecorded bool // Only the writer accesses this field.
+	worker          sync.WaitGroup
+	failed          atomic.Uint64
+	warnings        *rate.Limiter
 }
 
 // WaitForVisits drains accounting after requests stop, before closing the database.
@@ -31,6 +33,10 @@ func (s Store) VisitFailures() uint64 { return s.visits.failed.Load() }
 func (s Store) count(key visit) {
 	v := s.visits
 	v.mu.Lock()
+	// Protect the seeded provider before a visit can be delayed or dropped.
+	if key.provider == "go" {
+		v.defaultUsed = true
+	}
 	if v.pending == nil {
 		v.pending = make(map[visit]int64)
 	}
@@ -54,11 +60,20 @@ func (s Store) writeVisits() {
 	for {
 		time.Sleep(25 * time.Millisecond)
 		v.mu.Lock()
+		recordDefault := v.defaultUsed && !v.defaultRecorded
 		batch, lost := v.pending, v.dropped
 		v.pending, v.dropped = nil, 0
 		v.mu.Unlock()
 
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		// A failed counter transaction must never roll back first use.
+		if recordDefault {
+			_, err := s.DB.Write.ExecContext(ctx, "UPDATE providers SET import_locked=TRUE WHERE id='go' AND NOT import_locked")
+			v.defaultRecorded = err == nil
+			if err != nil && v.warnings.Allow() {
+				slog.Warn("Could not persist default provider use. Check database availability and write load.")
+			}
+		}
 		err := s.transaction(ctx, "", func(tx *sql.Tx) error {
 			for key, n := range batch {
 				// Lock the provider first, matching the order of cascading renames.

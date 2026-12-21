@@ -239,6 +239,8 @@ func exerciseMigration(t *testing.T, postgres bool) {
 		_, err = db.Exec(stmt)
 		check(t, err)
 	}
+	_, err = db.Exec("UPDATE providers SET uses=7 WHERE id='go'")
+	check(t, err)
 	_, err = db.Exec(`INSERT INTO shortcuts(id,provider,keyword,name,url,aliases,category,tags,uses)
  VALUES('old','go','nas','Storage','https://nas.example.com','[]','','[]',7)`)
 	check(t, err)
@@ -256,6 +258,11 @@ func exerciseMigration(t *testing.T, postgres bool) {
 	check(t, err)
 	if len(items) != 1 || items[0].Source != "" || items[0].Stale || items[0].Uses != 7 {
 		t.Fatal(items)
+	}
+	var locked bool
+	check(t, db.QueryRowContext(ctx, "SELECT import_locked FROM providers WHERE id='go'").Scan(&locked))
+	if !locked {
+		t.Fatal("upgrade lost default provider use")
 	}
 	var indexed bool
 	check(t, db.QueryRowContext(ctx, index).Scan(&indexed))

@@ -23,6 +23,8 @@ A hit reads the current account, provider and shortcut from the database. No des
 
 A crash, failed transaction or overload can lose counts. Up to 1,024 distinct pairs can wait while a batch writes. Additional pairs are dropped until space is available. The worker uses a one-second database context and emits at most one generic warning per minute. A slow driver can outlast that deadline. Lookups never wait for a counter result. Database read errors still fail the request.
 
+The first successful `go` lookup immediately blocks imports that would replace that provider. The same worker saves this flag separately from the counters and retries a failed save on the next batch. After a crash or storage failure before either write commits, review the default provider before importing.
+
 ## Operational metrics
 
 Set `WAYSTONE_METRICS=true` and restart to enable `GET /api/metrics`. In Helm use `metrics: true`. A signed-in administrator can open the path on the Waystone origin or use an administrator API token over HTTPS. That token also grants write access. Keep it private. Open mode, ordinary accounts and signed-out visitors cannot read these statistics. When disabled the endpoint returns 404. Nothing is sent elsewhere.

@@ -119,7 +119,7 @@ shortcuts:
     favorite: true
 ```
 
-A single JSON object with the same fields also works. Use one document and only recognized fields. Providers must already exist or be included in the same administrator import. Each provider key can appear only once, even with different capitalization. Conflicting keys, keywords or aliases roll back the entire file. The seeded `go` provider can be configured during import if it is still unused and unchanged. A matching configured default is reused.
+A single JSON object with the same fields also works. Use one document and only recognized fields. Providers must already exist or be included in the same administrator import. Each provider key can appear only once, even with different capitalization. Conflicting keys, keywords or aliases roll back the entire file. The seeded `go` provider can be configured during import only while unused and unchanged. The first successful navigation protects it immediately, even while the visit count is zero. Previews and misses leave it available. A matching configured default is reused. For an intentional change, review the search destination in **Providers** first.
 
 Each import accepts up to 10,000 combined entries and **1 MiB after JSON encoding**, including the `data` wrapper. Each account can have 1,000 personal shortcuts. If another import is running, wait for it to finish and try again.
 

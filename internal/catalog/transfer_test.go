@@ -28,6 +28,55 @@ func TestDuplicateImportProviders(t *testing.T) {
 	}
 }
 
+func TestImportAfterFirstNavigation(t *testing.T) {
+	const external = `{"version":1,"providers":[{"key":"go","name":"Waystone","enabled":true,"template":"https://search.example.org/?q={q}"}]}`
+	const same = `{"version":1,"providers":[{"key":"go","name":"Waystone","enabled":true}]}`
+	for name, postgres := range map[string]bool{"SQLite": false, "PostgreSQL": true} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			s := testStore(t, postgres)
+			link, err := s.SaveShortcut(ctx, admin, "", Shortcut{Provider: "go", Keyword: "photos", Name: "Photos", URL: "https://photos.example.org/"})
+			check(t, err)
+			_, err = s.Resolve(ctx, guest, "go", "photos", false)
+			check(t, err)
+			_, err = s.Resolve(ctx, guest, "go", "missing", true)
+			check(t, err)
+			_, err = s.PreviewImport(ctx, admin, external)
+			check(t, err)
+			block := `CREATE TRIGGER block_count BEFORE UPDATE OF uses ON shortcuts BEGIN SELECT RAISE(ABORT,'blocked'); END`
+			if postgres {
+				block = `ALTER TABLE shortcuts ADD CONSTRAINT block_count CHECK (uses=0)`
+			}
+			_, err = s.DB.Write.Exec(block)
+			check(t, err)
+			s.visits.running = true // Hold the first batch until after the import attempts.
+			r, err := s.Resolve(ctx, guest, "go", "photos", true)
+			check(t, err)
+			if r.URL != link.URL {
+				t.Fatal("missing hit")
+			}
+			protected := func(store Store) {
+				t.Helper()
+				_, err := store.PreviewImport(ctx, admin, external)
+				status(t, err, 409)
+				_, err = store.Import(ctx, admin, external)
+				status(t, err, 409)
+				got, err := store.Import(ctx, admin, same)
+				check(t, err)
+				if got.Providers != 0 {
+					t.Fatal("matching default was replaced")
+				}
+			}
+			protected(s)
+			s.writeVisits()
+			if s.VisitFailures() != 1 {
+				t.Fatal("expected a failed counter transaction")
+			}
+			protected(NewStore(s.DB))
+		})
+	}
+}
+
 func TestImportFormats(t *testing.T) {
 	for name, postgres := range map[string]bool{"SQLite": false, "PostgreSQL": true} {
 		t.Run(name, func(t *testing.T) {

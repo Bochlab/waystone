@@ -220,7 +220,7 @@ func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts,
 		for _, p := range payload.Providers {
 			id := ""
 			if p.Key == "go" {
-				reuse, err := reuseDefault(ctx, tx, p)
+				reuse, err := s.reuseDefault(ctx, tx, p)
 				if err != nil {
 					return err
 				}
@@ -248,12 +248,15 @@ func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts,
 	return counts, err
 }
 
-func reuseDefault(ctx context.Context, tx *sql.Tx, p Provider) (bool, error) {
+func (s Store) reuseDefault(ctx context.Context, tx *sql.Tx, p Provider) (bool, error) {
 	var original, same bool
-	err := tx.QueryRowContext(ctx, `SELECT name='Waystone' AND template='' AND enabled AND uses=0,
+	err := tx.QueryRowContext(ctx, `SELECT name='Waystone' AND template='' AND enabled AND NOT import_locked AND uses=0,
  name=$1 AND template=$2 AND enabled=$3 FROM providers WHERE id='go'`, p.Name, p.Template, p.Enabled).Scan(&original, &same)
+	s.visits.mu.Lock()
+	original = original && !s.visits.defaultUsed
+	s.visits.mu.Unlock()
 	if err == nil && !original && !same {
-		return false, &Problem{409, "The default provider has been customized. Merge it manually."}
+		return false, &Problem{409, "The default provider is in use or customized. Merge it manually."}
 	}
 	return !original, err
 }
@@ -281,7 +284,7 @@ func (s Store) PreviewImport(ctx context.Context, user auth.User, data string) (
 	}
 	for _, p := range payload.Providers {
 		if p.Key == "go" {
-			reuse, err := reuseDefault(ctx, tx, p)
+			reuse, err := s.reuseDefault(ctx, tx, p)
 			if err != nil {
 				return counts, err
 			}

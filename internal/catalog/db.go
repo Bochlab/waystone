@@ -58,6 +58,10 @@ var migrations = [][]string{
 		`CREATE INDEX shortcuts_directory ON shortcuts(provider,keyword,(owner IS NULL),id)`,
 		`DROP INDEX shortcuts_provider`,
 	},
+	{
+		`ALTER TABLE providers ADD COLUMN import_locked BOOLEAN NOT NULL DEFAULT FALSE`,
+		`UPDATE providers SET import_locked=TRUE WHERE id='go' AND uses>0`,
+	},
 }
 
 // SQLite serializes writers. Give WAL readers their own connections so a
