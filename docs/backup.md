@@ -20,9 +20,10 @@ For the plain Docker command set `container=waystone` and `volume=waystone-data`
 ```sh
 umask 077
 archive="waystone-$(date +%Y%m%d-%H%M%S).tgz"
-docker pull alpine:3.23
+helper=alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+docker pull "$helper"
 docker stop "$container"
-docker run --rm -v "$volume:/data:ro" alpine:3.23 tar -C /data -czf - . > "$archive"
+docker run --rm --network none -v "$volume:/data:ro" "$helper" tar -C /data -czf - . > "$archive"
 docker start "$container"
 tar -tzf "$archive"
 ```
@@ -32,7 +33,7 @@ Verify the archive contains `waystone.db`. If the backup fails, restart the orig
 ```sh
 image=$(docker inspect "$container" --format '{{.Image}}')
 restored=$(docker volume create)
-docker run --rm -i -v "$restored:/data" alpine:3.23 tar -C /data -xzf - < "$archive"
+docker run --rm --network none -i -v "$restored:/data" "$helper" tar -C /data -xzf - < "$archive"
 docker run -d --name waystone-restore -p 127.0.0.1:8081:8080 -v "$restored:/data" "$image"
 ```
 
