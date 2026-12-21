@@ -32,6 +32,8 @@ type Shortcut struct {
 	Personal bool     `json:"personal"`
 	Favorite bool     `json:"favorite"`
 	Uses     int64    `json:"uses"`
+	Source   string   `json:"source,omitempty" yaml:"-"`
+	Stale    bool     `json:"stale,omitempty" yaml:"-"`
 }
 
 type Resolution struct {

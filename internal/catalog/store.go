@@ -106,12 +106,13 @@ func (s Store) DeleteProvider(ctx context.Context, user auth.User, id string) er
 }
 
 const shortcutColumns = `s.id,s.provider,s.keyword,s.name,s.url,s.aliases,s.category,s.tags,s.owner IS NOT NULL,
- EXISTS(SELECT 1 FROM favorites f WHERE f.shortcut=s.id AND f.user_id=$1),s.uses`
+ EXISTS(SELECT 1 FROM favorites f WHERE f.shortcut=s.id AND f.user_id=$1),s.uses,s.source,s.stale`
 
 func scanShortcut(row interface{ Scan(...any) error }) (Shortcut, error) {
 	var item Shortcut
 	var aliases, tags string
-	err := row.Scan(&item.ID, &item.Provider, &item.Keyword, &item.Name, &item.URL, &aliases, &item.Category, &tags, &item.Personal, &item.Favorite, &item.Uses)
+	err := row.Scan(&item.ID, &item.Provider, &item.Keyword, &item.Name, &item.URL, &aliases, &item.Category, &tags,
+		&item.Personal, &item.Favorite, &item.Uses, &item.Source, &item.Stale)
 	if err == nil {
 		err = json.Unmarshal([]byte(aliases), &item.Aliases)
 	}
@@ -126,7 +127,7 @@ func shortcuts(ctx context.Context, db reader, user auth.User, query, suggestFor
 	args := []any{user.ID}
 	if suggestFor != "" {
 		// Suggestions launch by keyword. Exclude destinations hidden by personal overrides.
-		sqlText += ` AND s.provider=$2 AND NOT EXISTS (
+		sqlText += ` AND s.provider=$2 AND NOT s.stale AND NOT EXISTS (
  SELECT 1 FROM keywords k WHERE k.provider=s.provider AND k.keyword=s.keyword
  AND k.scope=$1 AND k.shortcut<>s.id)`
 		args = append(args, suggestFor)
@@ -146,7 +147,7 @@ nextItem:
 		}
 		if len(terms) > 0 {
 			text := strings.ToLower(strings.Join([]string{item.Provider, item.Keyword, item.Name, item.URL,
-				item.Category, strings.Join(item.Tags, " "), strings.Join(item.Aliases, " ")}, " "))
+				item.Category, item.Source, strings.Join(item.Tags, " "), strings.Join(item.Aliases, " ")}, " "))
 			for _, term := range terms {
 				if !strings.Contains(text, term) {
 					continue nextItem
@@ -173,6 +174,9 @@ func (s Store) SaveShortcut(ctx context.Context, user auth.User, id string, item
 func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, item *Shortcut) error {
 	if !item.Personal && !user.Admin {
 		return forbidden
+	}
+	if item.Source != "" || item.Stale {
+		return invalid("Discovery fields are read-only.")
 	}
 	if err := item.validate(); err != nil {
 		return err
@@ -201,7 +205,7 @@ func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, it
 		}
 	} else {
 		err := tx.QueryRowContext(ctx, `UPDATE shortcuts SET provider=$1,keyword=$2,name=$3,url=$4,aliases=$5,category=$6,tags=$7,owner=NULLIF($8,'')
- WHERE id=$9 AND (owner=$10 OR (owner IS NULL AND $11)) RETURNING uses`, item.Provider, item.Keyword, item.Name, item.URL, string(aliases), item.Category, string(tags), owner, id, user.ID, user.Admin).Scan(&item.Uses)
+ WHERE id=$9 AND source='' AND (owner=$10 OR (owner IS NULL AND $11)) RETURNING uses`, item.Provider, item.Keyword, item.Name, item.URL, string(aliases), item.Category, string(tags), owner, id, user.ID, user.Admin).Scan(&item.Uses)
 		if errors.Is(err, sql.ErrNoRows) {
 			return missing
 		}
@@ -230,7 +234,8 @@ func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, it
 }
 
 func (s Store) DeleteShortcut(ctx context.Context, user auth.User, id string) error {
-	result, err := s.DB.ExecContext(ctx, "DELETE FROM shortcuts WHERE id=$1 AND (owner=$2 OR (owner IS NULL AND $3))", id, user.ID, user.Admin)
+	result, err := s.DB.ExecContext(ctx, `DELETE FROM shortcuts WHERE id=$1 AND (source='' OR stale)
+ AND (owner=$2 OR (owner IS NULL AND $3))`, id, user.ID, user.Admin)
 	if err != nil {
 		return err
 	}

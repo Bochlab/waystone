@@ -43,7 +43,7 @@ func (s Store) Export(ctx context.Context, user auth.User) (Export, error) {
 		return result, err
 	}
 	for _, item := range items {
-		if user.Admin || item.Personal {
+		if item.Source == "" && (user.Admin || item.Personal) {
 			item.ID = ""
 			result.Shortcuts = append(result.Shortcuts, item)
 		}

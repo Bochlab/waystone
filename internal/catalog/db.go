@@ -45,6 +45,12 @@ var migrations = [][]string{
    shortcut TEXT NOT NULL REFERENCES shortcuts(id) ON DELETE CASCADE,
    PRIMARY KEY(user_id,shortcut)
  )`),
+	{
+		`ALTER TABLE shortcuts ADD COLUMN source TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE shortcuts ADD COLUMN source_key TEXT`,
+		`ALTER TABLE shortcuts ADD COLUMN stale BOOLEAN NOT NULL DEFAULT FALSE`,
+		`CREATE UNIQUE INDEX shortcuts_source ON shortcuts(source,source_key)`,
+	},
 }
 
 func Open(ctx context.Context, dir, dsn string) (*sql.DB, error) {

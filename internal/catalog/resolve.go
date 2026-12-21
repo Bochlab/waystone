@@ -35,7 +35,7 @@ func (s Store) Resolve(ctx context.Context, user auth.User, provider, input stri
 	var id, target string
 	if keyPattern.MatchString(keyword) {
 		err := s.DB.QueryRowContext(ctx, `SELECT s.id,s.url FROM keywords k JOIN shortcuts s ON s.id=k.shortcut
- WHERE k.provider=$1 AND k.keyword=$2 AND k.scope IN ('',$3) AND (s.owner IS NULL OR s.owner=$3)
+ WHERE k.provider=$1 AND k.keyword=$2 AND k.scope IN ('',$3) AND NOT s.stale AND (s.owner IS NULL OR s.owner=$3)
  ORDER BY k.scope DESC LIMIT 1`, provider, keyword, user.ID).Scan(&id, &target)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return result, err

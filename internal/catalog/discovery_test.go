@@ -1,0 +1,176 @@
+package catalog
+
+import (
+	"database/sql"
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func TestDiscovery(t *testing.T) {
+	t.Run("SQLite", func(t *testing.T) { exerciseDiscovery(t, false) })
+	t.Run("PostgreSQL", func(t *testing.T) { exerciseDiscovery(t, true) })
+}
+
+func exerciseDiscovery(t *testing.T, postgres bool) {
+	s := testStore(t, postgres)
+	ctx := t.Context()
+	sync := func(source string, wantSkipped int, items ...DiscoveredShortcut) {
+		t.Helper()
+		got, err := s.SyncDiscovered(ctx, source, items)
+		check(t, err)
+		if got != wantSkipped {
+			t.Fatalf("skipped %d, want %d", got, wantSkipped)
+		}
+	}
+	photos := DiscoveredShortcut{Key: "ingresses/media/immich", Shortcut: Shortcut{
+		Keyword: "Photos", Name: "Immich", URL: "https://photos.example.com", Category: "Media",
+	}}
+	sync("kubernetes", 0, photos)
+	one := func() Shortcut {
+		t.Helper()
+		items, err := s.Shortcuts(ctx, guest, "kubernetes")
+		check(t, err)
+		if len(items) != 1 {
+			t.Fatal(items)
+		}
+		return items[0]
+	}
+	first := one()
+	data, err := json.Marshal(first)
+	check(t, err)
+	if first.Source != "kubernetes" || first.Provider != "go" || first.Personal || first.Keyword != "photos" ||
+		first.Stale || first.Aliases == nil || first.Tags == nil || strings.Contains(string(data), photos.Key) {
+		t.Fatal(first)
+	}
+	check(t, s.Favorite(ctx, guest, first.ID, true))
+	res, err := s.Resolve(ctx, guest, "go", "photos", true)
+	check(t, err)
+	if res.URL != photos.Shortcut.URL {
+		t.Fatal(res)
+	}
+	private := Shortcut{Provider: "go", Keyword: "photos", Name: "My photos", URL: "https://private.example.com", Personal: true}
+	_, err = s.SaveShortcut(ctx, guest, "", private)
+	check(t, err)
+	photos.Shortcut.URL = "https://moved.example.com"
+	sync("kubernetes", 0, photos)
+	res, err = s.Resolve(ctx, guest, "go", "photos", false)
+	check(t, err)
+	if res.URL != private.URL {
+		t.Fatal("personal override was lost", res)
+	}
+	res, err = s.Resolve(ctx, admin, "go", "photos", false)
+	check(t, err)
+	if res.URL != photos.Shortcut.URL {
+		t.Fatal("URL change was not applied", res)
+	}
+	backup, err := s.Export(ctx, admin)
+	check(t, err)
+	if len(backup.Shortcuts) != 0 {
+		t.Fatal(backup)
+	}
+
+	manual := Shortcut{Provider: "go", Name: "Manual", Keyword: "nas", URL: "https://nas.example.com", Aliases: []string{"files"}}
+	_, err = s.SaveShortcut(ctx, admin, first.ID, manual)
+	status(t, err, 404)
+	status(t, s.DeleteShortcut(ctx, admin, first.ID), 404)
+	_, err = s.SaveShortcut(ctx, admin, "", first)
+	status(t, err, 400)
+	_, err = s.Import(ctx, admin, `{"version":1,"shortcuts":[{"source":"docker","name":"Test","keyword":"test","provider":"go","url":"https://test.example.com"}]}`)
+	status(t, err, 400)
+	_, err = s.SaveShortcut(ctx, admin, "", manual)
+	check(t, err)
+	sync("docker", 1, photos)
+	photos.Shortcut.Keyword = "files"
+	sync("kubernetes", 1, photos)
+	if !one().Stale {
+		t.Fatal("alias conflict left a route active")
+	}
+	res, err = s.Resolve(ctx, admin, "go", "files", false)
+	check(t, err)
+	if res.URL != manual.URL {
+		t.Fatal(res)
+	}
+	res, err = s.Resolve(ctx, admin, "go", "photos", false)
+	check(t, err)
+	if res.URL != "" || len(res.Suggestions) != 0 {
+		t.Fatal("stale link resolved or suggested", res)
+	}
+	_, err = s.SaveShortcut(ctx, admin, "", Shortcut{Provider: "go", Keyword: "photos", Name: "Reclaimed", URL: manual.URL})
+	check(t, err)
+	photos.Shortcut.Keyword, photos.Shortcut.URL = "pictures", "https://new.example.com"
+	sync("kubernetes", 0, photos)
+	if v := one(); v.ID != first.ID || v.URL != photos.Shortcut.URL || v.Stale || !v.Favorite || v.Uses != 1 {
+		t.Fatal(v)
+	}
+	sync("kubernetes", 0)
+	status(t, s.DeleteShortcut(ctx, guest, first.ID), 404)
+	check(t, s.DeleteShortcut(ctx, admin, first.ID))
+}
+
+func TestDiscoveryRejectsAmbiguity(t *testing.T) {
+	s, ctx := testStore(t, false), t.Context()
+	item := func(id, keyword, url string) DiscoveredShortcut {
+		return DiscoveredShortcut{Key: id, Shortcut: Shortcut{Keyword: keyword, Name: id, URL: url}}
+	}
+	const url = "https://example.com"
+	items := []DiscoveredShortcut{
+		item("a", "photos", url), item("b", "PHOTOS", url),
+		item("c", "files", url), item("c", "nas", url),
+		item("d", "template", url+"/{q}"), item("e", "bad", "file:///tmp"),
+		item("f", "one", url+"/one"), item("g", "two", url+"/two"),
+	}
+	_, err := s.SyncDiscovered(ctx, "unknown", items)
+	status(t, err, 400)
+	sync := func() {
+		t.Helper()
+		skipped, err := s.SyncDiscovered(ctx, "docker", items)
+		check(t, err)
+		if skipped != 6 {
+			t.Fatalf("skipped %d", skipped)
+		}
+	}
+	sync()
+	var before, after int
+	check(t, s.DB.QueryRow("SELECT total_changes()").Scan(&before))
+	sync()
+	check(t, s.DB.QueryRow("SELECT total_changes()").Scan(&after))
+	if before != after {
+		t.Fatal("identical snapshot caused database writes")
+	}
+	items[6].Shortcut.Keyword, items[7].Shortcut.Keyword = "two", "one"
+	sync()
+	// A failed write after retiring a mapping must leave the old snapshot intact.
+	_, err = s.DB.Exec(`CREATE TRIGGER fail_insert BEFORE INSERT ON keywords BEGIN SELECT RAISE(ABORT, 'test'); END`)
+	check(t, err)
+	if _, err = s.SyncDiscovered(ctx, "docker", []DiscoveredShortcut{item("g", "three", url)}); err == nil {
+		t.Fatal("expected insert failure")
+	}
+	res, err := s.Resolve(ctx, guest, "go", "one", false)
+	check(t, err)
+	if res.URL != url+"/two" {
+		t.Fatal(res)
+	}
+}
+
+func TestDiscoveryMigration(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", ":memory:")
+	check(t, err)
+	defer db.Close()
+	_, err = db.Exec("CREATE TABLE schema_versions (version INTEGER PRIMARY KEY); INSERT INTO schema_versions VALUES (1)")
+	check(t, err)
+	for _, stmt := range migrations[0] {
+		_, err = db.Exec(stmt)
+		check(t, err)
+	}
+	_, err = db.Exec(`INSERT INTO shortcuts(id,provider,keyword,name,url,aliases,category,tags,uses)
+ VALUES('old','go','nas','Storage','https://nas.example.com','[]','','[]',7)`)
+	check(t, err)
+	check(t, migrate(ctx, db))
+	items, err := (Store{db}).Shortcuts(ctx, guest, "")
+	check(t, err)
+	if len(items) != 1 || items[0].Source != "" || items[0].Stale || items[0].Uses != 7 {
+		t.Fatal(items)
+	}
+}
