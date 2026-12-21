@@ -43,6 +43,9 @@ func secureURL(raw string) bool {
 }
 
 func (o *oidcConfig) configure(baseURL string) error {
+	if baseURL != "" {
+		o.client.RedirectURL = strings.TrimSuffix(baseURL, "/") + "/auth/callback"
+	}
 	o.issuer = os.Getenv("WAYSTONE_OIDC_ISSUER")
 	id, secret := os.Getenv("WAYSTONE_OIDC_CLIENT_ID"), os.Getenv("WAYSTONE_OIDC_CLIENT_SECRET")
 	if o.issuer == "" && id == "" && secret == "" {
@@ -54,10 +57,8 @@ func (o *oidcConfig) configure(baseURL string) error {
 	if !secureURL(baseURL) || !secureURL(o.issuer) || strings.ContainsAny(baseURL+o.issuer, "?#") {
 		return errors.New("OIDC requires HTTPS base and issuer URLs without queries or fragments (HTTP allowed on loopback)")
 	}
-	o.client = oauth2.Config{
-		ClientID: id, ClientSecret: secret, RedirectURL: strings.TrimSuffix(baseURL, "/") + "/auth/callback",
-		Scopes: []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail},
-	}
+	o.client.ClientID, o.client.ClientSecret = id, secret
+	o.client.Scopes = []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail}
 	o.starts = newThrottle(2, 24)
 	return nil
 }
@@ -120,6 +121,25 @@ func (s *Service) startOIDC(w http.ResponseWriter, r *http.Request) {
 		oidcError(w, r, "configuration")
 		return
 	}
+	// The host-only flow cookie must be set on the callback host. A proxy may
+	// terminate TLS, so use the configured scheme to normalize default ports.
+	next := nextPath(r.URL.Query().Get("next"))
+	public, _ := url.Parse(s.oidc.client.RedirectURL)
+	port := ":443"
+	if public.Scheme == "http" {
+		port = ":80"
+	}
+	if !strings.EqualFold(strings.TrimSuffix(r.Host, port), strings.TrimSuffix(public.Host, port)) {
+		if r.URL.Query().Has("canonical") {
+			// Stop if a reverse proxy keeps replacing the public Host header.
+			oidcError(w, r, "public host")
+			return
+		}
+		public.Path = "/auth/oidc"
+		public.RawQuery = "canonical=1&next=" + url.QueryEscape(next)
+		http.Redirect(w, r, public.String(), http.StatusFound)
+		return
+	}
 	if !s.oidc.starts.allow(s.proxies.client(r), time.Now()) {
 		oidcError(w, r, "rate limit")
 		return
@@ -130,7 +150,6 @@ func (s *Service) startOIDC(w http.ResponseWriter, r *http.Request) {
 	}
 	state, nonce := rand.Text(), rand.Text()
 	verifier := oauth2.GenerateVerifier()
-	next := nextPath(r.URL.Query().Get("next"))
 	// Only the browser holds the intended search and PKCE verifier.
 	flow := nonce + "." + verifier + "." + base64.RawURLEncoding.EncodeToString([]byte(next))
 	now := time.Now()

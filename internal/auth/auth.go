@@ -52,13 +52,14 @@ type User struct {
 }
 
 type Session struct {
-	SetupRequired    bool  `json:"setupRequired"`
-	SetupKeyRequired bool  `json:"setupKeyRequired"`
-	Open             bool  `json:"open"`
-	Anonymous        bool  `json:"anonymous"`
-	OIDC             bool  `json:"oidc"`
-	MCP              bool  `json:"mcp"`
-	User             *User `json:"user"`
+	SetupRequired    bool   `json:"setupRequired"`
+	SetupKeyRequired bool   `json:"setupKeyRequired"`
+	Open             bool   `json:"open"`
+	Anonymous        bool   `json:"anonymous"`
+	OIDC             bool   `json:"oidc"`
+	OIDCRedirectURI  string `json:"oidcRedirectURI,omitempty"`
+	MCP              bool   `json:"mcp"`
+	User             *User  `json:"user"`
 }
 
 type Service struct {
@@ -215,6 +216,9 @@ func (s *Service) session(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		failure(w, err)
 		return
+	}
+	if session.User != nil && session.User.Admin {
+		session.OIDCRedirectURI = s.oidc.client.RedirectURL
 	}
 	httpjson.Write(w, 200, session)
 }

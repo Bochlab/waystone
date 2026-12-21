@@ -189,7 +189,7 @@ export function Authentication({ session, onSession }: { session: Session, onSes
       <p>{session.oidc ? 'Single sign-on is enabled. New users receive a standard account.' :
         'Single sign-on is disabled. Configure your identity provider using the server environment variables.'}</p>
       <a href="https://bochlab.github.io/waystone/docs/sso/" target="_blank" rel="noreferrer">Single sign-on setup ↗</a>
-      <CopyField label="Redirect URI" value={location.origin + '/auth/callback'} />
+      <CopyField label="Redirect URI" value={session.oidcRedirectURI ?? location.origin + '/auth/callback'} />
       <details>
         <summary>Server configuration</summary>
         <p>Set <code>WAYSTONE_BASE_URL</code> to the public HTTPS origin and supply <code>WAYSTONE_OIDC_ISSUER</code>, <code>WAYSTONE_OIDC_CLIENT_ID</code> and <code>WAYSTONE_OIDC_CLIENT_SECRET</code> on the server. Restart Waystone after changes. Sign-in must be enabled.</p>
