@@ -95,6 +95,8 @@ $env:WAYSTONE_DATA = Join-Path $env:LOCALAPPDATA 'Waystone'
 
 For a non-root systemd service on Debian, use the [Debian installer](proxmox.md#install-waystone).
 
+Lost the only administrator password? Follow [local owner recovery](backup.md#recover-the-local-owner).
+
 ## Health and upgrades
 
 Review [release support and private reporting](support.md) before choosing a version.

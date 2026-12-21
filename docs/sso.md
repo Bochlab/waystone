@@ -100,6 +100,8 @@ In **Authentication → OpenID Connect**, copy the redirect URI and check it aga
 - To offboard someone, deny future sign-ins at the provider first. For immediate revocation, back up any needed data and delete their Waystone account. **Deletion removes personal shortcuts and favorites.**
 - To disable SSO, remove all three `WAYSTONE_OIDC_*` variables and restart. Existing SSO credentials stop authenticating while their issuer is disabled. Local accounts still work.
 
+For a lost local owner password, [recover from the server console](backup.md#recover-the-local-owner).
+
 ## Troubleshooting
 
 | Symptom or log stage | Check |

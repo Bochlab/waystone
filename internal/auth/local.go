@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"database/sql"
@@ -29,13 +30,20 @@ var hashParams = &argon2id.Params{
 	Memory: 19 * 1024, Iterations: 2, Parallelism: 1, SaltLength: 16, KeyLength: 32,
 }
 
+func validatePassword(password string) error {
+	if !utf8.ValidString(password) || utf8.RuneCountInString(password) < 12 || len(password) > 1024 {
+		return errors.New("Use at least 12 characters and at most 1024 bytes for the password")
+	}
+	return nil
+}
+
 func (s *Service) hash(w http.ResponseWriter, c credentials) (string, bool) {
 	if !localName.MatchString(c.Username) {
 		httpjson.Error(w, 400, "Use 1–64 letters, digits, dots, underscores, @ or hyphens for the username")
 		return "", false
 	}
-	if utf8.RuneCountInString(c.Password) < 12 || len(c.Password) > 1024 {
-		httpjson.Error(w, 400, "Use at least 12 characters and at most 1024 bytes for the password")
+	if err := validatePassword(c.Password); err != nil {
+		httpjson.Error(w, 400, err.Error())
 		return "", false
 	}
 	if !s.beginHash(w) {
@@ -387,4 +395,42 @@ func (s *Service) deleteUser(w http.ResponseWriter, r *http.Request, session Ses
 	}
 	slog.Info("authentication changed", "action", "user.delete", "actor", session.User.ID, "target", id)
 	w.WriteHeader(204)
+}
+
+// RecoverOwner is only for the local operator command.
+func RecoverOwner(ctx context.Context, db *sql.DB, password string) error {
+	if err := validatePassword(password); err != nil {
+		return err
+	}
+	hash, err := argon2id.CreateHash(password, hashParams)
+	if err != nil {
+		return err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var id string
+	err = tx.QueryRowContext(ctx, `UPDATE users SET password_hash=$1
+ WHERE id=(SELECT owner FROM auth_settings WHERE id=1) AND admin AND issuer IS NULL
+ AND password_hash IS NOT NULL RETURNING id`, hash).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("recovery requires an initialized, password-protected installation")
+	}
+	if err != nil {
+		return err
+	}
+	if err = revokeCredentials(ctx, tx, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func revokeCredentials(ctx context.Context, tx *sql.Tx, id string) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id=$1", id); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "DELETE FROM api_tokens WHERE user_id=$1", id)
+	return err
 }

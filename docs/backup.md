@@ -122,3 +122,23 @@ A single JSON object with the same fields also works. Use one document and only 
 Each import accepts up to 10,000 combined entries and **1 MiB after JSON encoding**, including the `data` wrapper. Each account can have 1,000 personal shortcuts. If another import is running, wait for it to finish and try again.
 
 For a larger transfer, make a backup first. Split the directory into several complete `version: 1` files. Import providers once, then use `providers: []` and a different subset of shortcuts in each remaining file. Each file commits separately. For a complete restore, including accounts above the personal limit, use a database backup.
+
+## Recover the local owner
+
+Anyone with direct database access can reset the installation owner’s password. Restrict access to the host, volume, database credentials and container consoles. [Back up first](#sqlite) and verify which installation you are targeting. Use a private interactive terminal without session recording. Pause other administrative changes.
+
+**Confirming the reset signs the owner out everywhere and revokes all owner API tokens, including MCP tokens.** Other users, roles, shortcuts, favorites and counts remain intact. Only the original local owner on a password-protected instance can be recovered. For open mode use **Authentication → Require sign-in**. For SSO problems check the identity provider.
+
+Use the same version and database settings as the server. The command refuses missing databases and incompatible schema versions. Enter a new password twice when prompted, at least 12 characters and at most 1,024 bytes. Input is hidden. Never pass a password as an argument, environment variable or HTTP request.
+
+| Install | Command |
+| --- | --- |
+| Standalone SQLite | `WAYSTONE_DATA=/path/to/data ./waystone recover-owner` as the service user |
+| Docker | `docker exec -it waystone /waystone recover-owner` |
+| Compose | `docker compose exec waystone /waystone recover-owner` |
+| Proxmox or Debian installer with default SQLite | In the guest as root, run `runuser -u waystone -- env WAYSTONE_DATA=/var/lib/waystone /usr/local/bin/waystone recover-owner` |
+| Kubernetes | `kubectl -n waystone exec -it deployment/waystone -- /waystone recover-owner` using the actual namespace and Deployment |
+
+For PostgreSQL, the container commands inherit the configured connection. For standalone or systemd, supply the existing `WAYSTONE_DATABASE_URL` through your service’s private environment or secret manager. Do not copy connection strings into history. The command uses no HTTP or MCP endpoint and requires no restart.
+
+Sign in with the original username. Check a personal favorite and a known redirect, then issue replacement tokens and update affected integrations. Restoring an older backup can undo the reset and revocations.

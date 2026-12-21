@@ -65,6 +65,8 @@ grep '^WAYSTONE_SETUP_KEY=' /etc/waystone/waystone.env
 
 Use the key to create your administrator. To reach the setup page through the Proxmox host, run `ssh -N -L 8080:GUEST_IP:8080 USER@PROXMOX_HOST` on your workstation and open <http://127.0.0.1:8080>. Restrict direct access to port 8080 with your firewall.
 
+For a forgotten owner password use [local recovery in the guest](backup.md#recover-the-local-owner).
+
 ## Updates and data
 
 [Back up](backup.md#standalone-systemd-and-kubernetes) the SQLite directory `/var/lib/waystone` and the root-only environment file `/etc/waystone/waystone.env` before updating.

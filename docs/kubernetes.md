@@ -102,6 +102,8 @@ postgres:
 
 Changing databases does not transfer data. [Back up and migrate first](backup.md). An empty database starts first-run setup again.
 
+For a forgotten owner password use [local recovery in the running pod](backup.md#recover-the-local-owner).
+
 ## Check and upgrade
 
 ```sh

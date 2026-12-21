@@ -56,6 +56,15 @@ var migrations = [][]string{
 }
 
 func Open(ctx context.Context, dir, dsn string) (*sql.DB, error) {
+	return open(ctx, dir, dsn, false)
+}
+
+// OpenExisting avoids creating or migrating an installation during owner recovery.
+func OpenExisting(ctx context.Context, dir, dsn string) (*sql.DB, error) {
+	return open(ctx, dir, dsn, true)
+}
+
+func open(ctx context.Context, dir, dsn string, existing bool) (*sql.DB, error) {
 	driver := "pgx"
 	if dsn == "" {
 		driver = "sqlite"
@@ -63,14 +72,21 @@ func Open(ctx context.Context, dir, dsn string) (*sql.DB, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err = os.MkdirAll(path, 0700); err != nil {
-			return nil, err
+		if !existing {
+			if err = os.MkdirAll(path, 0700); err != nil {
+				return nil, err
+			}
 		}
 		u := url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(path, "waystone.db"))}
 		if !strings.HasPrefix(u.Path, "/") {
 			u.Path = "/" + u.Path
 		}
-		dsn = u.String() + "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate"
+		dsn = u.String() + "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_txlock=immediate"
+		if existing {
+			dsn += "&mode=rw"
+		} else {
+			dsn += "&_pragma=journal_mode(WAL)"
+		}
 	} else if !strings.HasPrefix(dsn, "postgres://") && !strings.HasPrefix(dsn, "postgresql://") {
 		return nil, errors.New("WAYSTONE_DATABASE_URL must be a PostgreSQL URL")
 	}
@@ -94,7 +110,13 @@ func Open(ctx context.Context, dir, dsn string) (*sql.DB, error) {
 		}
 		return nil, err
 	}
-	if err = migrate(ctx, db); err != nil {
+	if existing {
+		var version int
+		if err = db.QueryRowContext(connect, "SELECT MAX(version) FROM schema_versions").Scan(&version); err != nil || version != len(migrations) {
+			db.Close()
+			return nil, errors.New("recovery requires an existing database matching this Waystone version")
+		}
+	} else if err = migrate(ctx, db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate database: %w", err)
 	}
