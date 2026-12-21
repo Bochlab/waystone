@@ -14,6 +14,8 @@ Only these three files belong in a [DevScripts](https://github.com/community-scr
 
 To edit the listing, open the [JSON metadata generator](https://community-scripts.org/json-generator), select **Import JSON** and choose `json/waystone.json`. Download the result and review the diff. Keep the website resources in sync with the CT defaults.
 
+**Check the category ID after export.** Waystone belongs in **Dashboards & Frontends**, ID `10` in the [DevScripts category table](https://github.com/community-scripts/DevScripts/blob/main/json/metadata.json) used by the [import workflow](https://github.com/community-scripts/DevScripts/blob/main/.github/workflows/push_json_to_pocketbase.yml). In December 2026 the generator displayed ID `10` as Monitoring and exported `11` when selecting Dashboards. Keep `"categories": [10]` while the upstream table uses that ID.
+
 ## Submission notes
 
 Start with the current [contribution guide](https://community-scripts.org/docs/contribution/contributing) and [pull request template](https://github.com/community-scripts/DevScripts/blob/main/.github/pull_request_template.md). The December 2026 criteria include six months of project history, active maintenance, 1,000 GitHub stars and official release tarballs. The [new script issue form](https://github.com/community-scripts/DevScripts/blob/main/.github/ISSUE_TEMPLATE/new-script.yaml) is separate from the PR.
