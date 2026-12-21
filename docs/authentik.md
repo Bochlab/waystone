@@ -19,6 +19,8 @@ Before exposing a fresh installation to a network, restrict access or set a rand
 
 ## 2. Create the Authentik application
 
+If you are installing Authentik from scratch, set its [base URL](https://docs.goauthentik.io/install-config/configuration/#authentik_web__base_url). For an automated installation, use `AUTHENTIK_WEB__BASE_URL=https://auth.example.com` on the Authentik server and worker.
+
 In the Authentik admin interface, open **Applications → Applications → New Application**. Create the application and provider together using the [Authentik provider wizard](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/create-oauth2-provider/).
 
 | Setting | Value |
@@ -34,13 +36,13 @@ In the Authentik admin interface, open **Applications → Applications → New A
 
 Choose your authorization flow. Save the client ID and client secret privately. Bind a group or policy that permits only the intended users. **Anyone Authentik allows into this application can create a Waystone account on first sign-in.**
 
-Open [the discovery document for your application](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/#issuer-mode) at the following path on your Authentik host.
+Open the discovery document on your Authentik host.
 
 ```text
 https://auth.example.com/application/o/waystone/.well-known/openid-configuration
 ```
 
-Copy its `issuer` value exactly, including the final slash. Authentik's global issuer mode puts discovery at a different path. Use the default per-application mode.
+Copy its `issuer` value exactly, including the final slash. Use the default [per-application issuer mode](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/#issuer-mode) so Waystone can discover the provider at that path.
 
 ## 3. Configure Waystone
 
@@ -92,4 +94,4 @@ A generic OIDC provider needs discovery at the issuer's `/.well-known/openid-con
 | `code exchange` | Check the client ID, secret, callback URI, grant and PKCE settings. |
 | `ID token` or `claims` | Check the signing certificate, issuer, audience, server clocks and nonce support. |
 
-The automated test suite exercises a local OIDC provider with signed tokens. Verify your actual Authentik policies, Google Workspace source and TLS routing in your environment.
+The automated Go tests exercise a local OIDC provider with signed tokens. A separate browser test against a disposable Authentik 2026.11.1 installation verified sign-in, return to the requested shortcut, user permissions, logout and repeat sign-in in Chromium and Firefox over loopback HTTP and local HTTPS proxies. Verify your own access policies, Google Workspace source and production certificates before rolling out.
