@@ -12,6 +12,7 @@ import (
 
 	"github.com/bochlab/waystone/internal/auth"
 	"github.com/bochlab/waystone/internal/catalog"
+	"github.com/bochlab/waystone/internal/discovery"
 	"github.com/bochlab/waystone/internal/testdb"
 )
 
@@ -29,7 +30,7 @@ func exercise(t *testing.T, dsn string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := New(a, catalog.Store{DB: db}, fstest.MapFS{"index.html": {Data: []byte("Waystone UI")}}, "test", true)
+	handler, err := New(a, catalog.Store{DB: db}, fstest.MapFS{"index.html": {Data: []byte("Waystone UI")}}, "test", true, &discovery.Service{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,6 +75,7 @@ func exercise(t *testing.T, dsn string) {
 	}
 	get := func(path string, status int) string { t.Helper(); return request("GET", path, "", status) }
 	get("/readyz", 200)
+	get("/api/discovery", 401)
 	get("/api/shortcuts", 401)
 	if !strings.HasPrefix(get("/s/go?q=nas", 302), "/?next=") {
 		t.Fatal("missing login return")
@@ -82,6 +84,9 @@ func exercise(t *testing.T, dsn string) {
 	request("POST", "/api/setup", "{} {}", 400)
 	request("POST", "/api/setup", `{"username":"`+strings.Repeat("a", 128<<10)+`"}`, 413)
 	request("POST", "/api/setup", `{"username":"admin","password":"local-test-pass","anonymous":true}`, 204)
+	if strings.TrimSpace(get("/api/discovery", 200)) != "[]" {
+		t.Fatal("disabled discovery should return an empty list")
+	}
 	request("POST", "/api/shortcuts", `{"name":"NAS","keyword":"nas","url":"http://storage.local","aliases":["files"]}`, 200)
 	request("POST", "/api/shortcuts", `{"name":"Lab","keyword":"lab","url":"http://lab.local","personal":true}`, 200)
 	request("POST", "/api/shortcuts", `{"name":"Bad","keyword":"bad","url":"javascript:alert(1)"}`, 400)
@@ -95,6 +100,8 @@ func exercise(t *testing.T, dsn string) {
 	if !strings.Contains(get("/api/export?format=yaml", 200), "storage.local") {
 		t.Fatal("export")
 	}
+	const member = `{"username":"reader","password":"local-member-pass"}`
+	request("POST", "/api/users", member, 201)
 	request("POST", "/mcp", "{}", 401)
 	raw := request("POST", "/api/tokens", `{"name":"test"}`, 201)
 	var out struct{ Token string }
@@ -109,6 +116,9 @@ func exercise(t *testing.T, dsn string) {
 	if strings.Contains(get("/api/resolve?provider=go&q=na", 200), "storage.local") {
 		t.Fatal("anonymous suggestions")
 	}
+	request("POST", "/api/login", member, 204)
+	get("/api/discovery", 403)
+	request("POST", "/api/logout", "{}", 204)
 	token = out.Token
 	get("/api/shortcuts", 200)
 	request("POST", "/api/users", "{}", 403)

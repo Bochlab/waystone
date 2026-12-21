@@ -1,0 +1,86 @@
+package discovery
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/bochlab/waystone/internal/auth"
+	"github.com/bochlab/waystone/internal/catalog"
+)
+
+func TestDiscoveryLifecycle(t *testing.T) {
+	ctx := t.Context()
+	db, err := catalog.Open(ctx, t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	store := catalog.Store{DB: db}
+	var offline atomic.Bool
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if offline.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		io.WriteString(w, `[{"Names":["/lab"],"Labels":{"waystone.keyword":"lab","waystone.url":"https://lab.example.com"}},
+			{"Names":["/bad"],"Labels":{"waystone.keyword":"bad"}}]`)
+	}))
+	defer proxy.Close()
+	t.Setenv("WAYSTONE_KUBERNETES_NAMESPACES", "")
+	t.Setenv("WAYSTONE_KUBERNETES_RESOURCES", "")
+	t.Setenv("WAYSTONE_DOCKER_URL", proxy.URL)
+	s, err := New(ctx, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if states := s.Status(); len(states) != 1 || states[0].State != "pending" || states[0].Source != "docker" {
+		t.Fatalf("unexpected status before initial sync: %+v", states)
+	}
+	run, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.Run(run)
+	}()
+	deadline := time.Now().Add(3 * time.Second)
+	for s.Status()[0].State == "pending" && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	<-done
+	synced := s.Status()[0]
+	if synced.State != "ok" || synced.Count != 1 || synced.Skipped != 1 || synced.LastSync.IsZero() {
+		t.Fatalf("unexpected initial sync: %+v", synced)
+	}
+	check := func(active bool) {
+		t.Helper()
+		got, err := store.Resolve(ctx, auth.User{}, "go", "lab", false)
+		if err != nil || (got.URL == "https://lab.example.com") != active {
+			t.Fatalf("expected active=%v, got %v: %v", active, got, err)
+		}
+	}
+	offline.Store(true)
+	s.sync(ctx, &s.sources[0])
+	failed := s.Status()[0]
+	if failed.State != "error" || failed.Count != 1 || !failed.LastSync.Equal(synced.LastSync) {
+		t.Fatal("failed fetch replaced last successful status")
+	}
+	check(true)
+	t.Setenv("WAYSTONE_DOCKER_URL", "")
+	t.Setenv("WAYSTONE_KUBERNETES_NAMESPACES", "*")
+	if _, err := New(ctx, store); err == nil {
+		t.Fatal("accepted wildcard namespace")
+	}
+	check(true)
+	t.Setenv("WAYSTONE_KUBERNETES_NAMESPACES", "")
+	disabled, err := New(ctx, store)
+	if err != nil || len(disabled.Status()) != 0 {
+		t.Fatalf("failed to disable discovery: %v", err)
+	}
+	check(false)
+}

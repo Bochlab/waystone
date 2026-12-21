@@ -14,6 +14,7 @@ import (
 
 	"github.com/bochlab/waystone/internal/auth"
 	"github.com/bochlab/waystone/internal/catalog"
+	"github.com/bochlab/waystone/internal/discovery"
 	"github.com/bochlab/waystone/internal/httpjson"
 	"github.com/go-chi/chi/v5"
 	"go.yaml.in/yaml/v3"
@@ -25,7 +26,7 @@ type server struct {
 	index    []byte
 }
 
-func New(accounts *auth.Service, store catalog.Store, assets fs.FS, version string, mcpEnabled bool) (http.Handler, error) {
+func New(accounts *auth.Service, store catalog.Store, assets fs.FS, version string, mcpEnabled bool, syncer *discovery.Service) (http.Handler, error) {
 	index, err := fs.ReadFile(assets, "index.html")
 	if err != nil {
 		return nil, err
@@ -54,6 +55,13 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, version stri
 	accounts.Routes(r)
 	r.Get("/s/{provider}", s.resolve)
 	r.Get("/api/resolve", s.resolve)
+	r.Get("/api/discovery", s.private(func(w http.ResponseWriter, _ *http.Request, user auth.User) {
+		if !user.Admin {
+			httpjson.Error(w, 403, "Administrator access required.")
+			return
+		}
+		respond(w, syncer.Status(), nil)
+	}))
 	r.Get("/api/providers", s.private(s.providers))
 	r.Post("/api/providers", s.private(s.providers))
 	r.Put("/api/providers/{id}", s.private(s.providers))

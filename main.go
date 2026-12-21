@@ -13,11 +13,13 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/bochlab/waystone/internal/auth"
 	"github.com/bochlab/waystone/internal/catalog"
+	"github.com/bochlab/waystone/internal/discovery"
 	"github.com/bochlab/waystone/internal/server"
 )
 
@@ -75,12 +77,23 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	handler, err := server.New(accounts, catalog.Store{DB: db}, assets, version, os.Getenv("WAYSTONE_MCP") == "true")
+	store := catalog.Store{DB: db}
+	syncer, err := discovery.New(ctx, store)
+	if err != nil {
+		return err
+	}
+	handler, err := server.New(accounts, store, assets, version, os.Getenv("WAYSTONE_MCP") == "true", syncer)
 	if err != nil {
 		return err
 	}
 	srv := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 90 * time.Second}
 	stopped := make(chan error, 1)
+	var background sync.WaitGroup
+	background.Go(func() { syncer.Run(ctx) })
+	defer func() {
+		cancel()
+		background.Wait()
+	}()
 	go func() { stopped <- srv.ListenAndServe() }()
 	slog.Info("Waystone", "version", version)
 	select {
