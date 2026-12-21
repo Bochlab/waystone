@@ -201,40 +201,88 @@ func exercise(t *testing.T, postgres bool) {
 	}
 }
 
-// Block the shortcut read so we can commit a rename between the two export queries.
-func TestExportSnapshot(t *testing.T) {
+// Hold a lock until a catalog operation is waiting for it, then commit a rename.
+func renameDuring(t *testing.T, lock string, operation func(context.Context, Store) error) (Store, error) {
+	t.Helper()
 	s := testStore(t, true)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	p, err := s.SaveProvider(ctx, admin, "", Provider{Key: "before", Name: "Before", Enabled: true})
+	p, err := s.SaveProvider(ctx, admin, "", Provider{Key: "before", Name: "Before", Template: "https://search.example.org/?q={q}", Enabled: true})
 	check(t, err)
 	_, err = s.SaveShortcut(ctx, admin, "", Shortcut{Provider: p.Key, Keyword: "test", Name: "Test", URL: "https://app.example.com/"})
 	check(t, err)
 	tx, err := s.DB.BeginTx(ctx, nil)
 	check(t, err)
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, "LOCK TABLE shortcuts IN ACCESS EXCLUSIVE MODE")
+	_, err = tx.ExecContext(ctx, lock)
 	check(t, err)
 	done := make(chan error, 1)
-	var data Export
-	go func() {
-		var err error
-		data, err = s.Export(ctx, admin)
-		done <- err
-	}()
+	go func() { done <- operation(ctx, s) }()
 	for {
 		var waiting bool
-		check(t, tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE relation='shortcuts'::regclass AND mode='AccessShareLock' AND NOT granted)").Scan(&waiting))
+		check(t, tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))").Scan(&waiting))
 		if waiting {
 			break
 		}
+		time.Sleep(time.Millisecond)
 	}
 	_, err = tx.ExecContext(ctx, "UPDATE providers SET key='after' WHERE id=$1", p.ID)
 	check(t, err)
 	check(t, tx.Commit())
-	check(t, <-done)
-	if len(data.Shortcuts) != 1 || data.Shortcuts[0].Provider != p.Key {
+	return s, <-done
+}
+
+func TestExportSnapshot(t *testing.T) {
+	var data Export
+	_, err := renameDuring(t, "LOCK TABLE shortcuts IN ACCESS EXCLUSIVE MODE", func(ctx context.Context, s Store) error {
+		var err error
+		data, err = s.Export(ctx, admin)
+		return err
+	})
+	check(t, err)
+	if len(data.Shortcuts) != 1 || data.Shortcuts[0].Provider != "before" {
 		t.Fatalf("inconsistent snapshot: %+v", data)
+	}
+}
+
+const lockProvider = "SELECT id FROM providers WHERE key='before' FOR UPDATE"
+
+func TestResolveDuringRename(t *testing.T) {
+	for name, lock := range map[string]string{"Lookup": "LOCK TABLE keywords IN ACCESS EXCLUSIVE MODE", "Count": lockProvider} {
+		t.Run(name, func(t *testing.T) {
+			var hit Resolution
+			s, err := renameDuring(t, lock, func(ctx context.Context, s Store) error {
+				var err error
+				hit, err = s.Resolve(ctx, guest, "before", "test", true)
+				return err
+			})
+			check(t, err)
+			// If the lookup starts after the rename, the old provider is unavailable.
+			if name == "Lookup" && hit.Message == "This provider is unavailable." && hit.URL == "" {
+				return
+			}
+			if hit.URL != "https://app.example.com/" {
+				t.Fatalf("saved shortcut resolved to %q", hit.URL)
+			}
+			ps, err := s.Providers(t.Context())
+			check(t, err)
+			if len(ps) != 2 || ps[0].Key != "after" || ps[0].Uses != 1 {
+				t.Fatalf("lost provider count after rename: %+v", ps)
+			}
+		})
+	}
+}
+
+func TestSaveDuringRename(t *testing.T) {
+	s, err := renameDuring(t, lockProvider, func(ctx context.Context, s Store) error {
+		_, err := s.SaveShortcut(ctx, guest, "", Shortcut{Provider: "before", Keyword: "new", Name: "New", URL: "https://new.example.org/", Personal: true})
+		return err
+	})
+	status(t, err, 409)
+	data, err := s.Export(t.Context(), guest)
+	check(t, err)
+	if len(data.Shortcuts) != 0 {
+		t.Fatal("partial save during rename")
 	}
 }
 

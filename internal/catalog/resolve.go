@@ -18,28 +18,26 @@ func (s Store) Resolve(ctx context.Context, user auth.User, provider, input stri
 	if !keyPattern.MatchString(provider) || !clean(input, 4096) {
 		return result, invalid("Invalid provider or query. Use at most 4096 bytes of plain text.")
 	}
-	var template string
-	err := s.DB.QueryRowContext(ctx, "SELECT template FROM providers WHERE key=$1 AND enabled", provider).Scan(&template)
+	keyword, args := input, ""
+	if i := strings.IndexFunc(input, unicode.IsSpace); i >= 0 {
+		keyword, args = input[:i], strings.TrimSpace(input[i:])
+	}
+	keyword = key(keyword)
+	// Read the fallback and effective shortcut in one snapshot. A rename must
+	// never turn a saved keyword into an external search.
+	var providerID, template, id, target string
+	err := s.DB.QueryRowContext(ctx, `SELECT p.id,p.template,COALESCE(s.id,''),COALESCE(s.url,'')
+ FROM providers p
+ LEFT JOIN keywords k ON k.provider=p.key AND k.keyword=$2 AND k.scope IN ('',$3)
+ LEFT JOIN shortcuts s ON s.id=k.shortcut AND NOT s.stale AND (s.owner IS NULL OR s.owner=$3)
+ WHERE p.key=$1 AND p.enabled
+ ORDER BY s.id IS NULL,k.scope DESC LIMIT 1`, provider, keyword, user.ID).Scan(&providerID, &template, &id, &target)
 	if errors.Is(err, sql.ErrNoRows) {
 		result.Message = "This provider is unavailable."
 		return result, nil
 	}
 	if err != nil {
 		return result, err
-	}
-	keyword, args := input, ""
-	if i := strings.IndexFunc(input, unicode.IsSpace); i >= 0 {
-		keyword, args = input[:i], strings.TrimSpace(input[i:])
-	}
-	keyword = key(keyword)
-	var id, target string
-	if keyPattern.MatchString(keyword) {
-		err := s.DB.QueryRowContext(ctx, `SELECT s.id,s.url FROM keywords k JOIN shortcuts s ON s.id=k.shortcut
- WHERE k.provider=$1 AND k.keyword=$2 AND k.scope IN ('',$3) AND NOT s.stale AND (s.owner IS NULL OR s.owner=$3)
- ORDER BY k.scope DESC LIMIT 1`, provider, keyword, user.ID).Scan(&id, &target)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return result, err
-		}
 	}
 	switch {
 	case id != "":
@@ -61,7 +59,7 @@ func (s Store) Resolve(ctx context.Context, user auth.User, provider, input stri
 	}
 	if navigate {
 		err = s.transaction(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, "UPDATE providers SET uses=uses+1 WHERE key=$1", provider); err != nil {
+			if _, err := tx.ExecContext(ctx, "UPDATE providers SET uses=uses+1 WHERE id=$1", providerID); err != nil {
 				return err
 			}
 			if id != "" {
