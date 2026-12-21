@@ -4,15 +4,16 @@ Use this path if Kubernetes already runs in your lab. Waystone needs one pod, a 
 
 ## Try it privately
 
-From the repository root, use Helm 3 or 4 and a cluster with a default StorageClass. [Chart defaults](../charts/waystone/values.yaml) select the versioned GHCR image. Before the first image release, push your own build to a registry your cluster can pull from and set `image.repository` and `image.tag`.
+From the repository root, use Helm 3 or 4 and a cluster with a default StorageClass. Before the first release, use a [source-built image](deployment.md#docker-from-source) available to your nodes. For example, with an existing local kind test cluster, run `docker build -t waystone:local .` then `kind load docker-image waystone:local --name YOUR_TEST_CLUSTER`. On a remote cluster, set `image.repository` and `image.tag` to your own registry image instead.
 
 ```sh
 helm upgrade --install waystone ./charts/waystone \
+  --set image.repository=waystone,image.tag=local \
   --namespace waystone --create-namespace --wait
 kubectl -n waystone port-forward service/waystone 8080:80
 ```
 
-Open <http://localhost:8080> and create a local administrator. The Service is ClusterIP by default. Other pods may be able to reach it before you finish setup. Use a setup key in a shared cluster.
+Open <http://localhost:8080> and create a local administrator. The Service is ClusterIP by default. Other pods may be able to reach it before you finish setup. Use a setup key in a shared cluster. Keep the image overrides on upgrades. Once the corresponding GHCR image is published, you can omit them and use the [chart defaults](../charts/waystone/values.yaml).
 
 The chart runs as UID and GID 65532, drops all capabilities, uses a read-only root filesystem and requests no Kubernetes API token. A filesystem volume must honor `fsGroup` or already allow writes by that user. The pod serves liveness on `/healthz` and readiness on `/readyz`. Adjust `resources` for your workload. Keep enough memory for password hashing.
 
@@ -72,4 +73,8 @@ The Argo CD example references a release tag. Set `targetRevision` to an existin
 
 SQLite data lives at `/data/waystone` on the PVC. Keep one replica and the `Recreate` strategy. Take a backup before upgrading. The [Helm keep annotation](https://helm.sh/docs/howto/charts_tips_and_tricks/#tell-helm-not-to-uninstall-a-resource) preserves a chart-created claim on Helm uninstall. Reuse a retained claim with `--set persistence.existingClaim=waystone`. Namespace deletion and external GitOps pruning can still remove storage. For independent lifecycle management, supply an existing claim from the start.
 
-To check a change locally, run `deploy/test-chart.sh` and inspect `helm template waystone ./charts/waystone -f your.values.yaml`. Confirm real storage, DNS, certificates, identity provider and provider-specific controllers in your own test cluster before rollout.
+To check a change locally, run `deploy/test-chart.sh` and inspect `helm template waystone ./charts/waystone -f your.values.yaml`.
+
+## Verification scope
+
+Local testing used Helm 3 and 4 for rendering and a disposable Kubernetes 1.37 kind cluster for installation. The restricted namespace, SQLite upgrade and retained claim reinstall, external PostgreSQL 18, CloudNativePG 1.31 with PostgreSQL 19, and HTTPS traffic through Traefik Ingress and HTTPRoute were exercised. The Cilium Gateway manifest was admitted by the Kubernetes API. The Traefik routing test used Traefik's own Gateway class and listener port. Verify your Talos nodes, Cilium, Longhorn, Argo CD and Infisical controllers separately.
