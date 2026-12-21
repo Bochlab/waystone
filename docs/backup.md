@@ -123,7 +123,7 @@ A single JSON object with the same fields also works. Use one document and only 
 
 Each import accepts up to 10,000 combined entries and **1 MiB after JSON encoding**, including the `data` wrapper. Each account can have 1,000 personal shortcuts. If another import is running, wait for it to finish and try again.
 
-For a large transfer, back up the target first. **Export JSON** or **Export YAML** downloads one file when it fits. Otherwise Waystone warns before download and offers numbered version 1 files from a single snapshot. Save every part from that set. Providers precede the shortcuts that need them. A regular user’s target providers must already exist.
+For a large transfer, back up the target first. **Export JSON** or **Export YAML** downloads one file when it fits. Otherwise Waystone warns before download and offers numbered version 1 files from a single snapshot. Waystone streams the files to your browser, which holds the set in memory until you leave the page. Save every part from that set. Providers precede the shortcuts that need them. A regular user’s target providers must already exist.
 
 On the target, sign in as the intended owner. Select each file in order and choose **Preview file**. Review the counts and fix any reported conflict. Preview makes no changes. **Confirm import** checks again and commits that file. If a later part fails, earlier files remain imported. Resume at the failed file after correcting the problem, or restore your backup to undo the whole transfer. Splitting does not bypass account quotas. For a complete restore, including accounts above the personal limit, use a database backup.
 

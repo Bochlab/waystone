@@ -28,76 +28,143 @@ type Counts struct {
 }
 
 func (s Store) Export(ctx context.Context, user auth.User) (Export, error) {
-	result := Export{Version: 1, Providers: []Provider{}, Shortcuts: []Shortcut{}}
+	files := exportWriter{Export: Export{Version: 1, Providers: []Provider{}, Shortcuts: []Shortcut{}}}
+	err := s.export(ctx, user, &files)
+	return files.Export, err
+}
+
+// ExportParts streams quoted version 1 files from one snapshot, providers first.
+// The callback must consume the bytes before returning.
+func (s Store) ExportParts(ctx context.Context, user auth.User, format string, emit func([]byte) error) error {
+	files := exportWriter{format: format, emit: emit}
+	if err := s.export(ctx, user, &files); err != nil {
+		return err
+	}
+	return files.finish()
+}
+
+func (s Store) export(ctx context.Context, user auth.User, files *exportWriter) error {
 	// A concurrent rename must not split providers and shortcuts across revisions.
 	tx, err := s.DB.Read.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
-		return result, err
+		return err
 	}
 	defer tx.Rollback()
 	if user.Admin {
-		result.Providers, err = providers(ctx, tx)
+		err = eachProvider(ctx, tx, func(p Provider) error {
+			p.ID = ""
+			return files.provider(p)
+		})
 		if err != nil {
-			return result, err
-		}
-		for i := range result.Providers {
-			result.Providers[i].ID = ""
+			return err
 		}
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT "+shortcutColumns+` FROM shortcuts s
  WHERE s.source='' AND (s.owner=$1 OR (s.owner IS NULL AND $2))`+shortcutOrder, user.ID, user.Admin)
 	if err != nil {
-		return result, err
+		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		item, err := scanShortcut(rows)
 		if err != nil {
-			return result, err
+			return err
 		}
 		item.ID = ""
-		result.Shortcuts = append(result.Shortcuts, item)
+		if err := files.shortcut(item); err != nil {
+			return err
+		}
 	}
-	return result, rows.Err()
+	return rows.Err()
 }
 
-// Parts splits one snapshot, keeping providers ahead of dependent shortcuts.
-// Measure the actual JSON envelope the browser posts, including escaped quotes.
-func (e Export) Parts(format string) ([]string, error) {
-	var parts []string
-	limit := maxImportEntries
+type exportWriter struct {
+	Export
+	format     string
+	emit       func([]byte) error
+	size       int
+	entrySizes []int
+	quoted     []byte
+}
+
+func (w *exportWriter) provider(p Provider) error {
+	w.Providers = append(w.Providers, p)
+	if w.emit == nil {
+		return nil
+	}
+	return w.add(len(p.Key) + len(p.Name) + len(p.Template))
+}
+
+func (w *exportWriter) shortcut(s Shortcut) error {
+	w.Shortcuts = append(w.Shortcuts, s)
+	if w.emit == nil {
+		return nil
+	}
+	n := len(s.Provider) + len(s.Keyword) + len(s.Name) + len(s.URL) + len(s.Category)
+	for _, alias := range s.Aliases {
+		n += len(alias)
+	}
+	for _, tag := range s.Tags {
+		n += len(tag)
+	}
+	return w.add(n)
+}
+
+// Bound the unescaped input before encoding. Save any remainder for the
+// next file, so escaping a few characters doesn't create tiny extra parts.
+func (w *exportWriter) add(n int) error {
+	w.size += n
+	w.entrySizes = append(w.entrySizes, n)
+	for w.size >= MaxImportBytes || len(w.entrySizes) >= maxImportEntries {
+		if err := w.write(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (w *exportWriter) finish() error {
+	// An empty directory still downloads as one file.
+	for len(w.entrySizes) > 0 || w.quoted == nil {
+		if err := w.write(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (w *exportWriter) write() error {
+	limit := len(w.entrySizes)
 	for {
-		p := min(limit, len(e.Providers))
-		n := min(limit-p, len(e.Shortcuts))
-		part := Export{Version: e.Version, Providers: e.Providers[:p], Shortcuts: e.Shortcuts[:n]}
+		p := min(limit, len(w.Providers))
+		part := Export{Version: 1, Providers: w.Providers[:p], Shortcuts: w.Shortcuts[:limit-p]}
 		var raw []byte
 		var err error
-		if format == "yaml" {
+		if w.format == "yaml" {
 			raw, err = yaml.Marshal(part)
 		} else {
 			raw, err = json.Marshal(part)
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
-		data := string(raw)
-		body, err := json.Marshal(map[string]string{"data": data})
+		w.quoted, err = jsontext.AppendQuote(w.quoted[:0], raw)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if len(body) > MaxImportBytes {
-			if p+n <= 1 {
-				return nil, invalid("An entry exceeds the import limit.")
+		if size := len(w.quoted) + len(`{"data":}`); size > MaxImportBytes {
+			if limit <= 1 {
+				return invalid("An entry exceeds the import limit.")
 			}
-			limit = max(1, int(int64(p+n)*MaxImportBytes/int64(len(body))))
+			limit = max(1, int(int64(limit)*MaxImportBytes/int64(size)))
 			continue
 		}
-		parts = append(parts, data)
-		e.Providers, e.Shortcuts = e.Providers[p:], e.Shortcuts[n:]
-		if len(e.Providers)+len(e.Shortcuts) == 0 {
-			return parts, nil
+		for _, n := range w.entrySizes[:limit] {
+			w.size -= n
 		}
-		limit = min(maxImportEntries, limit*2)
+		w.entrySizes = w.entrySizes[limit:]
+		w.Providers, w.Shortcuts = w.Providers[p:], w.Shortcuts[limit-p:]
+		return w.emit(w.quoted)
 	}
 }
 

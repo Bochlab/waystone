@@ -87,21 +87,31 @@ func (s Store) transaction(ctx context.Context, scope string, fn func(*sql.Tx) e
 	return nil
 }
 
-func providers(ctx context.Context, db reader) ([]Provider, error) {
+func eachProvider(ctx context.Context, db reader, visit func(Provider) error) error {
 	rows, err := db.QueryContext(ctx, "SELECT id,key,name,template,enabled,uses FROM providers ORDER BY key")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
-	result := []Provider{}
 	for rows.Next() {
 		var p Provider
 		if err := rows.Scan(&p.ID, &p.Key, &p.Name, &p.Template, &p.Enabled, &p.Uses); err != nil {
-			return nil, err
+			return err
 		}
-		result = append(result, p)
+		if err := visit(p); err != nil {
+			return err
+		}
 	}
-	return result, rows.Err()
+	return rows.Err()
+}
+
+func providers(ctx context.Context, db reader) ([]Provider, error) {
+	result := []Provider{}
+	err := eachProvider(ctx, db, func(p Provider) error {
+		result = append(result, p)
+		return nil
+	})
+	return result, err
 }
 
 func (s Store) Providers(ctx context.Context) ([]Provider, error) { return providers(ctx, s.DB.Read) }

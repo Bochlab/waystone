@@ -323,14 +323,31 @@ func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
 		httpjson.Error(w, 400, "Choose JSON or YAML.")
 		return
 	}
+	if r.URL.Query().Get("parts") == "true" {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		separator := "["
+		err := s.store.ExportParts(r.Context(), user, format, func(file []byte) error {
+			if _, err := w.Write([]byte(separator)); err != nil {
+				return err
+			}
+			separator = ","
+			_, err := w.Write(file)
+			return err
+		})
+		if err != nil {
+			if separator == "[" {
+				respond(w, nil, err)
+				return
+			}
+			// Never finish a partial snapshot or append error details to it.
+			panic(http.ErrAbortHandler)
+		}
+		w.Write([]byte("]"))
+		return
+	}
 	result, err := s.store.Export(r.Context(), user)
 	if err != nil {
 		respond(w, nil, err)
-		return
-	}
-	if r.URL.Query().Get("parts") == "true" {
-		parts, err := result.Parts(format)
-		respond(w, parts, err)
 		return
 	}
 	if format == "yaml" {

@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"encoding/json/v2"
+	"io"
 	"strconv"
 	"strings"
 	"testing"
@@ -89,6 +90,57 @@ shortcuts:
 	}
 }
 
+func transferParts(t testing.TB, e Export, format string) []string {
+	t.Helper()
+	var parts []string
+	files := exportWriter{format: format, emit: func(raw []byte) error {
+		var file string
+		check(t, json.Unmarshal(raw, &file))
+		parts = append(parts, file)
+		return nil
+	}}
+	for _, p := range e.Providers {
+		check(t, files.provider(p))
+	}
+	for _, item := range e.Shortcuts {
+		check(t, files.shortcut(item))
+	}
+	check(t, files.finish())
+	return parts
+}
+
+func TestExportStreamsBoundedParts(t *testing.T) {
+	s := testStore(t, false)
+	ctx := t.Context()
+	var files int
+	check(t, s.ExportParts(ctx, guest, "json", func(raw []byte) error {
+		files++
+		if string(raw) != `"{\"version\":1,\"providers\":[],\"shortcuts\":[]}"` {
+			t.Fatal("expected an empty version 1 file")
+		}
+		return nil
+	}))
+	if files != 1 {
+		t.Fatalf("empty export sent %d files", files)
+	}
+
+	// The first file must be emitted before the unreadable last row is scanned.
+	_, err := s.DB.Write.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<300)
+ INSERT INTO shortcuts(id,provider,keyword,name,url,aliases,category,tags)
+ SELECT 'item'||n,'go',printf('item%03d',n),'Item',$1,'[]','',CASE WHEN n=300 THEN 'invalid' ELSE '[]' END FROM seq`,
+		"https://example.org/"+strings.Repeat("x", 4050))
+	check(t, err)
+	err = s.ExportParts(ctx, admin, "json", func(raw []byte) error {
+		if len(raw)+len(`{"data":}`) > MaxImportBytes {
+			t.Fatal("oversized first part")
+		}
+		return io.ErrClosedPipe
+	})
+	if err != io.ErrClosedPipe {
+		t.Fatalf("export did not stop at the first write: %v", err)
+	}
+}
+
 func TestTransferParts(t *testing.T) {
 	// The raw JSON fits but escaped quotes in the request push it over 1 MiB.
 	e := Export{Version: 1}
@@ -103,8 +155,7 @@ func TestTransferParts(t *testing.T) {
 	if len(raw) > MaxImportBytes {
 		t.Fatal("fixture should fit before wrapping", len(raw))
 	}
-	parts, err := e.Parts("json")
-	check(t, err)
+	parts := transferParts(t, e, "json")
 	if len(parts) != 2 {
 		t.Fatalf("got %d parts", len(parts))
 	}
@@ -146,8 +197,7 @@ func BenchmarkTransfer(b *testing.B) {
 				}
 				for b.Loop() {
 					s := testStore(b, postgres)
-					parts, err := payload.Parts(format)
-					check(b, err)
+					parts := transferParts(b, payload, format)
 					if len(parts) < 3 {
 						b.Fatal("expected splits by entries and bytes")
 					}
