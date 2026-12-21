@@ -56,10 +56,17 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
   expect((await download).suggestedFilename()).toBe('waystone.json')
   await page.locator('input[type=file]').setInputFiles({
     name: 'example.yaml', mimeType: 'application/yaml',
-    buffer: Buffer.from('version: 1\nshortcuts:\n- {provider: go, name: Storage, keyword: nas, url: "https://nas.example.com"}\n'),
+    buffer: Buffer.from('version: 1\nshortcuts:\n- {provider: go, name: Storage, keyword: nas, url: "https://nas.example.com", tags: ["home, family", "home, family"]}\n'),
   })
   await button('Import file').click()
   await expect(page.getByText(/Imported 1 shortcut/)).toBeVisible()
+  await go('Shortcuts')
+  await button('Edit Storage').click()
+  await dialog.getByLabel('Name', { exact: true }).fill('Home NAS')
+  await button('Save changes').click()
+  await expect(button('Edit Home NAS')).toBeVisible()
+  const saved = await page.request.get('/api/shortcuts?q=nas')
+  expect((await saved.json())[0].tags).toEqual(['home, family', 'home, family'])
   await go('API tokens')
   await field('Token name').fill('example')
   await button('Create token').click()

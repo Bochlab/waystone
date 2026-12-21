@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, Globe, Monitor, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { api } from './api'
-import { chromePolicy, keywordPattern, needsInput, type Catalog, type Provider } from './model'
+import { chromePolicy, exampleShortcut, keywordPattern, type Catalog, type Provider } from './model'
 import { SiteIcon } from './shortcuts'
 import { Button, Confirm, CopyField, Dialog, Form } from './ui'
 
@@ -124,7 +124,7 @@ const browsers = [
 export function BrowserSetup({ catalog, selected }: { catalog: Catalog, selected?: string }) {
   const active = catalog.providers.filter(p => p.enabled)
   const provider = active.find(p => p.key === selected) || active.find(p => p.key === 'go') || active[0]
-  const example = catalog.shortcuts.find(s => s.provider === provider?.key && !needsInput(s))?.keyword
+  const example = exampleShortcut(catalog, provider?.key)?.keyword
   const [browser, setBrowser] = useState(() =>
     browsers[navigator.userAgent.includes('Firefox/') ? 2 : navigator.userAgent.includes('Edg/') ? 1 : 0])
   return <>

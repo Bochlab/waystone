@@ -94,3 +94,13 @@ export interface Catalog {
   open: boolean
   refresh: (notice: string) => void
 }
+
+export function launchBlock(item: Shortcut, catalog: Catalog) {
+  if (!catalog.providers.some(p => p.enabled && p.key === item.provider)) return 'Provider disabled'
+  if (!item.personal && catalog.shortcuts.some(s => s.personal && s.provider === item.provider &&
+    (s.keyword === item.keyword || s.aliases.includes(item.keyword)))) return 'Personal shortcut takes priority'
+}
+
+export function exampleShortcut(catalog: Catalog, provider?: string) {
+  return catalog.shortcuts.find(s => (!provider || s.provider === provider) && !needsInput(s) && !launchBlock(s, catalog))
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { commandPath, chromePolicy, commaList, loginReturn, matches, needsInput, searchPath } from '../src/model.ts'
+import { commandPath, chromePolicy, exampleShortcut, commaList, loginReturn, matches, needsInput, searchPath } from '../src/model.ts'
 
 test('browser queries survive punctuation and Unicode', () => {
   const path = searchPath('go', 'lookup a/b?c&q=1 + ☕#page')
@@ -43,4 +43,18 @@ test('launcher recognizes explicit providers, otherwise defaults to go', () => {
   assert.equal(commandPath('go docs waystone', providers), '/s/go?q=docs+waystone')
   assert.equal(commandPath('GIT   Go 1.27', providers), '/s/git?q=Go+1.27')
   assert.equal(commandPath('docs go', providers), '/s/go?q=docs+go')
+})
+
+test('address bar hints skip keywords shadowed by personal templates', () => {
+  const catalog = {
+    providers: [{ key: 'go', enabled: true }],
+    shortcuts: [
+      { provider: 'go', keyword: 'nas', url: 'https://nas.test', personal: false },
+      { provider: 'go', keyword: 'files', aliases: ['nas'], url: 'https://mine.test/{1}', personal: true },
+      { provider: 'go', keyword: 'photos', url: 'https://photos.test', personal: false },
+    ],
+  }
+  assert.equal(exampleShortcut(catalog)?.keyword, 'photos')
+  assert.equal(exampleShortcut(catalog, 'go')?.keyword, 'photos')
+  assert.equal(exampleShortcut(catalog, 'yt'), undefined)
 })

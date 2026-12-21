@@ -5,7 +5,7 @@ import {
   Plus, Search, Server, Shield, Star, Trash2, Users,
 } from 'lucide-react'
 import { api } from './api'
-import { commaList, commandPath, keywordPattern, matches, needsInput, searchPath,
+import { commaList, commandPath, exampleShortcut, launchBlock, keywordPattern, matches, needsInput, searchPath,
   type Catalog, type Resolution, type Shortcut } from './model'
 import { Alert, Button, Confirm, Dialog, Form } from './ui'
 import { Welcome } from './access'
@@ -43,13 +43,15 @@ function ShortcutEditor({ item, catalog, close, favorite }: {
   const [personal, setPersonal] = useState(item?.personal ?? !catalog.admin)
   const shared = personal && catalog.shortcuts.some(s => !s.personal && s.provider === provider && s.id !== item?.id &&
     (s.keyword === keyword || s.aliases.includes(keyword)))
+  const lineTags = item?.tags.some(tag => tag.includes(','))
   const path = item ? 'shortcuts/' + item.id : 'shortcuts'
   return <Dialog title={item ? 'Edit shortcut' : 'New shortcut'} close={close}>
     <Form onSave={async data => {
       await api(path, item ? 'PUT' : 'POST', {
         provider, keyword, name: String(data.get('name')).trim(), url: url.trim(),
         aliases: commaList(String(data.get('aliases')).toLowerCase()),
-        category: String(data.get('category')).trim(), tags: commaList(String(data.get('tags'))),
+        category: String(data.get('category')).trim(),
+        tags: String(data.get('tags')).split(lineTags ? '\n' : ',').map(t => t.trim()).filter(Boolean),
         personal, favorite: data.has('favorite'),
       })
       catalog.refresh(item ? 'Shortcut updated' : 'Shortcut created')
@@ -85,7 +87,9 @@ function ShortcutEditor({ item, catalog, close, favorite }: {
           <datalist id="categories">{[...new Set(catalog.shortcuts.map(s => s.category).filter(Boolean))].map(name =>
             <option key={name} value={name} />)}</datalist>
         </label>
-        <label>Tags<input name="tags" defaultValue={item?.tags.join(', ')} placeholder="home, family" /></label>
+        <label>Tags{lineTags
+          ? <><textarea name="tags" defaultValue={item?.tags.join('\n')} /><small>One tag per line</small></>
+          : <input name="tags" defaultValue={item?.tags.join(', ')} placeholder="home, family" />}</label>
       </div>
       <div className="flex flex-wrap gap-x-6 gap-y-2">
         {catalog.admin ? <label className="choice"><input type="checkbox" checked={personal} onChange={e => setPersonal(e.target.checked)} />Personal</label>
@@ -136,9 +140,9 @@ function Launch({ item, children, className = '', reason }: {
   </>
 }
 
-function Launcher({ providers, shortcuts }: Pick<Catalog, 'providers' | 'shortcuts'>) {
+function Launcher({ catalog }: { catalog: Catalog }) {
   const input = useRef<HTMLInputElement>(null)
-  const example = shortcuts.find(s => !needsInput(s) && providers.some(p => p.key === s.provider && p.enabled))
+  const example = exampleShortcut(catalog)
   useEffect(() => {
     function focus(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
@@ -153,7 +157,7 @@ function Launcher({ providers, shortcuts }: Pick<Catalog, 'providers' | 'shortcu
     <h2>Quick launch</h2>
     <form className="launcher" role="search" onSubmit={event => {
       event.preventDefault()
-      if (input.current?.value.trim()) location.assign(commandPath(input.current.value, providers))
+      if (input.current?.value.trim()) location.assign(commandPath(input.current.value, catalog.providers))
     }}>
       <Search />
       <input name="q" type="text" autoComplete="off" aria-label="Quick launch" ref={input}
@@ -174,12 +178,6 @@ interface ListProps {
   edit: (item: Shortcut) => void
 }
 
-function reason(item: Shortcut, catalog: Catalog) {
-  if (!catalog.providers.some(p => p.enabled && p.key === item.provider)) return 'Provider disabled'
-  if (!item.personal && catalog.shortcuts.some(s => s.personal && s.provider === item.provider &&
-    (s.keyword === item.keyword || s.aliases.includes(item.keyword)))) return 'Personal shortcut takes priority'
-}
-
 function ShortcutList({ catalog, items, edit }: ListProps) {
   const [error, setError] = useState('')
   async function toggle(s: Shortcut) {
@@ -195,7 +193,7 @@ function ShortcutList({ catalog, items, edit }: ListProps) {
     {error && <Alert>{error}</Alert>}
     <ul className="shortcuts">
       {items.map(s => {
-        const blocked = reason(s, catalog)
+        const blocked = launchBlock(s, catalog)
         return <li key={s.id} className="shortcut-row">
           <Launch item={s} reason={blocked} className="shortcut-label">
             <SiteIcon name={s.keyword + ' ' + s.name} />
@@ -232,7 +230,7 @@ function Dashboard({ catalog, edit, create }: Omit<ListProps, 'items'> & { creat
   const top = [...catalog.shortcuts].sort((a, b) => b.uses - a.uses).slice(0, 5)
   const active = catalog.providers.filter(p => p.enabled)
   return <>
-    <Launcher providers={catalog.providers} shortcuts={catalog.shortcuts} />
+    <Launcher catalog={catalog} />
     {!top.length ? <section className="panel stack">
       <h2>Get started</h2>
       <div className="steps">
@@ -249,11 +247,11 @@ function Dashboard({ catalog, edit, create }: Omit<ListProps, 'items'> & { creat
           </div>
           {favorites.length > 0 ? <div className="favorite-grid">
             {favorites.slice(0, 6).map(s =>
-              <Launch item={s} key={s.id} className="tile" reason={reason(s, catalog)}>
+              <Launch item={s} key={s.id} className="tile" reason={launchBlock(s, catalog)}>
                 <SiteIcon name={s.keyword + ' ' + s.name} />
                 <span className="min-w-0">
                   <strong className="truncate block">{s.name}</strong>
-                  <small className="truncate block">{reason(s, catalog) || s.provider + ' ' + s.keyword}</small>
+                  <small className="truncate block">{launchBlock(s, catalog) || s.provider + ' ' + s.keyword}</small>
                 </span>
               </Launch>)}
           </div> : <div className="placeholder">Use the star beside a shortcut to pin it here.</div>}
