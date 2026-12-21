@@ -13,6 +13,12 @@ type DiscoveredShortcut struct {
 	Shortcut Shortcut
 }
 
+func (s Store) DiscoveredCount(ctx context.Context, source string) (int, error) {
+	var count int
+	err := s.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM shortcuts WHERE source=$1 AND NOT stale", source).Scan(&count)
+	return count, err
+}
+
 // SyncDiscovered applies one complete, successful snapshot. An empty snapshot
 // retires the source's links. A failed fetch must not call this method.
 func (s Store) SyncDiscovered(ctx context.Context, source string, items []DiscoveredShortcut) (int, error) {

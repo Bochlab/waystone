@@ -250,7 +250,7 @@ export function Tokens({ mcp }: { mcp: boolean }) {
       <CopyField label="REST API" value={location.origin + '/api'} />
       {mcp ? <CopyField label="MCP server" value={location.origin + '/mcp'} /> :
         <p>To enable MCP, set <code>WAYSTONE_MCP=true</code> on the server and restart Waystone.</p>}
-      <a href="https://github.com/Bochlab/waystone/blob/main/docs/api.md" target="_blank" rel="noreferrer">REST examples and MCP setup for Codex and Claude Code ↗</a>
+      <a href="https://bochlab.github.io/waystone/docs/api/" target="_blank" rel="noreferrer">REST examples and MCP setup for Codex and Claude Code ↗</a>
     </section>
   </>
 }

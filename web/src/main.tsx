@@ -59,12 +59,20 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
   }, [revision])
 
   useEffect(() => {
+    function revalidate() {
+      if (!document.hidden) setRevision(n => n + 1)
+    }
     function navigate() {
       setHash(location.hash)
       setMenu(false)
+      if (['', '#dashboard', '#shortcuts', '#favorites'].includes(location.hash)) revalidate()
     }
     window.addEventListener('hashchange', navigate)
-    return () => window.removeEventListener('hashchange', navigate)
+    document.addEventListener('visibilitychange', revalidate)
+    return () => {
+      window.removeEventListener('hashchange', navigate)
+      document.removeEventListener('visibilitychange', revalidate)
+    }
   }, [])
 
   useEffect(() => {

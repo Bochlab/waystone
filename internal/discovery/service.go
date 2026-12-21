@@ -56,6 +56,10 @@ func New(ctx context.Context, store catalog.Store) (*Service, error) {
 	s := &Service{store: store}
 	for _, src := range []source{kube, docker} {
 		if src.list != nil {
+			src.status.Count, err = store.DiscoveredCount(ctx, src.status.Source)
+			if err != nil {
+				return nil, fmt.Errorf("counting %s shortcuts: %w", src.status.Source, err)
+			}
 			s.sources = append(s.sources, src)
 			continue
 		}

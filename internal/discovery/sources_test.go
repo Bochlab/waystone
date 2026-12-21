@@ -130,7 +130,10 @@ func TestKubernetes(t *testing.T) {
 }
 
 func TestDockerRejectsBadResponses(t *testing.T) {
-	for name, body := range map[string]string{"trailing": "[] 0", "null": "null", "truncated": "[", "oversized": "[" + strings.Repeat(" ", 8<<20) + "]", "redirect": ""} {
+	for name, body := range map[string]string{
+		"trailing": "[] 0", "null": "null", "truncated": "[", "oversized": "[" + strings.Repeat(" ", 8<<20) + "]", "redirect": "",
+		"null item": "[null]", "missing name": "[{}]", "empty name": `[{"Names":["/"]}]`,
+	} {
 		t.Run(name, func(t *testing.T) {
 			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/containers/json" {

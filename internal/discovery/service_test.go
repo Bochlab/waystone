@@ -70,6 +70,14 @@ func TestDiscoveryLifecycle(t *testing.T) {
 	if failed.State != "error" || failed.Count != 1 || !failed.LastSync.Equal(synced.LastSync) {
 		t.Fatal("failed fetch replaced last successful status")
 	}
+	restarted, err := New(ctx, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted.sync(ctx, &restarted.sources[0])
+	if status := restarted.Status()[0]; status.Count != 1 || status.State != "error" || !status.LastSync.IsZero() {
+		t.Fatal("offline restart lost saved shortcuts or advertised a successful sync")
+	}
 	check(true)
 	t.Setenv("WAYSTONE_DOCKER_URL", "")
 	t.Setenv("WAYSTONE_KUBERNETES_NAMESPACES", "*")
