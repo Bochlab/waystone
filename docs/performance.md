@@ -18,7 +18,7 @@ curl -sS -o /dev/null -w 'status=%{response_code} dns=%{time_namelookup} connect
 
 ## Reproduce the workload
 
-From a clean development shell, [build the UI](../CONTRIBUTING.md#local-development) and install the e2e dependencies and Chromium. Set `WAYSTONE_TEST_DATABASE_URL` only to a **disposable** PostgreSQL database where the role can create schemas. Without it the PostgreSQL cases skip. Choose a disk-backed temporary directory on the test storage. Run the two passes separately, outside normal CI.
+From a clean development shell, [build the UI](deployment.md#build-from-source) and install the e2e dependencies and Chromium. Set `WAYSTONE_TEST_DATABASE_URL` only to a **disposable** PostgreSQL database where the role can create schemas. Without it the PostgreSQL cases skip. Choose a disk-backed temporary directory on the test storage. Run the two passes separately, outside normal CI.
 
 ```sh
 export TMPDIR="$(mktemp -d "$HOME/waystone-profile.XXXXXX")"

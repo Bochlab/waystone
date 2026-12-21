@@ -102,6 +102,7 @@ func exerciseDiscovery(t *testing.T, postgres bool) {
 	check(t, err)
 	photos.Shortcut.Keyword, photos.Shortcut.URL = "pictures", "https://new.example.com"
 	sync("kubernetes", 0, photos)
+	s.WaitForVisits()
 	if v := one(); v.ID != first.ID || v.URL != photos.Shortcut.URL || v.Stale || !v.Favorite || v.Uses != 1 {
 		t.Fatal(v)
 	}
@@ -182,7 +183,7 @@ func exerciseMigration(t *testing.T, postgres bool) {
  VALUES('old','go','nas','Storage','https://nas.example.com','[]','','[]',7)`)
 	check(t, err)
 	check(t, migrate(ctx, db))
-	items, err := (Store{db}).ShortcutsPage(ctx, guest, "", MaxPageSize, 0)
+	items, err := NewStore(db).ShortcutsPage(ctx, guest, "", MaxPageSize, 0)
 	check(t, err)
 	if len(items) != 1 || items[0].Source != "" || items[0].Stale || items[0].Uses != 7 {
 		t.Fatal(items)

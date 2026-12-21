@@ -74,6 +74,8 @@ Open **Browser setup** on your Waystone server. Choose your browser and select t
 
 In Waystone, expand **Browser setup → Troubleshoot a shortcut** and paste the test URL into a new tab. If it opens the right destination, check the three fields saved in the browser. Add another provider, such as `git`, by selecting it in Waystone and repeating the steps with its own values.
 
+For a visible pause, [time the lookup separately from the destination](performance.md).
+
 ## Google Workspace and Chrome policy
 
 Managed desktop Chrome and ChromeOS support [SiteSearchSettings](https://chromeenterprise.google/intl/en_uk/policies/site-search-settings/) from Chrome 128. This policy uses **{searchTerms}** in the URL. Manual browser setup uses **%s**.

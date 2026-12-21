@@ -188,10 +188,21 @@ func (s *Service) Bearer(r *http.Request) (*User, error) {
 
 func (s *Service) Session(r *http.Request) (Session, error) {
 	session := Session{MCP: os.Getenv("WAYSTONE_MCP") == "true"}
-	var owner User
-	err := s.db.QueryRowContext(r.Context(), `SELECT u.id, u.username, u.admin, u.password_hash IS NULL, a.anonymous
-		FROM auth_settings a JOIN users u ON a.owner = u.id WHERE a.id = 1`).
-		Scan(&owner.ID, &owner.Username, &owner.Admin, &session.Open, &session.Anonymous)
+	var token string
+	if c, err := r.Cookie(s.cookieName(r, "waystone")); err == nil {
+		token = digest(c.Value)
+	}
+	var user User
+	// Read settings and the current identity together on every request, including redirects.
+	err := s.db.QueryRowContext(r.Context(), `SELECT a.anonymous, owner.password_hash IS NULL,
+		COALESCE(u.id,''), COALESCE(u.username,''), COALESCE(u.admin,FALSE),
+		u.password_hash IS NOT NULL, COALESCE(u.id=a.owner,FALSE)
+		FROM auth_settings a JOIN users owner ON a.owner=owner.id
+		LEFT JOIN sessions s ON s.digest=$1 AND s.expires>$2
+		LEFT JOIN users u ON u.id=CASE WHEN owner.password_hash IS NULL THEN a.owner ELSE s.user_id END
+			AND (u.issuer IS NULL OR u.issuer=$3)
+		WHERE a.id=1`, token, time.Now().Unix(), s.oidc.issuer).
+		Scan(&session.Anonymous, &session.Open, &user.ID, &user.Username, &user.Admin, &user.Local, &user.Owner)
 	if errors.Is(err, sql.ErrNoRows) {
 		session.SetupRequired = true
 		session.SetupKeyRequired = s.setupKey != ""
@@ -203,17 +214,8 @@ func (s *Service) Session(r *http.Request) (Session, error) {
 	session.OIDC = !session.Open && s.oidc.issuer != ""
 	if r.Header.Get("Authorization") != "" {
 		session.User, err = s.Bearer(r)
-	} else if session.Open {
-		owner.Owner = true
-		session.User = &owner
-	} else if c, e := r.Cookie(s.cookieName(r, "waystone")); e == nil {
-		session.User, err = findUser(s.db.QueryRowContext(r.Context(), `SELECT `+userFields+`
-			FROM users u JOIN sessions s ON s.user_id = u.id
-			WHERE s.digest = $1 AND s.expires > $2 AND (u.issuer IS NULL OR u.issuer = $3)`,
-			digest(c.Value), time.Now().Unix(), s.oidc.issuer))
-		if errors.Is(err, sql.ErrNoRows) {
-			err = nil
-		}
+	} else if user.ID != "" {
+		session.User = &user
 	}
 	return session, err
 }

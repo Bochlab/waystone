@@ -63,7 +63,8 @@ func profile(t *testing.T, dsn string, n int) {
 	defer db.Close()
 	accounts, err := auth.New(ctx, db, "")
 	check(err)
-	store := catalog.Store{DB: db}
+	store := catalog.NewStore(db)
+	defer store.WaitForVisits()
 	assets, err := fs.Sub(frontend, "web/dist")
 	check(err)
 	handler, err := server.New(accounts, store, assets, &discovery.Service{}, server.Config{})
@@ -147,7 +148,7 @@ func profile(t *testing.T, dsn string, n int) {
 					if name == "cold" {
 						client.CloseIdleConnections()
 						db.SetMaxIdleConns(0)
-						db.SetMaxIdleConns(2)
+						db.SetMaxIdleConns(stats.MaxOpenConnections)
 					}
 					req, err := http.NewRequest("GET", ts.URL+path, nil)
 					if err != nil {
@@ -233,4 +234,10 @@ func profile(t *testing.T, dsn string, n int) {
 		}
 	})
 	run("mixed", hit, "/shared", 1000, 8)
+	store.WaitForVisits()
+	var provider, shortcuts int
+	check(db.QueryRow("SELECT uses,(SELECT sum(uses) FROM shortcuts) FROM providers WHERE id='go'").Scan(&provider, &shortcuts))
+	if provider != 3030 || shortcuts != provider {
+		t.Fatalf("lost visits: provider=%d shortcuts=%d", provider, shortcuts)
+	}
 }

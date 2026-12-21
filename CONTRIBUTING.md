@@ -33,6 +33,8 @@ Run checks that cover your change. [CI](.github/workflows/ci.yml) runs the full 
 
 Go tests use temporary SQLite databases. To include PostgreSQL, point `WAYSTONE_TEST_DATABASE_URL` at a disposable database where the test role may create and drop schemas. Browser tests start their own server on `127.0.0.1:19464`.
 
+For resolver, storage or large-directory changes, run the [opt-in latency and transfer measurements](docs/performance.md) locally.
+
 ## Pull requests
 
 Start a branch from the latest `main` and open a pull request against `main`. Keep each change focused. Include a regression test for a bug, run `gofmt` on edited Go files and commit any changed lockfiles. For visible changes, include screenshots of both themes with sample data. Call out changes to stored data, configuration or public endpoints. Include license notices for any new assets.

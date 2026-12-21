@@ -116,6 +116,7 @@ const groups = {
     ['discovery', 'Automatic discovery', 'broadcast'],
     ['sso', 'Single sign-on', 'lock'],
     ['backup', 'Backup and restore', 'database'],
+    ['performance', 'Redirect performance', 'pulse'],
   ],
   Reference: [
     ['api', 'API and MCP', 'terminal'],

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/bochlab/waystone/internal/auth"
 	"github.com/bochlab/waystone/internal/catalog"
@@ -34,13 +35,16 @@ func exercise(t *testing.T, dsn string) {
 		"index.html":    {Data: []byte("Waystone UI")},
 		"assets/app.js": {Data: []byte("app")},
 	}
-	handler, err := New(a, catalog.Store{DB: db}, assets, &discovery.Service{}, Config{Version: "test", MCP: true})
+	store := catalog.NewStore(db)
+	defer store.WaitForVisits()
+	handler, err := New(a, store, assets, &discovery.Service{}, Config{Version: "test", MCP: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ts := httptest.NewServer(handler)
 	defer ts.Close()
 	client := ts.Client()
+	client.Timeout = 5 * time.Second
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	client.Jar, _ = cookiejar.New(nil)
 	token := ""
@@ -73,6 +77,9 @@ func exercise(t *testing.T, dsn string) {
 			t.Fatal("missing referrer policy")
 		}
 		if status == 302 {
+			if res.Header.Get("Cache-Control") != "no-store" {
+				t.Fatal("cacheable redirect")
+			}
 			return res.Header.Get("Location")
 		}
 		return string(data)
@@ -111,6 +118,23 @@ func exercise(t *testing.T, dsn string) {
 	if get("/s/go?q=files", 302) != "http://storage.local" || get("/s/git?q=a+%26+b", 302) != "https://git.example/search?q=a%20%26%20b" {
 		t.Fatal("redirect")
 	}
+	// A writer holds the provider lock until after the browser receives its 302.
+	store.WaitForVisits()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec("UPDATE providers SET uses=uses WHERE id='go'"); err != nil {
+		t.Fatal(err)
+	}
+	if get("/s/go?q=nas", 302) != "http://storage.local" {
+		t.Fatal("redirect blocked by writer")
+	}
+	if err = tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	store.WaitForVisits()
 	if !strings.Contains(get("/api/resolve?provider=go&q=na", 200), "storage.local") {
 		t.Fatal("suggestion")
 	}

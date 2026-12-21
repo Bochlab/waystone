@@ -70,7 +70,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	store := catalog.Store{DB: db}
+	store := catalog.NewStore(db)
+	defer store.WaitForVisits()
 	syncer, err := discovery.New(ctx, store)
 	if err != nil {
 		return err

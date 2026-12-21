@@ -58,18 +58,9 @@ func (s Store) Resolve(ctx context.Context, user auth.User, provider, input stri
 		return result, nil
 	}
 	if navigate {
-		err = s.transaction(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, "UPDATE providers SET uses=uses+1 WHERE id=$1", providerID); err != nil {
-				return err
-			}
-			if id != "" {
-				_, err := tx.ExecContext(ctx, "UPDATE shortcuts SET uses=uses+1 WHERE id=$1", id)
-				return err
-			}
-			return nil
-		})
+		s.count(visit{providerID, id})
 	}
-	return result, err
+	return result, nil
 }
 
 func (s Store) suggestions(ctx context.Context, user auth.User, provider, q string) ([]Shortcut, error) {

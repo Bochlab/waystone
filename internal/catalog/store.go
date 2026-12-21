@@ -13,7 +13,10 @@ import (
 	"github.com/bochlab/waystone/internal/auth"
 )
 
-type Store struct{ DB *sql.DB }
+type Store struct {
+	DB     *sql.DB
+	visits *visits
+}
 
 type reader interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)

@@ -153,6 +153,7 @@ func exerciseSuggestions(t *testing.T, s Store) {
 		_, err := s.Resolve(ctx, guest, "go", key, true)
 		check(t, err)
 	}
+	s.WaitForVisits()
 	res, err := s.Resolve(ctx, guest, "go", "lab", false)
 	check(t, err)
 	var got []string

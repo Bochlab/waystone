@@ -78,10 +78,13 @@ func Open(ctx context.Context, dir, dsn string) (*sql.DB, error) {
 	if err != nil {
 		return nil, errors.New("could not open database configuration")
 	}
-	db.SetMaxOpenConns(8)
+	connections := 8
 	if driver == "sqlite" {
-		db.SetMaxOpenConns(1)
+		// WAL readers must have room to run while an immediate writer commits.
+		connections = 4
 	}
+	db.SetMaxOpenConns(connections)
+	db.SetMaxIdleConns(connections)
 	connect, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	if err = db.PingContext(connect); err != nil {

@@ -43,7 +43,9 @@ func testStore(t testing.TB, postgres bool) Store {
 	check(t, migrate(t.Context(), db))
 	_, err = db.Exec("INSERT INTO users(id,username,admin) VALUES('adam','adam',TRUE),('eve','eve',FALSE)")
 	check(t, err)
-	return Store{DB: db}
+	store := NewStore(db)
+	t.Cleanup(store.WaitForVisits)
+	return store
 }
 
 func TestCatalog(t *testing.T) {
@@ -82,6 +84,7 @@ func exercise(t *testing.T, postgres bool) {
 	_, err = s.SaveShortcut(ctx, guest, shared.ID, personal)
 	status(t, err, 404)
 	check(t, s.Favorite(ctx, guest, shared.ID, true))
+	s.WaitForVisits()
 	items, err := s.ShortcutsPage(ctx, guest, "apps PIC meDia", MaxPageSize, 0)
 	check(t, err)
 	if len(items) != 1 || !items[0].Favorite || items[0].Uses != 3 {
@@ -140,6 +143,7 @@ func exercise(t *testing.T, postgres bool) {
 	_, err = s.SaveShortcut(ctx, admin, other.ID, other)
 	check(t, err)
 	status(t, s.DeleteProvider(ctx, admin, p.ID), 409)
+	s.WaitForVisits()
 	p.Key = "gh"
 	p, err = s.SaveProvider(ctx, admin, p.ID, p)
 	check(t, err)
@@ -264,6 +268,7 @@ func TestResolveDuringRename(t *testing.T) {
 			if hit.URL != "https://app.example.com/" {
 				t.Fatalf("saved shortcut resolved to %q", hit.URL)
 			}
+			s.WaitForVisits()
 			ps, err := s.Providers(t.Context())
 			check(t, err)
 			if len(ps) != 2 || ps[0].Key != "after" || ps[0].Uses != 1 {
