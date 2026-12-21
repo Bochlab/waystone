@@ -57,6 +57,11 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
   await page.getByText('Export JSON').click()
   expect((await download).suggestedFilename()).toBe('waystone.json')
   await page.locator('input[type=file]').setInputFiles({
+    name: 'large.yaml', mimeType: 'application/yaml', buffer: Buffer.alloc(1024 * 1024, ' '),
+  })
+  await button('Import file').click()
+  await expect(page.getByText(/Split the file into smaller imports/)).toBeVisible()
+  await page.locator('input[type=file]').setInputFiles({
     name: 'example.yaml', mimeType: 'application/yaml',
     buffer: Buffer.from('version: 1\nshortcuts:\n- {provider: go, name: Storage, keyword: nas, url: "https://nas.example.com", tags: ["home, family", "home, family"]}\n'),
   })
@@ -86,7 +91,7 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
   await expect(button('Sound effects')).toHaveAttribute('aria-pressed','false')
   // A background sync can change the directory while Settings is open.
   const managed = { ...(await saved.json())[0], source: 'kubernetes' }
-  await page.route('**/api/shortcuts', route => route.fulfill({ json: [managed] }))
+  await page.route('**/api/shortcuts?limit=*', route => route.fulfill({ json: [managed] }))
   await go('Shortcuts')
   await expect(page.getByTitle('Managed by Kubernetes')).toBeVisible()
   await expect(button('Edit Home NAS')).toHaveCount(0)
@@ -96,7 +101,7 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
   await go('Shortcuts')
   await expect(page.getByRole('button', { name: /Home NAS Unavailable/ })).toBeDisabled()
   await expect(button('Remove Home NAS')).toBeVisible()
-  await page.unroute('**/api/shortcuts')
+  await page.unroute('**/api/shortcuts?limit=*')
   await button('Sign out').click()
   await expect(field('Username')).toBeVisible()
   await page.goto('/s/go?q=unknown')

@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,16 +25,27 @@ type server struct {
 	accounts *auth.Service
 	store    catalog.Store
 	index    []byte
+	imports  chan struct{}
 }
 
-func New(accounts *auth.Service, store catalog.Store, assets fs.FS, version string, mcpEnabled bool, syncer *discovery.Service) (http.Handler, error) {
+type Config struct {
+	BaseURL, AllowedHosts string
+	Version               string
+	MCP                   bool
+}
+
+func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *discovery.Service, cfg Config) (http.Handler, error) {
+	hosts, err := allowedHosts(cfg.BaseURL, cfg.AllowedHosts)
+	if err != nil {
+		return nil, err
+	}
 	index, err := fs.ReadFile(assets, "index.html")
 	if err != nil {
 		return nil, err
 	}
-	s := server{accounts, store, index}
+	s := server{accounts, store, index, make(chan struct{}, 1)}
 	r := chi.NewRouter()
-	r.Use(headers, http.NewCrossOriginProtection().Handler)
+	r.Use(headers, hosts.check, http.NewCrossOriginProtection().Handler)
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -47,6 +59,11 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, version stri
 	r.Get("/", s.page)
 	files := http.FileServerFS(assets)
 	r.Get("/assets/*", func(w http.ResponseWriter, r *http.Request) {
+		info, err := fs.Stat(assets, strings.TrimPrefix(r.URL.Path, "/"))
+		if err != nil || !info.Mode().IsRegular() {
+			http.NotFound(w, r)
+			return
+		}
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		files.ServeHTTP(w, r)
 	})
@@ -73,8 +90,8 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, version stri
 	r.Put("/api/shortcuts/{id}/favorite", s.private(s.favorite))
 	r.Get("/api/export", s.private(s.export))
 	r.Post("/api/import", s.private(s.importData))
-	if mcpEnabled {
-		r.Handle("/mcp", s.mcpHandler(version))
+	if cfg.MCP {
+		r.Handle("/mcp", s.mcpHandler(cfg.Version))
 	}
 	return r, nil
 }
@@ -95,7 +112,11 @@ func headers(next http.Handler) http.Handler {
 			}
 			limit := int64(128 << 10)
 			if r.URL.Path == "/api/import" {
-				limit = 16 << 20
+				limit = catalog.MaxImportBytes
+				if r.ContentLength > limit {
+					httpjson.Error(w, 413, "Split the import into requests of at most 1 MiB each.")
+					return
+				}
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}
@@ -205,7 +226,20 @@ func (s server) shortcuts(w http.ResponseWriter, r *http.Request, user auth.User
 	id := chi.URLParam(r, "id")
 	switch r.Method {
 	case "GET":
-		result, err := s.store.Shortcuts(r.Context(), user, r.URL.Query().Get("q"))
+		q := r.URL.Query()
+		limit, offset := catalog.MaxPageSize, 0
+		var err error
+		if q.Has("limit") {
+			limit, err = strconv.Atoi(q.Get("limit"))
+		}
+		if err == nil && q.Has("offset") {
+			offset, err = strconv.Atoi(q.Get("offset"))
+		}
+		if err != nil {
+			httpjson.Error(w, 400, "Use whole numbers for limit and offset.")
+			return
+		}
+		result, err := s.store.ShortcutsPage(r.Context(), user, q.Get("q"), limit, offset)
 		respond(w, result, err)
 	case "DELETE":
 		respond(w, nil, s.store.DeleteShortcut(r.Context(), user, id))
@@ -254,6 +288,14 @@ func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
 }
 
 func (s server) importData(w http.ResponseWriter, r *http.Request, user auth.User) {
+	select {
+	case s.imports <- struct{}{}:
+		defer func() { <-s.imports }()
+	default:
+		w.Header().Set("Retry-After", "2")
+		httpjson.Error(w, 429, "Another import is running. Try again in a moment.")
+		return
+	}
 	var input struct {
 		Data string `json:"data"`
 	}

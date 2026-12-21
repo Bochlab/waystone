@@ -186,7 +186,8 @@ export function Authentication({ session, onSession }: { session: Session, onSes
     <section className="panel stack">
       <h2><KeyRound />OpenID Connect</h2>
       <p>{session.oidc ? 'Single sign-on is enabled. New users receive a standard account.' :
-        'Single sign-on is disabled. Connect Authentik or another OpenID provider through server environment variables.'}</p>
+        'Single sign-on is disabled. Configure your identity provider using the server environment variables.'}</p>
+      <a href="https://bochlab.github.io/waystone/docs/sso/" target="_blank" rel="noreferrer">Single sign-on setup ↗</a>
       <CopyField label="Redirect URI" value={location.origin + '/auth/callback'} />
       <details>
         <summary>Server configuration</summary>
@@ -268,12 +269,16 @@ export function Transfer({ admin, discovered, refresh }: { admin: boolean, disco
     </section>
     <section className="panel stack">
       <h2><Upload />Import</h2>
-      <p>Add entries from a Waystone export. Conflicts cancel the whole import. The request must fit in 16 MiB after JSON encoding.</p>
+      <p>Add entries from a Waystone export. Conflicts cancel the whole import. Each request can contain up to 1 MiB after JSON encoding.</p>
       <Form onSave={async data => {
         setImported('')
         const file = data.get('file') as File
-        if (file.size > 16 * 1024 * 1024) throw new Error('Split the file into smaller imports. The request limit is 16 MiB.')
-        const { providers, shortcuts } = await api<{ providers: number, shortcuts: number }>('import', 'POST', { data: await file.text() })
+        const maxBytes = 1024 * 1024
+        const sizeError = 'Split the file into smaller imports. Each request must fit in 1 MiB after JSON encoding.'
+        if (file.size > maxBytes) throw new Error(sizeError)
+        const body = { data: await file.text() }
+        if (new TextEncoder().encode(JSON.stringify(body)).length > maxBytes) throw new Error(sizeError)
+        const { providers, shortcuts } = await api<{ providers: number, shortcuts: number }>('import', 'POST', body)
         setImported('Imported ' + shortcuts + (shortcuts === 1 ? ' shortcut' : ' shortcuts') +
           ' and ' + providers + (providers === 1 ? ' provider.' : ' providers.'))
         refresh('Import complete')

@@ -30,7 +30,11 @@ func exercise(t *testing.T, dsn string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := New(a, catalog.Store{DB: db}, fstest.MapFS{"index.html": {Data: []byte("Waystone UI")}}, "test", true, &discovery.Service{})
+	assets := fstest.MapFS{
+		"index.html":    {Data: []byte("Waystone UI")},
+		"assets/app.js": {Data: []byte("app")},
+	}
+	handler, err := New(a, catalog.Store{DB: db}, assets, &discovery.Service{}, Config{Version: "test", MCP: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,6 +79,11 @@ func exercise(t *testing.T, dsn string) {
 	}
 	get := func(path string, status int) string { t.Helper(); return request("GET", path, "", status) }
 	get("/readyz", 200)
+	get("/assets/", 404)
+	get("/assets/missing.js", 404)
+	if get("/assets/app.js", 200) != "app" {
+		t.Fatal("missing frontend asset")
+	}
 	get("/api/discovery", 401)
 	get("/api/shortcuts", 401)
 	if !strings.HasPrefix(get("/s/go?q=nas", 302), "/?next=") {
@@ -84,11 +93,19 @@ func exercise(t *testing.T, dsn string) {
 	request("POST", "/api/setup", "{} {}", 400)
 	request("POST", "/api/setup", `{"username":"`+strings.Repeat("a", 128<<10)+`"}`, 413)
 	request("POST", "/api/setup", `{"username":"admin","password":"local-test-pass","anonymous":true}`, 204)
+	request("POST", "/api/import", `{"data":"`+strings.Repeat(" ", catalog.MaxImportBytes)+`"}`, 413)
+	request("POST", "/api/import", `{"data":"version: 1"}`, 200)
 	if strings.TrimSpace(get("/api/discovery", 200)) != "[]" {
 		t.Fatal("disabled discovery should return an empty list")
 	}
 	request("POST", "/api/shortcuts", `{"name":"NAS","keyword":"nas","url":"http://storage.local","aliases":["files"]}`, 200)
 	request("POST", "/api/shortcuts", `{"name":"Lab","keyword":"lab","url":"http://lab.local","personal":true}`, 200)
+	for _, query := range []string{"limit=0", "limit=501", "limit=a", "offset=-1", "offset=a"} {
+		get("/api/shortcuts?"+query, 400)
+	}
+	if page := get("/api/shortcuts?limit=1&offset=1", 200); strings.Contains(page, "lab.local") || !strings.Contains(page, "storage.local") {
+		t.Fatal("unexpected REST page")
+	}
 	request("POST", "/api/shortcuts", `{"name":"Bad","keyword":"bad","url":"javascript:alert(1)"}`, 400)
 	request("POST", "/api/providers", `{"name":"GitHub","key":"git","template":"https://git.example/search?q={q}"}`, 200)
 	if get("/s/go?q=files", 302) != "http://storage.local" || get("/s/git?q=a+%26+b", 302) != "https://git.example/search?q=a%20%26%20b" {
@@ -139,6 +156,12 @@ func exercise(t *testing.T, dsn string) {
 		return rpc("tools/call", `{"name":"`+name+`","arguments":`+args+`}`)
 	}
 	call("create_shortcut", `{"provider":"go","name":"Argo CD","url":"https://argo.local","keyword":"argo","personal":true}`)
+	if page := call("list_shortcuts", `{"limit":1,"offset":1}`); !strings.Contains(page, "lab.local") || strings.Contains(page, "argo.local") {
+		t.Fatal("unexpected MCP directory page")
+	}
+	if page := call("search_shortcuts", `{"query":"local","limit":1,"offset":1}`); !strings.Contains(page, "lab.local") || strings.Contains(page, "argo.local") {
+		t.Fatal("unexpected MCP search page")
+	}
 	if !strings.Contains(call("search_shortcuts", `{"query":"argo"}`), "argo.local") {
 		t.Fatal("search")
 	}
@@ -173,6 +196,64 @@ func exercise(t *testing.T, dsn string) {
 	}
 	if strings.Contains(call("list_providers", "{}"), "YouTube") {
 		t.Fatal("MCP delete was not applied")
+	}
+}
+
+func TestImportAdmission(t *testing.T) {
+	s := server{imports: make(chan struct{}, 1)}
+	try := func(body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/api/import", strings.NewReader(body))
+		r.ContentLength = -1
+		r.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		headers(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s.importData(w, r, auth.User{})
+		})).ServeHTTP(rec, r)
+		return rec
+	}
+	s.imports <- struct{}{}
+	if res := try("{}"); res.Code != 429 || res.Header().Get("Retry-After") == "" {
+		t.Fatal("expected busy response")
+	}
+	<-s.imports
+	if res := try(`{"data":"` + strings.Repeat(" ", catalog.MaxImportBytes) + `"}`); res.Code != 413 {
+		t.Fatal("streamed import exceeded limit")
+	}
+	if res := try("{}"); res.Code != 400 || len(s.imports) != 0 {
+		t.Fatal("failed import held the import slot")
+	}
+}
+
+func TestHostNames(t *testing.T) {
+	hosts, err := allowedHosts("https://go.example.com:8443", "lab.example, waystone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := hosts.check(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+	for host, want := range map[string]int{
+		"localhost:8080": 204, "127.0.0.1": 204, "192.0.2.3:8080": 204,
+		"[::1]:8080": 204, "[2001:db8::5]": 204, "GO.EXAMPLE.COM.:8443": 204,
+		"lab.example": 204, "waystone:8080": 204, "other.example": 421,
+		"sub.lab.example": 421, "localhost.example": 421, "": 421,
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Host = host
+		r.Header.Set("X-Forwarded-Host", "go.example.com")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != want {
+			t.Errorf("host %q returned %d, want %d", host, rec.Code, want)
+		}
+	}
+	for _, base := range []string{"ftp://example.org", "https://example.org/path", "https://name@example.org", "https://example.org:65536", "example.org", "https://example.org?foo"} {
+		if _, err := allowedHosts(base, ""); err == nil {
+			t.Errorf("accepted base URL %q", base)
+		}
+	}
+	for _, value := range []string{"*.example.com", "a,,b", "https://go.example.com", "a b", "example.com:443", "a..b"} {
+		if _, err := allowedHosts("", value); err == nil {
+			t.Errorf("accepted alias %q", value)
+		}
 	}
 }
 

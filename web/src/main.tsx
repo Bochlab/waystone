@@ -4,7 +4,7 @@ import {
   ArrowLeftRight, Check, Globe, KeyRound, LayoutDashboard, Link2, LogOut, Menu, Monitor,
   Settings2, Shield, Star, Volume2, VolumeX,
 } from 'lucide-react'
-import { api } from './api'
+import { api, loadShortcuts } from './api'
 import { Login, Setup, Welcome } from './access'
 import { type Catalog, type Provider, type Session, type Shortcut } from './model'
 import { chime, initialPalette, initialSound, initialTheme, save, type Theme } from './preferences'
@@ -48,14 +48,15 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
   }
 
   useEffect(() => {
-    let active = true
-    Promise.all([api<Provider[]>('providers'), api<Shortcut[]>('shortcuts')])
+    const controller = new AbortController()
+    const { signal } = controller
+    Promise.all([api<Provider[]>('providers', 'GET', undefined, signal), loadShortcuts(signal)])
       .then(([providers, shortcuts]) => {
-        if (!active) return
+        if (signal.aborted) return
         setData({ providers, shortcuts })
         setError('')
-      }).catch(err => { if (active) setError(err.message) })
-    return () => { active = false }
+      }).catch(err => { if (!signal.aborted) setError(err.message) })
+    return () => controller.abort()
   }, [revision])
 
   useEffect(() => {

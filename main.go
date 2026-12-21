@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -38,7 +37,7 @@ func main() {
 func run() error {
 	addr := os.Getenv("WAYSTONE_ADDR")
 	if addr == "" {
-		addr = ":8080"
+		addr = "127.0.0.1:8080"
 	}
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
@@ -52,12 +51,6 @@ func run() error {
 		}
 	}
 	base := strings.TrimSuffix(os.Getenv("WAYSTONE_BASE_URL"), "/")
-	if base != "" {
-		u, err := url.Parse(base)
-		if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") {
-			return errors.New("WAYSTONE_BASE_URL must be an HTTP or HTTPS origin")
-		}
-	}
 	dir := os.Getenv("WAYSTONE_DATA")
 	if dir == "" {
 		dir = "data"
@@ -82,7 +75,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	handler, err := server.New(accounts, store, assets, version, os.Getenv("WAYSTONE_MCP") == "true", syncer)
+	handler, err := server.New(accounts, store, assets, syncer, server.Config{
+		BaseURL: base, AllowedHosts: os.Getenv("WAYSTONE_ALLOWED_HOSTS"),
+		Version: version, MCP: os.Getenv("WAYSTONE_MCP") == "true",
+	})
 	if err != nil {
 		return err
 	}

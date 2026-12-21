@@ -11,10 +11,12 @@ StateDirectory=waystone
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/waystone
 Environment=WAYSTONE_DATA=/var/lib/waystone
+Environment=WAYSTONE_ADDR=:8080
 EnvironmentFile=/etc/waystone/waystone.env
 ExecStart=/usr/local/bin/waystone
 Restart=on-failure
 RestartSec=5
+MemoryMax=512M
 UMask=0077
 NoNewPrivileges=true
 CapabilityBoundingSet=

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/bochlab/waystone/internal/auth"
@@ -54,6 +55,9 @@ func (s Store) SaveProvider(ctx context.Context, user auth.User, id string, p Pr
 		return Provider{}, forbidden
 	}
 	err := s.transaction(ctx, func(tx *sql.Tx) error { return saveProvider(ctx, tx, id, &p) })
+	if err == nil {
+		slog.Info("catalog changed", "action", "provider.save", "actor", user.ID, "target", p.ID)
+	}
 	return p, err
 }
 
@@ -103,6 +107,7 @@ func (s Store) DeleteProvider(ctx context.Context, user auth.User, id string) er
 		}
 		return &Problem{409, "Move or delete all shortcuts under this provider first."}
 	}
+	slog.Info("catalog changed", "action", "provider.delete", "actor", user.ID, "target", id)
 	return nil
 }
 
@@ -187,6 +192,9 @@ nextItem:
 
 func (s Store) SaveShortcut(ctx context.Context, user auth.User, id string, item Shortcut) (Shortcut, error) {
 	err := s.transaction(ctx, func(tx *sql.Tx) error { return saveShortcut(ctx, tx, user, id, &item) })
+	if err == nil && user.Admin {
+		slog.Info("catalog changed", "action", "shortcut.save", "actor", user.ID, "target", item.ID)
+	}
 	return item, err
 }
 
@@ -305,6 +313,9 @@ func (s Store) DeleteShortcut(ctx context.Context, user auth.User, id string) er
 	}
 	if n, _ := result.RowsAffected(); n == 0 {
 		return missing
+	}
+	if user.Admin {
+		slog.Info("catalog changed", "action", "shortcut.delete", "actor", user.ID, "target", id)
 	}
 	return nil
 }

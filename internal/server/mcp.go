@@ -39,15 +39,28 @@ type shortcutInput struct {
 	Favorite bool     `json:"favorite,omitempty"`
 }
 
+type pageInput struct {
+	Limit  *int `json:"limit,omitempty" jsonschema:"Maximum results, 1 to 500. Defaults to 500."`
+	Offset int  `json:"offset,omitempty" jsonschema:"Number of matching shortcuts to skip. Defaults to zero."`
+}
+
+func (p pageInput) size() int {
+	if p.Limit != nil {
+		return *p.Limit
+	}
+	return catalog.MaxPageSize
+}
+
 func (s server) mcpHandler(version string) http.Handler {
 	srv := mcp.NewServer(&mcp.Implementation{Name: "waystone", Version: version}, nil)
-	tool(srv, "list_shortcuts", "List visible shortcuts.", func(ctx context.Context, u auth.User, _ struct{}) (any, error) {
-		return s.store.Shortcuts(ctx, u, "")
+	tool(srv, "list_shortcuts", "List a page of visible shortcuts.", func(ctx context.Context, u auth.User, in pageInput) (any, error) {
+		return s.store.ShortcutsPage(ctx, u, "", in.size(), in.Offset)
 	})
-	tool(srv, "search_shortcuts", "Search visible shortcuts by text.", func(ctx context.Context, u auth.User, in struct {
+	tool(srv, "search_shortcuts", "Search a page of visible shortcuts by text.", func(ctx context.Context, u auth.User, in struct {
+		pageInput
 		Query string `json:"query"`
 	}) (any, error) {
-		return s.store.Shortcuts(ctx, u, in.Query)
+		return s.store.ShortcutsPage(ctx, u, in.Query, in.size(), in.Offset)
 	})
 	tool(srv, "resolve_shortcut", "Preview where a browser query goes without visiting or counting it.", func(ctx context.Context, u auth.User, in struct {
 		Provider string `json:"provider"`

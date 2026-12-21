@@ -4,11 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"io"
+	"log/slog"
 	"strings"
 
 	"github.com/bochlab/waystone/internal/auth"
 	"go.yaml.in/yaml/v3"
 )
+
+const MaxImportBytes = 1 << 20
 
 type Export struct {
 	Version   int        `json:"version"`
@@ -54,6 +57,9 @@ func (s Store) Export(ctx context.Context, user auth.User) (Export, error) {
 func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts, error) {
 	var payload Export
 	var counts Counts
+	if len(data) > MaxImportBytes {
+		return counts, &Problem{413, "Split the import into requests of at most 1 MiB each."}
+	}
 	decoder := yaml.NewDecoder(strings.NewReader(data))
 	decoder.KnownFields(true)
 	if decoder.Decode(&payload) != nil || decoder.Decode(new(any)) != io.EOF || payload.Version != 1 {
@@ -100,5 +106,8 @@ func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts,
 		}
 		return nil
 	})
+	if err == nil && user.Admin {
+		slog.Info("catalog changed", "action", "import", "actor", user.ID, "providers", counts.Providers, "shortcuts", counts.Shortcuts)
+	}
 	return counts, err
 }
