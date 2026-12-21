@@ -146,7 +146,7 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
     } catch (err) { setError((err as Error).message) }
   }
 
-  const catalog: Catalog | undefined = data && { ...data, admin: user.admin, open: session.open, refresh }
+  const catalog: Catalog | undefined = data && { ...data, account: user.id, admin: user.admin, open: session.open, refresh }
   const navigation = <>
     <nav aria-label="Main">
       {pages.map(([key, label, Icon]) => {
@@ -192,7 +192,7 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
       {page === 'settings' && <Settings session={session} theme={theme} onTheme={onTheme} palette={palette} onPalette={onPalette}
         sound={sound} onSound={onSound} refresh={refresh} />}
       {page === 'auth' && <Authentication session={session} onSession={onSession} />}
-      {page === 'transfer' && <Transfer admin={user.admin} discovered={!!data?.shortcuts.some(s => s.source)} refresh={refresh} />}
+      {page === 'transfer' && <Transfer user={user} discovered={!!data?.shortcuts.some(s => s.source)} refresh={refresh} />}
       {page === 'api' && <Tokens mcp={session.mcp} />}
     </main>
     {notice && <div className="toast panel" role="status"><Check />{notice}</div>}

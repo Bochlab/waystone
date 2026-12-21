@@ -62,7 +62,7 @@ Send JSON with `Content-Type: application/json` on POST and PUT. Collections are
 | GET `/api/metrics` | [Aggregate operational metrics](performance.md#operational-metrics) for signed-in administrators. Disabled by default. |
 | GET `/api/discovery` | Administrators can check sync status for each configured source. Returns `[]` when disabled. |
 | GET `/api/export?format=yaml` | Download YAML or JSON for this account. Append `&parts=true` for an ordered JSON array of complete version 1 file strings from one snapshot. |
-| POST `/api/import?preview=true` | Check one file in a read-only snapshot. Returns `providers` and `shortcuts` counts, or the first conflict. |
+| POST `/api/import/preview` | Check one file in a read-only snapshot. Returns `providers` and `shortcuts` counts, or the first conflict. |
 | POST `/api/import` | Send `{"data":"...file contents..."}` as for preview. Checks the file again and commits it atomically. Returns counts. See [transfer rules](backup.md). |
 | GET `/healthz` and `/readyz` | Unauthenticated liveness and database readiness |
 
@@ -72,7 +72,7 @@ Shortcut lists and searches return up to 500 items by default. Set `limit` from 
 
 An account can have 1,000 personal shortcuts. Existing entries above the limit remain editable. New personal shortcuts and moves into the personal directory return 409 at the limit. Shared and discovered shortcuts are separate.
 
-The server enforces same-origin browser writes. The encoded JSON body is limited to 128 KiB, or 1 MiB for imports. Larger requests return 413. Only one import runs at a time. A busy import or a sign-in rate limit returns 429 with `Retry-After` in seconds. An unrecognized hostname returns 421. See [network access](deployment.md#network-access).
+The server enforces same-origin browser writes. The encoded JSON body is limited to 128 KiB, or 1 MiB for imports. Larger requests return 413. Use the dedicated preview path to check a file. Older servers ignore unknown query parameters on `POST /api/import` and commit the file. Only one import or preview runs at a time. A busy import or a sign-in rate limit returns 429 with `Retry-After` in seconds. An unrecognized hostname returns 421. See [network access](deployment.md#network-access).
 
 Provider fields are `key`, `name`, `enabled` and `template`. Leave the template empty for suggestions or use an HTTP(S) search URL containing `{q}`. A shortcut takes `provider` (key), `keyword`, `name`, `url`, optional `category`, string arrays `aliases` and `tags`, and booleans `personal` and `favorite`. The server assigns `id` and `uses`. Keywords, aliases and provider keys use 1–64 ASCII letters, digits, dots, underscores and hyphens, starting with a letter or digit. They are saved lowercase. Use at most 20 tags and 20 aliases. Names are at most 120 bytes, categories and tags 64 bytes, URLs and queries 4096 bytes. URL placeholders can only appear after the host. [Template examples](shortcuts.md#url-parameters).
 
@@ -82,7 +82,7 @@ For an unfiltered walk, use `?limit=500&after=LAST_ID` instead of an offset afte
 
 `GET /api/session` returns `setupRequired`, `setupKeyRequired`, `open`, `anonymous`, `oidc`, `mcp` and either a `user` or `null`. The user has `id`, `username`, `admin`, `owner`, `local` and `suspended` fields. Administrators also receive `oidcRedirectURI` when a public origin is configured. In open mode, visitors have owner access. Anonymous resolution grants access only to shared destinations and provider fallbacks, without suggestions.
 
-Signed-in sessions include an opaque `directoryRevision`. The dashboard compares this value and the account ID with its in-memory directory when the tab returns. It always checks the current session. A restart, eviction or relevant write requires a fresh fetch. The dashboard sends `X-Waystone-Account` with directory requests to reject pages for a different account (409). This optional consistency check never grants access.
+Signed-in sessions include an opaque `directoryRevision`. The dashboard compares this value and the account ID with its in-memory directory when the tab returns. It always checks the current session. A restart, eviction or relevant write requires a fresh fetch. The dashboard sends `X-Waystone-Account` with directory loads, edits and transfers to reject requests for a different account (409). This optional consistency check never grants access.
 
 Use a same-origin browser session for account management. API tokens cannot change accounts or issue new tokens.
 

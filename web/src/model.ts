@@ -95,6 +95,7 @@ export function commandPath(command: string, providers: Provider[]) {
 }
 
 export interface Catalog {
+  account: string
   shortcuts: Shortcut[]
   providers: Provider[]
   admin: boolean

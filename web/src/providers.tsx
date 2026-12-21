@@ -71,7 +71,7 @@ function ProviderEditor({ initial, close, catalog }: {
     <Form onSave={async data => {
       await api(path, existing ? 'PUT' : 'POST', {
         key, name: data.get('name'), template: data.get('template'), enabled: data.has('enabled'),
-      })
+      }, { account: catalog.account })
       catalog.refresh(existing ? 'Provider updated' : 'Provider created')
       close()
     }}>
@@ -104,7 +104,7 @@ function ProviderEditor({ initial, close, catalog }: {
     {existing && remove && <Confirm title="Delete provider?" close={() => setRemove(false)}
       message={'This will stop searches under ' + existing.key + '. Move or delete all shortcuts under this provider first.'}
       action={async () => {
-        await api(path, 'DELETE')
+        await api(path, 'DELETE', undefined, { account: catalog.account })
         catalog.refresh('Provider deleted')
         close()
       }} />}

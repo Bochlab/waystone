@@ -94,6 +94,7 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	r.Put("/api/shortcuts/{id}/favorite", s.private(s.favorite))
 	r.Get("/api/export", s.private(s.export))
 	r.Post("/api/import", s.private(s.importData))
+	r.Post("/api/import/preview", s.private(s.importData))
 	if cfg.Metrics {
 		r.Get("/api/metrics", s.protectedAdmin(func(w http.ResponseWriter, _ *http.Request, _ auth.Session) {
 			respond(w, s.report(syncer), nil)
@@ -120,7 +121,7 @@ func headers(next http.Handler) http.Handler {
 				return
 			}
 			limit := int64(128 << 10)
-			if r.URL.Path == "/api/import" {
+			if r.URL.Path == "/api/import" || r.URL.Path == "/api/import/preview" {
 				limit = catalog.MaxImportBytes
 				if r.ContentLength > limit {
 					httpjson.Error(w, 413, "Split the import into requests of at most 1 MiB each.")
@@ -353,11 +354,9 @@ func (s server) importData(w http.ResponseWriter, r *http.Request, user auth.Use
 	if !httpjson.Read(w, r, &input) {
 		return
 	}
-	if q := r.URL.Query(); q.Has("preview") {
-		if q.Get("preview") != "true" {
-			httpjson.Error(w, 400, "Use preview=true to check a file without importing it.")
-			return
-		}
+	// A separate route makes a preview safe even against older servers
+	// that ignore query parameters and commit every POST to /api/import.
+	if r.URL.Path == "/api/import/preview" {
 		counts, err := s.store.PreviewImport(r.Context(), user, input.Data)
 		if err != nil {
 			p := safeError(err)
@@ -365,6 +364,10 @@ func (s server) importData(w http.ResponseWriter, r *http.Request, user auth.Use
 			return
 		}
 		respond(w, counts, nil)
+		return
+	}
+	if r.URL.Query().Has("preview") {
+		httpjson.Error(w, 400, "Use /api/import/preview to check a file without importing it.")
 		return
 	}
 	result, err := s.store.Import(r.Context(), user, input.Data)

@@ -300,7 +300,8 @@ function download(data: string, filename: string) {
   URL.revokeObjectURL(link.href)
 }
 
-export function Transfer({ admin, discovered, refresh }: { admin: boolean, discovered: boolean, refresh: (notice: string) => void }) {
+export function Transfer({ user, discovered, refresh }: { user: User, discovered: boolean, refresh: (notice: string) => void }) {
+  const { admin, id: account } = user
   const [files, setFiles] = useState<{ format: string, parts: string[] }>()
   const [preview, setPreview] = useState<{ data: string, counts: Counts }>()
   const [imported, setImported] = useState('')
@@ -311,7 +312,7 @@ export function Transfer({ admin, discovered, refresh }: { admin: boolean, disco
       <Form onSave={async data => {
         setFiles(undefined)
         const format = String(data.get('format'))
-        const parts = await api<string[]>('export?parts=true&format=' + format)
+        const parts = await api<string[]>('export?parts=true&format=' + format, 'GET', undefined, { account })
         if (parts.length === 1) download(parts[0], 'waystone.' + format)
         else setFiles({ format, parts })
       }}>
@@ -339,7 +340,7 @@ export function Transfer({ admin, discovered, refresh }: { admin: boolean, disco
         setImported('')
         if (preview) {
           setPreview(undefined)
-          const counts = await api<Counts>('import', 'POST', { data: preview.data })
+          const counts = await api<Counts>('import', 'POST', { data: preview.data }, { account })
           setImported('Imported ' + summary(counts))
           refresh('Import complete')
           return
@@ -350,7 +351,7 @@ export function Transfer({ admin, discovered, refresh }: { admin: boolean, disco
         if (file.size > maxBytes) throw new Error(sizeError)
         const body = { data: await file.text() }
         if (new TextEncoder().encode(JSON.stringify(body)).length > maxBytes) throw new Error(sizeError)
-        const counts = await api<Counts>('import?preview=true', 'POST', body)
+        const counts = await api<Counts>('import/preview', 'POST', body, { account })
         setPreview({ ...body, counts })
       }}>
         <label>JSON or YAML file

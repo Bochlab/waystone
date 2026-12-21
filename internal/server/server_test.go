@@ -111,9 +111,13 @@ func exercise(t *testing.T, dsn string) {
 	request("POST", "/api/setup", `{"username":"`+strings.Repeat("a", 128<<10)+`"}`, 413)
 	request("POST", "/api/setup", `{"username":"admin","password":"local-test-pass","anonymous":true}`, 204)
 	request("POST", "/api/import", `{"data":"`+strings.Repeat(" ", catalog.MaxImportBytes)+`"}`, 413)
-	request("POST", "/api/import?preview=false", `{"data":"version: 1"}`, 400)
+	request("POST", "/api/import?preview=true", `{"data":"version: 1"}`, 400)
 	request("POST", "/api/import", `{"data":"version: 1"}`, 200)
+	request("POST", "/api/import/preview", `{"data":"version: 1`+strings.Repeat(" ", 129<<10)+`"}`, 200)
 	account = "different-account"
+	get("/api/export?parts=true", 409)
+	request("POST", "/api/import", `{"data":"version: 1"}`, 409)
+	request("POST", "/api/shortcuts", "{}", 409)
 	get("/api/shortcuts", 409)
 	account = ""
 	dbName := "SQLite"
@@ -198,7 +202,7 @@ func exercise(t *testing.T, dsn string) {
 			t.Fatal("wrong export visibility")
 		}
 		body, _ := json.Marshal(map[string]string{"data": parts[0]})
-		if detail := request("POST", "/api/import?preview=true", string(body), 409); !strings.Contains(detail, "go/nas") {
+		if detail := request("POST", "/api/import/preview", string(body), 409); !strings.Contains(detail, "go/nas") {
 			t.Fatal("missing import conflict")
 		}
 	}

@@ -58,7 +58,7 @@ function ShortcutEditor({ item, catalog, close, favorite }: {
         category: String(data.get('category')).trim(),
         tags: String(data.get('tags')).split(lineTags ? '\n' : ',').map(t => t.trim()).filter(Boolean),
         personal, favorite: data.has('favorite'),
-      })
+      }, { account: catalog.account })
       catalog.refresh(item ? 'Shortcut updated' : 'Shortcut created')
       close()
     }}>
@@ -113,7 +113,7 @@ function ShortcutEditor({ item, catalog, close, favorite }: {
     {remove && item && <Confirm title="Delete shortcut?" close={() => setRemove(false)}
       message={'This permanently removes ' + item.provider + ' ' + item.keyword + ' and its aliases.'}
       action={async () => {
-        await api(path, 'DELETE')
+        await api(path, 'DELETE', undefined, { account: catalog.account })
         catalog.refresh('Shortcut deleted')
         close()
       }} />}
@@ -189,7 +189,7 @@ function ShortcutList({ catalog, items, edit }: ListProps) {
   async function toggle(s: Shortcut) {
     setError('')
     try {
-      await api('shortcuts/' + s.id + '/favorite', 'PUT', { favorite: !s.favorite })
+      await api('shortcuts/' + s.id + '/favorite', 'PUT', { favorite: !s.favorite }, { account: catalog.account })
       catalog.refresh(s.favorite ? 'Removed from favorites' : 'Added to favorites')
     } catch (err) {
       setError((err as Error).message)
@@ -235,7 +235,7 @@ function ShortcutList({ catalog, items, edit }: ListProps) {
     {remove && <Confirm title="Remove unavailable shortcut?" submit="Remove" close={() => setRemove(null)}
       message={'Remove ' + remove.name + ' (' + remove.provider + ' ' + remove.keyword + ') for everyone? Its favorites and usage count will be lost.'}
       action={async () => {
-        await api('shortcuts/' + remove.id, 'DELETE')
+        await api('shortcuts/' + remove.id, 'DELETE', undefined, { account: catalog.account })
         setRemove(null)
         catalog.refresh('Shortcut removed')
       }} />}
