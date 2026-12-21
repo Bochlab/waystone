@@ -18,7 +18,7 @@ curl -sS -o /dev/null -w 'status=%{response_code} dns=%{time_namelookup} connect
 
 ## Visit counts
 
-A hit reads the current account, provider and shortcut from the database. No destination cache is needed. One worker batches usage increments by provider and shortcut ID for 25 ms. It commits both counters together and drains pending visits on graceful shutdown. Counts and usage rankings may lag briefly. Previews never enqueue a visit.
+A hit reads the current account, provider and shortcut from the database. No destination cache is needed. One worker batches usage increments by provider and shortcut ID for 25 ms. It commits both counters together and drains pending visits on graceful shutdown. Counts and usage rankings may lag briefly. If a shortcut is deleted before accounting, neither counter receives that visit. Previews never enqueue a visit.
 
 A crash, failed transaction or overload can lose counts. Up to 1,024 distinct pairs can wait while a batch writes. Additional pairs are dropped until space is available. The worker uses a one-second database context and emits at most one generic warning per minute. A slow driver can outlast that deadline. Lookups never wait for a counter result. Database read errors still fail the request.
 

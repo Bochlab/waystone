@@ -318,6 +318,29 @@ func BenchmarkResolve(b *testing.B) {
 	}
 }
 
+func TestDeleteDuringVisit(t *testing.T) {
+	s := testStore(t, true)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	item, err := s.SaveShortcut(ctx, admin, "", Shortcut{Provider: "go", Keyword: "temp", Name: "Temporary", URL: "https://example.org/"})
+	check(t, err)
+	tx, err := s.DB.Write.BeginTx(ctx, nil)
+	check(t, err)
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, "DELETE FROM shortcuts WHERE id=$1", item.ID)
+	check(t, err)
+	_, err = s.Resolve(ctx, guest, "go", "temp", true)
+	check(t, err)
+	waitForBlocked(t, ctx, tx)
+	check(t, tx.Commit())
+	s.WaitForVisits()
+	ps, err := s.Providers(ctx)
+	check(t, err)
+	if s.VisitFailures() != 0 || ps[0].Uses != 0 {
+		t.Fatalf("deletion caused %d failures, provider uses %d", s.VisitFailures(), ps[0].Uses)
+	}
+}
+
 func TestVisitCapacity(t *testing.T) {
 	s := NewStore(nil)
 	s.visits.running = true // Hold the batch without starting a database worker.

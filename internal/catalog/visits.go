@@ -63,8 +63,7 @@ func (s Store) writeVisits() {
 			for key, n := range batch {
 				// Lock the provider first, matching the order of cascading renames.
 				var uses int64
-				err := tx.QueryRowContext(ctx, `UPDATE providers SET uses=uses+$1 WHERE id=$2
- AND ($3='' OR EXISTS (SELECT 1 FROM shortcuts WHERE id=$3)) RETURNING uses`, n, key.provider, key.shortcut).Scan(&uses)
+				err := tx.QueryRowContext(ctx, "UPDATE providers SET uses=uses+$1 WHERE id=$2 RETURNING uses", n, key.provider).Scan(&uses)
 				if err == sql.ErrNoRows {
 					continue
 				}
@@ -73,6 +72,10 @@ func (s Store) writeVisits() {
 				}
 				if key.shortcut != "" {
 					err = tx.QueryRowContext(ctx, "UPDATE shortcuts SET uses=uses+$1 WHERE id=$2 RETURNING uses", n, key.shortcut).Scan(&uses)
+					if err == sql.ErrNoRows {
+						// The shortcut was deleted. Undo its increment without losing the rest of the batch.
+						_, err = tx.ExecContext(ctx, "UPDATE providers SET uses=uses-$1 WHERE id=$2", n, key.provider)
+					}
 					if err != nil {
 						return err
 					}
