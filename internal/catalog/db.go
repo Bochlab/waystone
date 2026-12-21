@@ -13,7 +13,7 @@ import (
 
 	"github.com/bochlab/waystone/internal/auth"
 	"github.com/jackc/pgx/v5/pgconn"
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5/stdlib"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -54,6 +54,17 @@ var migrations = [][]string{
 	{`CREATE INDEX shortcuts_owner ON shortcuts(owner)`},
 	auth.UsernameMigration,
 	auth.SuspensionMigration,
+}
+
+func (s Store) Engine() string {
+	switch s.DB.Driver().(type) {
+	case *sqlite.Driver:
+		return "SQLite"
+	case *stdlib.Driver:
+		return "PostgreSQL"
+	default:
+		return "unknown"
+	}
 }
 
 func Open(ctx context.Context, dir, dsn string) (*sql.DB, error) {

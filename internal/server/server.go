@@ -2,7 +2,6 @@
 package server
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,7 +11,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/bochlab/waystone/internal/auth"
 	"github.com/bochlab/waystone/internal/catalog"
@@ -53,9 +51,7 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	r.Use(headers, hosts.check, http.NewCrossOriginProtection().Handler)
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-		defer cancel()
-		if store.DB.PingContext(ctx) != nil {
+		if !s.ready(r.Context()) {
 			w.WriteHeader(503)
 			return
 		}
@@ -77,6 +73,9 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	accounts.Routes(r)
 	r.Get("/s/{provider}", s.resolve)
 	r.Get("/api/resolve", s.resolve)
+	r.Get("/api/diagnostics", s.protectedAdmin(func(w http.ResponseWriter, r *http.Request, session auth.Session) {
+		respond(w, map[string]string{"summary": s.diagnostics(r.Context(), cfg, session, syncer.Status())}, nil)
+	}))
 	r.Get("/api/discovery", s.private(func(w http.ResponseWriter, _ *http.Request, user auth.User) {
 		if !user.Admin {
 			httpjson.Error(w, 403, "Administrator access required.")

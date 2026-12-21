@@ -8,7 +8,7 @@ import { palettes, themes, type Theme } from './preferences'
 import { Alert, Button, Confirm, CopyField, Dialog, Form } from './ui'
 
 interface Preferences {
-  user: User
+  session: Session
   theme: Theme
   onTheme: (theme: Theme) => void
   palette: string
@@ -18,7 +18,8 @@ interface Preferences {
   refresh: (notice: string) => void
 }
 
-export function Settings({ user, theme, onTheme, palette, onPalette, sound, onSound, refresh }: Preferences) {
+export function Settings({ session, theme, onTheme, palette, onPalette, sound, onSound, refresh }: Preferences) {
+  const user = session.user!
   const [changed, setChanged] = useState(0)
   return <>
     <section className="panel stack">
@@ -61,8 +62,24 @@ export function Settings({ user, theme, onTheme, palette, onPalette, sound, onSo
       <p>Manage <a href="#auth">authentication and users</a>, set each provider’s <a href="#providers">fallback behavior</a> or <a href="#transfer">transfer data</a>.</p>
     </section>}
     {user.admin && <Discovery refresh={refresh} />}
+    {user.admin && !session.open && <Diagnostics />}
     <a href="/licenses.txt" target="_blank" rel="noreferrer">Third-party licenses ↗</a>
   </>
+}
+
+function Diagnostics() {
+  const [summary, setSummary] = useState('')
+  return <section className="panel stack">
+    <h2><Shield />Diagnostics</h2>
+    <p>Review the summary before sharing. It includes sign-in methods and discovery status. Nothing is sent automatically.</p>
+    <Form onSave={async () => {
+      const result = await api<{ summary: string }>('diagnostics')
+      setSummary(result.summary)
+    }}>
+      <div><Button type="submit" variant="outline">{summary ? 'Refresh diagnostics' : 'Show diagnostics'}</Button></div>
+      {summary && <CopyField label="Diagnostics summary" multiline value={summary} />}
+    </Form>
+  </section>
 }
 
 function useRows<T>(path: string) {

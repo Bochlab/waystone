@@ -149,7 +149,7 @@ bearer_token_env_var = "WAYSTONE_TOKEN"`
   await expect(snippet).toHaveText(codex, { useInnerText: true })
   await expect(snippet.locator('span').first()).toBeVisible()
   await page.evaluate(() => {
-    Object.defineProperty(navigator, 'clipboard', { value: {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
       writeText: async (text: string) => { document.body.dataset.copied = text },
     } })
   })
@@ -194,6 +194,27 @@ bearer_token_env_var = "WAYSTONE_TOKEN"`
   await expect(page.getByText('openid profile email')).toBeVisible()
   await go('Settings')
   await expect(page.getByRole('heading', { name: 'Discovery' })).toBeVisible()
+  async function checkDiagnostics() {
+    await button('Show diagnostics').click()
+    const summary = field('Diagnostics summary')
+    await expect(summary).toHaveValue(/Database SQLite \(ready\)/)
+    const text = await summary.inputValue()
+    expect(text).not.toMatch(/ws_|http|owner|reader|127\.0\.0\.1/)
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        writeText: async (value: string) => { document.body.dataset.copied = value },
+      } })
+    })
+    const copy = button('Copy Diagnostics summary')
+    await copy.click()
+    await expect(page.locator('body')).toHaveAttribute('data-copied', text)
+    await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: undefined }) })
+    await copy.click()
+    await expect(page.getByText('Use your device’s copy command.')).toBeVisible()
+    await expect(summary).toBeFocused()
+    expect(await summary.evaluate((e: HTMLTextAreaElement) => e.value.slice(e.selectionStart, e.selectionEnd))).toBe(text)
+  }
+  await checkDiagnostics()
   await page.getByText('Docker labels and Kubernetes annotations').click()
   await expect(example).toContainText('waystone.keyword: photos')
   await button('Kubernetes').click()
@@ -204,6 +225,7 @@ bearer_token_env_var = "WAYSTONE_TOKEN"`
   await button('Modern dark').click()
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
+  await checkDiagnostics()
   await expect(button('Sound effects')).toHaveAttribute('aria-pressed','false')
   // A background sync can change the directory while Settings is open.
   const managed = { ...(await saved.json())[0], source: 'kubernetes' }

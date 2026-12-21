@@ -2,6 +2,12 @@
 
 Use the [latest stable release](https://github.com/Bochlab/waystone/releases/latest). [Report security concerns privately](https://github.com/Bochlab/waystone/security/advisories/new), including on older versions. Remove credentials, URLs, search terms and identifying details.
 
+## Collect diagnostics
+
+Sign in as an administrator, open **Settings → Diagnostics** and choose **Show diagnostics**. Review the version, database engine and readiness, sign-in methods, MCP setting and discovery status. The last successful discovery times are UTC and reset on restart. A custom build may show `dev`. Choose **Copy Diagnostics summary** or use your device’s copy command on the selected text if the clipboard is unavailable. Nothing is submitted automatically.
+
+This view requires a working authenticated session and is unavailable in open mode. If the database cannot authenticate you, use `waystone version` on the host and check `/readyz`. For a browser issue include the browser version and installation method separately. For slow lookups, collect [timings with a synthetic shortcut](performance.md#investigate-a-slow-lookup). Leave out addresses, credentials, account names, real queries, raw configuration and logs.
+
 ## Proposed maintenance scope
 
 Maintainers still need to approve the supported window, backport criteria and retirement process below. There is no promised response time or long-term support period.

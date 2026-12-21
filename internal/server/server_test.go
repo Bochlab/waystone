@@ -100,6 +100,7 @@ func exercise(t *testing.T, dsn string) {
 	}
 	get("/api/discovery", 401)
 	get("/api/metrics", 401)
+	get("/api/diagnostics", 401)
 	get("/api/shortcuts", 401)
 	if !strings.HasPrefix(get("/s/go?q=nas", 302), "/?next=") {
 		t.Fatal("missing login return")
@@ -111,6 +112,16 @@ func exercise(t *testing.T, dsn string) {
 	request("POST", "/api/import", `{"data":"`+strings.Repeat(" ", catalog.MaxImportBytes)+`"}`, 413)
 	request("POST", "/api/import?preview=false", `{"data":"version: 1"}`, 400)
 	request("POST", "/api/import", `{"data":"version: 1"}`, 200)
+	dbName := "SQLite"
+	if dsn != "" {
+		dbName = "PostgreSQL"
+	}
+	info := get("/api/diagnostics", 200)
+	for _, text := range []string{"Database " + dbName + " (ready)", "Local sign-in true", "Anonymous resolution true", "MCP true", "OpenID Connect false", "Discovery disabled"} {
+		if !strings.Contains(info, text) {
+			t.Fatal("missing diagnostic field", text)
+		}
+	}
 	if strings.TrimSpace(get("/api/discovery", 200)) != "[]" {
 		t.Fatal("disabled discovery should return an empty list")
 	}
@@ -224,6 +235,7 @@ func exercise(t *testing.T, dsn string) {
 	request("POST", "/api/login", member, 204)
 	get("/api/discovery", 403)
 	get("/api/metrics", 403)
+	get("/api/diagnostics", 403)
 	request("POST", "/api/logout", "{}"+strings.Repeat(" ", 128<<10), 413)
 	request("POST", "/api/logout", `{"unexpected":true}`, 400)
 	get("/api/shortcuts", 200)
@@ -403,6 +415,25 @@ func TestOperationalAccess(t *testing.T) {
 	h := app(Config{Metrics: true})
 	check(h, "POST", "/api/setup", `{"open":true}`, 204)
 	check(h, "GET", "/api/metrics", "", 403)
+	check(h, "GET", "/api/diagnostics", "", 403)
+	s := server{store: catalog.NewStore(db)}
+	const secret = "private.example.org"
+	sources := []discovery.Status{
+		{Source: "docker", State: "error", LastSync: time.Unix(1, 0)},
+		{Source: "kubernetes", State: secret},
+		{Source: secret},
+	}
+	session := auth.Session{OIDC: true, OIDCRedirectURI: secret, User: &auth.User{ID: secret, Username: secret}}
+	text := s.diagnostics(t.Context(), Config{BaseURL: secret, Version: secret}, session, sources)
+	if strings.Contains(text, secret) || !strings.Contains(text, "Waystone dev") || !strings.Contains(text, "OpenID Connect true") || !strings.Contains(text, "docker discovery error, last success 1970-01-01T00:00:01Z") || !strings.Contains(text, "kubernetes discovery unknown, last success none since startup") {
+		t.Fatal("unsafe or incomplete diagnostics")
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(s.diagnostics(t.Context(), Config{Version: "0.2.2"}, session, nil), "Waystone 0.2.2\nDatabase SQLite (unavailable)") {
+		t.Fatal("missing release version or readiness failure")
+	}
 }
 
 func TestImportAdmission(t *testing.T) {
