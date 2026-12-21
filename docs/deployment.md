@@ -18,7 +18,7 @@ docker run -d --name waystone --restart unless-stopped \
   -p 127.0.0.1:8080:8080 -v waystone-data:/data waystone:local
 ```
 
-The image runs as UID/GID 65532. A new named volume inherits the image's directory ownership. For a bind mount, create a dedicated writable directory for that user. Compose uses its own project-scoped volume. Switching between the examples without reusing your existing volume starts a separate installation.
+The image runs as UID/GID 65532. A new named volume inherits the image's directory ownership. For a bind mount, create a dedicated writable directory for that user with mode `0700`. Compose uses its own project-scoped volume. Switching between the examples without reusing your existing volume starts a separate installation.
 
 ### Configuration
 

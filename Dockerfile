@@ -23,7 +23,7 @@ FROM scratch
 LABEL org.opencontainers.image.source="https://github.com/bochlab/waystone"
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /usr/share/doc/ca-certificates/copyright /usr/share/doc/ca-certificates/copyright
-COPY --from=build --chown=65532:65532 /data /data
+COPY --from=build --chown=65532:65532 --chmod=0700 /data /data
 COPY --from=build /waystone /waystone
 USER 65532:65532
 ENV WAYSTONE_DATA=/data TMPDIR=/data
