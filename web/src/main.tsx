@@ -51,18 +51,21 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
     const controller = new AbortController()
     const { signal } = controller
     async function load() {
-      // App checks the initial session. Another tab can change it between refreshes.
+      const [providers, shortcuts] = await Promise.allSettled([
+        api<Provider[]>('providers', 'GET', undefined, signal), loadShortcuts(signal),
+      ])
+      if (signal.aborted) return
+      // App checks the initial session. On refresh, check after the last page
+      // and even on a failed load so an account switch also clears old drafts.
       if (revision > 0) {
         const current = await api<Session>('session', 'GET', undefined, signal)
         if (signal.aborted) return
         onSession(current)
         if (current.user?.id !== user.id) return
       }
-      const [providers, shortcuts] = await Promise.all([
-        api<Provider[]>('providers', 'GET', undefined, signal), loadShortcuts(signal),
-      ])
-      if (signal.aborted) return
-      setData({ providers, shortcuts })
+      if (providers.status === 'rejected') throw providers.reason
+      if (shortcuts.status === 'rejected') throw shortcuts.reason
+      setData({ providers: providers.value, shortcuts: shortcuts.value })
       setError('')
     }
     load().catch(err => { if (!signal.aborted) setError(err.message) })

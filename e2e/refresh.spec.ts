@@ -57,6 +57,18 @@ test('a refresh keeps a draft for its author and discards it on sign-out', async
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
+test('a switch while shortcuts are loading cannot publish the directory under the old name', async ({ page }) => {
+  const state = await directory(page)
+  await page.getByRole('button', { name: 'Edit Photos' }).click()
+  await page.route('**/api/shortcuts?*', route => {
+    state.user = member
+    return route.fallback()
+  }, { times: 1 })
+  await returnToTab(page)
+  await expect(page.getByText('Alex', { exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
 test('a provider rename clears the obsolete filter when the tab refreshes', async ({ page }) => {
   const state = await directory(page)
   const provider = page.getByLabel('Filter by provider')
