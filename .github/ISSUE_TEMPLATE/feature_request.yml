@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest a way to improve Waystone.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the workflow and where you get stuck. Use example data.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How would you like Waystone to handle it?
+      description: A sample address-bar command or a sketch can help.

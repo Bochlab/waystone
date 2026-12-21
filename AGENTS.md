@@ -1,7 +1,16 @@
-# Waystone contributor notes
+# Working on Waystone
 
-Start with docs/PLAN.md, docs/PROGRESS.md and docs/DECISIONS.md. Keep them current as you work.
-The server embeds web/dist. Run npm ci, npm test and npm run build in web before running go test ./... and go build -o waystone . at the root.
-Use only a disposable database for WAYSTONE_TEST_DATABASE_URL. Never commit databases, credentials or local environment files. Keep browser tests local. Do not change live infrastructure or publish releases without permission.
+Waystone turns browser searches into redirects. Keep the default install usable with a single executable and a writable directory. A successful address-bar lookup should require one request to Waystone and no client-side JavaScript.
 
-Use the ctx7 CLI outside the sandbox for current library, SDK, framework, CLI and service documentation, even for familiar tools. Resolve first with npx ctx7@latest library "Official name" "specific question" unless given an explicit /org/project ID. Choose the most relevant high-quality match. Fetch npx ctx7@latest docs /org/project "one concept" (use the resolved version ID for version-specific work). At most three commands per question. Keep queries free of secrets. Retry network errors outside the sandbox. For quota errors inform the user and suggest npx ctx7@latest login or CONTEXT7_API_KEY. This does not apply to general programming or library-independent refactoring, review and debugging.
+## Where behavior belongs
+
+- `internal/catalog` owns keyword resolution, URL expansion, permissions on shortcuts and storage. Browser redirects, REST and MCP share these rules. A preview must never increment a visit counter.
+- `internal/auth` owns identity, sessions, OIDC and API tokens. Keep personal shortcuts private and test changes as both a regular user and an administrator.
+- `internal/server` connects HTTP and MCP to the catalog. When changing a request or response, check `web/src/model.ts` and [the API guide](docs/api.md).
+- `web/src` serves both themes. Share interaction logic and check Materia and Modern at phone and desktop widths. `site/` is the separate public demo and uses only example data.
+
+## Verification
+
+Build `web/dist` before running the Go suite. Go embeds those files at compile time, so rebuild the binary before testing UI changes with Playwright.
+
+Use the [development and test commands](CONTRIBUTING.md#local-development) for the affected paths. Cover database changes on SQLite and a disposable PostgreSQL database. Keep examples and test fixtures free of credentials and real network addresses.
