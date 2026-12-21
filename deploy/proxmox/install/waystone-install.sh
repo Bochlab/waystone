@@ -13,10 +13,10 @@ setting_up_container
 network_check
 update_os
 
-fetch_and_deploy_gh_release "waystone" "bochlab/waystone" "prebuild" "latest" "/opt/waystone" "waystone_linux_$(arch_resolve "amd64" "arm64").tar.gz"
+fetch_and_deploy_gh_release "waystone" "bochlab/waystone" "prebuild" "latest" "/opt/waystone" "waystone_linux_$(arch_resolve).tar.gz"
 
 msg_info "Configuring Waystone"
-systemd-sysusers --inline 'u! waystone - "Waystone" /var/lib/waystone /usr/sbin/nologin'
+$STD systemd-sysusers --inline 'u! waystone - "Waystone" /var/lib/waystone /usr/sbin/nologin'
 install -m 0755 /opt/waystone/waystone /usr/local/bin/waystone
 install -d -m 0700 /etc/waystone
 if [[ ! -e /etc/waystone/waystone.env ]]; then

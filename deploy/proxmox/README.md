@@ -1,15 +1,21 @@
-# Proxmox VE Community Scripts
+# Proxmox VE helper
 
-This is a **submission draft** for [DevScripts](https://github.com/community-scripts/DevScripts). Use the [Debian LXC installer](../../docs/proxmox.md) for a working installation. Running this draft directly can leave an unfinished container because the upstream installer is not yet available.
+Use the [host command](../../docs/proxmox.md#quick-install) to create a Waystone LXC. Bochlab maintains this helper. It uses the [Community Scripts engine](https://github.com/community-scripts/core) and is independent of the official catalog.
+
+The [launcher](../proxmox.sh) sets the scripts directory and pins the tested engine revision. This keeps the standard wizard, source confirmation, storage selection and guest `update` command. Running the CT file by itself would look for an unpublished installer in DevScripts.
 
 | File | Purpose | Upstream template |
 | --- | --- | --- |
 | [ct/waystone.sh](ct/waystone.sh) | Container defaults and updates | [CT](https://community-scripts.org/docs/contribution/templates_ct/appname) |
-| [install/waystone-install.sh](install/waystone-install.sh) | Native binary and systemd service | [Installer](https://community-scripts.org/docs/contribution/templates_install/appname-install) |
-| [json/waystone.json](json/waystone.json) | Catalog listing and requirements | [Metadata](https://community-scripts.org/docs/contribution/templates_json/appname) |
+| [install/waystone-install.sh](install/waystone-install.sh) | Release download, setup key and systemd service | [Installer](https://community-scripts.org/docs/contribution/templates_install/appname-install) |
+| [json/waystone.json](json/waystone.json) | Catalog entry | [Metadata](https://community-scripts.org/docs/contribution/templates_json/appname) |
 
-## Before submission
+## Maintenance
 
-1. Check the [eligibility criteria](https://community-scripts.org/docs/contribution/contributing) and [pull request template](https://github.com/community-scripts/DevScripts/blob/main/.github/pull_request_template.md). Disclose Codex assistance with the scripts and tests.
-2. Import the listing into the [metadata generator](https://community-scripts.org/json-generator) and check the exported category against the [DevScripts table](https://github.com/community-scripts/DevScripts/blob/main/json/metadata.json). The generator can display a different label for category `10`, Dashboards & Frontends.
-3. Copy the three files to their matching paths in a DevScripts fork. Follow the [fork testing guide](https://community-scripts.org/docs/contribution/fork_setup) on a disposable host. Verify guest creation, download, first-run setup and a redirect. Run `update` inside the guest and confirm the shortcut, counters and configuration survive. Report only architectures tested end to end.
+Test changes on a disposable Proxmox VE host. Walk through Default Install and Advanced Install, check the resulting resources and tags, finish setup and open a shortcut. Run `update` in the guest. Check that the configuration, shortcut and counter survive a restart.
+
+## Upstream submission
+
+1. Check the [current eligibility criteria](https://community-scripts.org/docs/contribution/contributing). The standard path requires six months of history, active maintenance, 1,000 GitHub stars and published release archives.
+2. Validate the listing with the [metadata generator](https://community-scripts.org/json-generator) and the [DevScripts category table](https://github.com/community-scripts/DevScripts/blob/main/json/metadata.json).
+3. Copy the three files in the table into a DevScripts fork. Follow the [fork testing guide](https://community-scripts.org/docs/contribution/fork_setup) to repeat both installation and update tests against that fork. Use the [pull request template](https://github.com/community-scripts/DevScripts/blob/main/.github/pull_request_template.md), report the platforms actually tested and disclose AI assistance.
