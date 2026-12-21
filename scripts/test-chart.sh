@@ -10,6 +10,7 @@ render() {
 
 sqlite=$(render -f deploy/examples/longhorn.values.yaml -f deploy/examples/ingress.values.yaml)
 grep -q 'kind: Ingress' <<<"$sqlite"
+grep -A1 'name: WAYSTONE_METRICS' <<<"$sqlite" | grep -q 'value: "false"'
 grep -q 'name: WAYSTONE_ALLOWED_HOSTS' <<<"$sqlite"
 grep -q 'value: "go.example.com"' <<<"$sqlite"
 grep -q 'storageClassName: "longhorn"' <<<"$sqlite"
@@ -19,7 +20,7 @@ grep -q 'serviceAccountName: default' <<<"$sqlite"
 [[ "$sqlite" != *"kind: Role"* && "$sqlite" != *"kind: ServiceAccount"* && "$sqlite" != *"WAYSTONE_KUBERNETES_"* ]]
 
 # Older releases can omit the block entirely on helm upgrade --reuse-values.
-legacy=$(render --set discovery=null,allowedHosts=null,trustedProxies=null)
+legacy=$(render --set discovery=null,allowedHosts=null,trustedProxies=null,metrics=null)
 grep -q 'serviceAccountName: default' <<<"$legacy"
 grep -q 'automountServiceAccountToken: false' <<<"$legacy"
 
@@ -37,9 +38,10 @@ existing=$(render --set persistence.existingClaim=restored)
 grep -q 'claimName: "restored"' <<<"$existing"
 [[ "$existing" != *"kind: PersistentVolumeClaim"* ]]
 
-postgres=$(render -f deploy/examples/cloudnativepg.values.yaml \
+postgres=$(render --set metrics=true -f deploy/examples/cloudnativepg.values.yaml \
   -f deploy/examples/cilium.values.yaml -f deploy/examples/authentik.values.yaml)
 grep -q 'kind: HTTPRoute' <<<"$postgres"
+grep -A1 'name: WAYSTONE_METRICS' <<<"$postgres" | grep -q 'value: "true"'
 grep -q 'value: "go.example.com"' <<<"$postgres"
 grep -q 'name: "waystone-db-app"' <<<"$postgres"
 grep -q 'key: "WAYSTONE_OIDC_CLIENT_SECRET"' <<<"$postgres"

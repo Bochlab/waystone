@@ -83,7 +83,7 @@ func run() error {
 	}
 	handler, err := server.New(accounts, store, assets, syncer, server.Config{
 		BaseURL: base, AllowedHosts: os.Getenv("WAYSTONE_ALLOWED_HOSTS"),
-		Version: version, MCP: os.Getenv("WAYSTONE_MCP") == "true",
+		Version: version, MCP: os.Getenv("WAYSTONE_MCP") == "true", Metrics: os.Getenv("WAYSTONE_METRICS") == "true",
 	})
 	if err != nil {
 		return err

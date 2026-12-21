@@ -19,11 +19,16 @@ import (
 	"github.com/bochlab/waystone/internal/testdb"
 )
 
-func exercise(t *testing.T, dsn string) {
+func clearAuthConfig(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{"WAYSTONE_OIDC_ISSUER", "WAYSTONE_OIDC_CLIENT_ID", "WAYSTONE_OIDC_CLIENT_SECRET", "WAYSTONE_SETUP_KEY"} {
+	for _, k := range []string{"WAYSTONE_OIDC_ISSUER", "WAYSTONE_OIDC_CLIENT_ID", "WAYSTONE_OIDC_CLIENT_SECRET", "WAYSTONE_SETUP_KEY", "WAYSTONE_TRUSTED_PROXIES"} {
 		t.Setenv(k, "")
 	}
+}
+
+func exercise(t *testing.T, dsn string) {
+	t.Helper()
+	clearAuthConfig(t)
 	db, err := catalog.Open(t.Context(), t.TempDir(), dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -39,7 +44,7 @@ func exercise(t *testing.T, dsn string) {
 	}
 	store := catalog.NewStore(db)
 	defer store.WaitForVisits()
-	handler, err := New(a, store, assets, &discovery.Service{}, Config{Version: "test", MCP: true})
+	handler, err := New(a, store, assets, &discovery.Service{}, Config{Version: "test", MCP: true, Metrics: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,6 +99,7 @@ func exercise(t *testing.T, dsn string) {
 		t.Fatal("missing frontend asset")
 	}
 	get("/api/discovery", 401)
+	get("/api/metrics", 401)
 	get("/api/shortcuts", 401)
 	if !strings.HasPrefix(get("/s/go?q=nas", 302), "/?next=") {
 		t.Fatal("missing login return")
@@ -217,6 +223,7 @@ func exercise(t *testing.T, dsn string) {
 	}
 	request("POST", "/api/login", member, 204)
 	get("/api/discovery", 403)
+	get("/api/metrics", 403)
 	request("POST", "/api/logout", "{}"+strings.Repeat(" ", 128<<10), 413)
 	request("POST", "/api/logout", `{"unexpected":true}`, 400)
 	get("/api/shortcuts", 200)
@@ -301,6 +308,30 @@ func exercise(t *testing.T, dsn string) {
 	if _, err := db.Exec(fault); err != nil {
 		t.Fatal(err)
 	}
+	readMetrics := func() report {
+		t.Helper()
+		data := get("/api/metrics", 200)
+		for _, secret := range []string{token, "reader", "private", "storage", "local", "files", "https", "http://", "ws_"} {
+			if strings.Contains(data, secret) {
+				t.Fatal("sensitive data in metrics")
+			}
+		}
+		var m report
+		if err := json.Unmarshal([]byte(data), &m); err != nil {
+			t.Fatal(err)
+		}
+		for _, totals := range []lookups{m.Navigation, m.Preview} {
+			var sum uint64
+			for _, n := range totals.Latency {
+				sum += n
+			}
+			if sum != totals.Errors+totals.Hits+totals.Misses || len(m.BoundsMS) != len(totals.Latency)-1 {
+				t.Fatal("incorrect latency histogram")
+			}
+		}
+		return m
+	}
+	before := readMetrics()
 	var log bytes.Buffer
 	defer slog.SetDefault(slog.Default())
 	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
@@ -324,11 +355,54 @@ func exercise(t *testing.T, dsn string) {
 	if strings.Count(log.String(), "Visit counts lost") != 1 || strings.Contains(log.String(), "private_") || strings.Contains(log.String(), "storage.local") || strings.Contains(log.String(), "files") {
 		t.Fatal("expected one redacted warning")
 	}
+	get("/s/go?q=no-such-keyword", 200)
+	get("/api/resolve?provider=unknown&q=anything", 200)
 	if _, err := db.Exec("ALTER TABLE keywords RENAME TO offline_keywords"); err != nil {
 		t.Fatal(err)
 	}
 	get("/s/go?q=files", 500)
+	get("/api/resolve?provider=go&q=files", 500)
+	after := readMetrics()
+	if after.CounterFailures != 2 || after.Database.Limit != db.Stats().MaxOpenConnections ||
+		after.Navigation.Hits != before.Navigation.Hits+2 || after.Navigation.Errors != before.Navigation.Errors+1 ||
+		after.Preview.Hits != before.Preview.Hits+2 || after.Preview.Errors != before.Preview.Errors+1 ||
+		after.Navigation.Misses != before.Navigation.Misses+1 || after.Preview.Misses != before.Preview.Misses+1 {
+		t.Fatalf("metrics mismatch: %+v -> %+v", before, after)
+	}
+}
 
+func TestOperationalAccess(t *testing.T) {
+	db, err := catalog.Open(t.Context(), t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	clearAuthConfig(t)
+	a, err := auth.New(t.Context(), db, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := func(cfg Config) http.Handler {
+		h, err := New(a, catalog.NewStore(db), fstest.MapFS{"index.html": {}}, &discovery.Service{}, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	check := func(h http.Handler, method, path, body string, want int) {
+		t.Helper()
+		req := httptest.NewRequest(method, "http://localhost"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Fatalf("%s: status %d, want %d", path, rec.Code, want)
+		}
+	}
+	check(app(Config{}), "GET", "/api/metrics", "", 404)
+	h := app(Config{Metrics: true})
+	check(h, "POST", "/api/setup", `{"open":true}`, 204)
+	check(h, "GET", "/api/metrics", "", 403)
 }
 
 func TestImportAdmission(t *testing.T) {

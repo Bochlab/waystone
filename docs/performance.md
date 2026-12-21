@@ -22,6 +22,17 @@ A hit reads the current account, provider and shortcut from the database. No des
 
 A crash, failed transaction or overload can lose counts. Up to 1,024 distinct pairs can wait while a batch writes. Additional pairs are dropped until space is available. The worker uses a one-second database context and emits at most one generic warning per minute. A slow driver can outlast that deadline. Lookups never wait for a counter result. Database read errors still fail the request.
 
+## Operational metrics
+
+Set `WAYSTONE_METRICS=true` and restart to enable `GET /api/metrics`. In Helm use `metrics: true`. A signed-in administrator can open the path on the Waystone origin or use an administrator API token over HTTPS. That token also grants write access. Keep it private. Open mode, ordinary accounts and signed-out visitors cannot read these statistics. When disabled the endpoint returns 404. Nothing is sent elsewhere.
+
+The JSON contains process totals since startup. Take two samples and subtract to inspect a time interval. Discard the interval across a restart.
+
+- `navigation` counts address-bar lookups. `preview` combines REST previews and MCP `resolve_shortcut` calls. A destination, including an external fallback, counts as a hit. No destination counts as a miss. Validation and storage failures count as errors. Sign-in prompts and rejected credentials do not count.
+- `latency` contains separate bucket counts for up to 5 ms, over 5 through 15, over 15 through 25, over 25 through 30, over 30 through 100 and above 100. `boundsMs` lists the inclusive upper bounds. For example, sum the last three counts and divide by all six for the share exceeding 25 ms. HTTP timing covers session lookup through resolution. MCP timing covers the resolver only. Neither includes the destination or asynchronous counter commits.
+- `counterFailures` counts lost visits from overload or failed writes. Compare with navigation hits. `database` gives pool `limit`, `open` and `inUse` connections, total `waits` for a connection and accumulated `waitMs`. Look for sustained growth in waits alongside slow lookups. These waits exclude SQL execution and lock time.
+- `discovery` lists configured sources, status, counts and `lastSync` in UTC. A missing timestamp means no successful refresh since startup. Investigate errors and timestamps older than several one-minute intervals. The last complete snapshot remains available after a failed poll.
+
 ## Reproduce the workload
 
 From a clean development shell, [build the UI](deployment.md#build-from-source) and install the e2e dependencies and Chromium. Set `WAYSTONE_TEST_DATABASE_URL` only to a **disposable** PostgreSQL database where the role can create schemas. Without it the PostgreSQL cases skip. Choose a disk-backed temporary directory on the test storage. Run the two passes separately, outside normal CI.
@@ -32,6 +43,8 @@ CGO_ENABLED=0 go test -c -o "$TMPDIR/profile" .
 WAYSTONE_PROFILE=http "$TMPDIR/profile" -test.run TestRedirectProfile -test.v
 WAYSTONE_PROFILE=browser "$TMPDIR/profile" -test.run 'TestRedirectProfile/.*/^(10|1000|10000)$' -test.v
 ```
+
+To compare metrics overhead, repeat the HTTP command with `WAYSTONE_METRICS=true` and then `false`, alternating the order between runs. To isolate 10,000 entries use `-test.run 'TestRedirectProfile/.*/^10000$'`.
 
 The HTTP pass seeds 10, 100, 1,000, 10,000 and 50,000 entries. A real loopback client checks the status, exact Location and no-store policy without following the redirect. Each profile line gives engine and size, case, request count, requests/second, allocated bytes/request and aggregate pool wait milliseconds/request. Allocation includes the test client and concurrent work. Following rows give nearest-rank p50, p95 and p99 in milliseconds for the full handler, first response byte and completed HTTP response.
 

@@ -7,6 +7,7 @@ baseURL: "" # Public origin, e.g. https://go.example.com
 allowedHosts: [] # Additional exact DNS names, without ports
 trustedProxies: [] # CIDRs of proxies that append client IPs to X-Forwarded-For
 mcp: false
+metrics: false # Aggregate lookup statistics for signed-in administrators
 setup:
   existingSecret: "" # Required with Ingress, HTTPRoute, NodePort or LoadBalancer
   key: WAYSTONE_SETUP_KEY

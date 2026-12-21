@@ -67,7 +67,7 @@ func profile(t *testing.T, dsn string, n int) {
 	defer store.WaitForVisits()
 	assets, err := fs.Sub(frontend, "web/dist")
 	check(err)
-	handler, err := server.New(accounts, store, assets, &discovery.Service{}, server.Config{})
+	handler, err := server.New(accounts, store, assets, &discovery.Service{}, server.Config{Metrics: os.Getenv("WAYSTONE_METRICS") == "true"})
 	check(err)
 	var lock sync.Mutex
 	var serverTime []time.Duration

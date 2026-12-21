@@ -27,12 +27,13 @@ type server struct {
 	store    catalog.Store
 	index    []byte
 	imports  chan struct{}
+	metrics  *metrics
 }
 
 type Config struct {
 	BaseURL, AllowedHosts string
 	Version               string
-	MCP                   bool
+	MCP, Metrics          bool
 }
 
 func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *discovery.Service, cfg Config) (http.Handler, error) {
@@ -44,7 +45,10 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	if err != nil {
 		return nil, err
 	}
-	s := server{accounts, store, index, make(chan struct{}, 1)}
+	s := server{accounts: accounts, store: store, index: index, imports: make(chan struct{}, 1)}
+	if cfg.Metrics {
+		s.metrics = &metrics{}
+	}
 	r := chi.NewRouter()
 	r.Use(headers, hosts.check, http.NewCrossOriginProtection().Handler)
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
@@ -91,6 +95,11 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	r.Put("/api/shortcuts/{id}/favorite", s.private(s.favorite))
 	r.Get("/api/export", s.private(s.export))
 	r.Post("/api/import", s.private(s.importData))
+	if cfg.Metrics {
+		r.Get("/api/metrics", s.protectedAdmin(func(w http.ResponseWriter, _ *http.Request, _ auth.Session) {
+			respond(w, s.report(syncer), nil)
+		}))
+	}
 	if cfg.MCP {
 		r.Handle("/mcp", s.mcpHandler(cfg.Version))
 	}
@@ -138,7 +147,7 @@ func safeError(err error) *catalog.Problem {
 	if errors.Is(err, auth.ErrUnauthorized) {
 		return &catalog.Problem{Status: 401, Message: "Invalid API token."}
 	}
-	slog.Error("operation failed", "error", err)
+	slog.Error("operation failed", "type", fmt.Sprintf("%T", err))
 	return &catalog.Problem{Status: 500, Message: "The server could not complete this operation."}
 }
 
@@ -156,6 +165,22 @@ func respond(w http.ResponseWriter, result any, err error) {
 }
 
 func (s server) private(fn func(http.ResponseWriter, *http.Request, auth.User)) http.HandlerFunc {
+	return s.signedIn(func(w http.ResponseWriter, r *http.Request, session auth.Session) {
+		fn(w, r, *session.User)
+	})
+}
+
+func (s server) protectedAdmin(fn func(http.ResponseWriter, *http.Request, auth.Session)) http.HandlerFunc {
+	return s.signedIn(func(w http.ResponseWriter, r *http.Request, session auth.Session) {
+		if session.Open || !session.User.Admin {
+			httpjson.Error(w, 403, "A signed-in administrator is required.")
+			return
+		}
+		fn(w, r, session)
+	})
+}
+
+func (s server) signedIn(fn func(http.ResponseWriter, *http.Request, auth.Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		session, err := s.accounts.Session(r)
 		if err != nil {
@@ -166,18 +191,22 @@ func (s server) private(fn func(http.ResponseWriter, *http.Request, auth.User)) 
 			httpjson.Error(w, 401, "Sign in first.")
 			return
 		}
-		fn(w, r, *session.User)
+		fn(w, r, session)
 	}
 }
 
 func (s server) resolve(w http.ResponseWriter, r *http.Request) {
+	start := s.metrics.start()
+	provider := chi.URLParam(r, "provider")
+	navigate := provider != ""
 	session, err := s.accounts.Session(r)
 	if err != nil {
+		if !errors.Is(err, auth.ErrUnauthorized) {
+			s.metrics.record(start, navigate, false, true)
+		}
 		respond(w, nil, err)
 		return
 	}
-	provider := chi.URLParam(r, "provider")
-	navigate := provider != ""
 	if session.User == nil && !session.Anonymous {
 		if navigate {
 			http.Redirect(w, r, "/?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
@@ -194,6 +223,7 @@ func (s server) resolve(w http.ResponseWriter, r *http.Request) {
 		provider = r.URL.Query().Get("provider")
 	}
 	result, err := s.store.Resolve(r.Context(), user, provider, r.URL.Query().Get("q"), navigate)
+	s.metrics.record(start, navigate, result.URL != "", err != nil)
 	if err != nil || !navigate {
 		respond(w, result, err)
 		return

@@ -59,6 +59,8 @@ spec:
               value: /data/waystone
             - name: WAYSTONE_MCP
               value: {{ .Values.mcp | quote }}
+            - name: WAYSTONE_METRICS
+              value: {{ default false .Values.metrics | quote }}
             {{- if $discovery.namespaces }}
             - name: WAYSTONE_KUBERNETES_NAMESPACES
               value: {{ join "," $discovery.namespaces | quote }}

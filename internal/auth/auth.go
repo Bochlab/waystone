@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -137,7 +138,7 @@ func failure(w http.ResponseWriter, err error) {
 		httpjson.Error(w, 401, "Invalid API token")
 		return
 	}
-	slog.Error("account operation failed", "error", err)
+	slog.Error("account operation failed", "type", fmt.Sprintf("%T", err))
 	httpjson.Error(w, 500, "Account operation failed")
 }
 

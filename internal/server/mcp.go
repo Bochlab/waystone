@@ -66,7 +66,10 @@ func (s server) mcpHandler(version string) http.Handler {
 		Provider string `json:"provider"`
 		Query    string `json:"query"`
 	}) (any, error) {
-		return s.store.Resolve(ctx, u, in.Provider, in.Query, false)
+		start := s.metrics.start()
+		out, err := s.store.Resolve(ctx, u, in.Provider, in.Query, false)
+		s.metrics.record(start, false, out.URL != "", err != nil)
+		return out, err
 	})
 	for _, name := range []string{"create_shortcut", "update_shortcut"} {
 		tool(srv, name, "Write a complete shortcut. Supply id only when updating. Omitted optional fields reset.", func(ctx context.Context, u auth.User, in shortcutInput) (any, error) {

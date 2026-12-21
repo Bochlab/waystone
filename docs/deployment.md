@@ -48,6 +48,7 @@ The base Compose file leaves all discovery variables out of the container, even 
 | `WAYSTONE_TRUSTED_PROXIES` | Comma-separated proxy CIDRs for sign-in limits. Empty by default. |
 | `WAYSTONE_DATABASE_URL` | Optional PostgreSQL URL. An empty value selects SQLite. |
 | `WAYSTONE_OIDC_ISSUER`, `WAYSTONE_OIDC_CLIENT_ID`, `WAYSTONE_OIDC_CLIENT_SECRET` | Set all three and the public origin for [OIDC sign-in](sso.md). |
+| `WAYSTONE_METRICS` | Set to `true` for administrator-only [operational metrics](performance.md#operational-metrics). Disabled by default. |
 | `WAYSTONE_MCP` | Set to `true` to expose the authenticated MCP endpoint. Disabled by default. |
 | `WAYSTONE_KUBERNETES_NAMESPACES` | Comma-separated namespace names to enable [in-cluster discovery](discovery.md#kubernetes). |
 | `WAYSTONE_KUBERNETES_RESOURCES` | Comma-separated route types in the selected namespaces. Defaults to `ingresses`. Also accepts `httproutes` and `ingressroutes`. |
