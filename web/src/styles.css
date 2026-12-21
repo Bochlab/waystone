@@ -509,6 +509,7 @@ p.count { margin-bottom: 6px; }
   .shortcut-row { grid-template-columns: minmax(0,2.2fr) minmax(0,1.45fr) 18px minmax(70px,.7fr) 80px; }
   .tile { padding: 12px; gap: 9px; }
   .tile .site-icon { width: 33px; height: 33px; }
+  .template-categories { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .launcher kbd { display: none; }
 }
 
@@ -580,6 +581,7 @@ p.count { margin-bottom: 6px; }
 }
 
 @media (max-width: 495px) {
+  .template-categories button { padding-inline: 2px; font-size: .92rem; }
   .dashboard-grid .favorite-grid, .favorite-grid { gap: 8px; }
   .tile { padding: 11px 8px; min-height: 64px; gap: 7px; }
   .tile .site-icon { width: 28px; height: 28px; }
@@ -596,6 +598,7 @@ p.count { margin-bottom: 6px; }
 }
 
 @media (max-width: 380px) {
+  .template-categories { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :root { --spacing-panel: 14px; }
   .dashboard-grid .favorite-grid { grid-template-columns: minmax(0,1fr); }
   .launcher > svg { display: none; }

@@ -14,9 +14,13 @@ Administrators can share a shortcut with everyone or check **Personal** to keep 
 
 ## Search another site
 
-As an administrator, open **Providers** and choose a template. Select **GitHub**, leave the shortcut as `git` and choose **Create provider**. In **Browser setup**, select GitHub and add its configuration to your browser. Now `git kubernetes` searches GitHub.
+As an administrator, open **Providers**. Choose a popular site, browse a category or search all 50 templates by name or shortcut. Templates stay local until you add a provider and use it.
 
-![Provider templates for GitHub, YouTube, Wikipedia, MDN Web Docs, Docker Hub and DuckDuckGo](assets/providers.webp)
+![Popular templates including Google, YouTube, Wikipedia, Google Maps, Reddit, Amazon, GitHub, Google Images and DuckDuckGo](assets/providers.webp)
+
+Choose **GitHub**, keep `git` or pick another available shortcut, then select **Create provider**. In **Browser setup**, select GitHub and add its configuration to your browser. Now `git kubernetes` searches GitHub.
+
+You can edit a template before saving. For example, change the Amazon domain for your country or the Wikipedia language from `en` to `fr`. Under **Developer**, `mdn` searches Mozilla’s web development reference. You can use `docs` for your own documentation.
 
 For a custom search, use **New provider** and replace the query in the destination with `{q}`. For example, `https://wiki.example.com/search?q={q}` sends the search words to your wiki.
 

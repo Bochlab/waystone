@@ -64,7 +64,7 @@ Other options include [Docker Compose](docs/deployment.md#docker-compose), a [st
 | `yt home automation` | Enable the YouTube provider template | Search YouTube |
 | `wiki backups` | Provider `wiki` → `https://wiki.example.net/search?q={q}` | Search your wiki |
 
-The first word selects a [provider](docs/shortcuts.md). Your personal keywords take precedence over shared ones. Unknown keywords show suggestions or go to a fallback search URL you choose. The default `go` provider keeps misses local.
+The first word selects a [provider](docs/shortcuts.md). Pick from 50 optional templates or add your own. Your personal keywords take precedence over shared ones. The default `go` provider keeps misses local. Other providers can send unmatched searches to a URL you choose.
 
 Search your directory by name, tag or alias. Star favorites, group links by category and see usage counts without storing a search history. Use local accounts, allow anonymous shared redirects or sign in with [your OIDC provider](docs/sso.md).
 
@@ -104,6 +104,8 @@ Materia offers six window colors and optional sound effects. Modern has light an
 <img src="docs/assets/mobile-modern.webp" alt="Modern shortcut directory on a phone" width="320">
 
 ![Browser setup with copyable search provider settings](docs/assets/browser.webp)
+
+![Popular search providers with category filters and template search](docs/assets/providers.webp)
 
 ![API tokens and copyable Claude Code configuration in Modern light](docs/assets/mcp.webp)
 

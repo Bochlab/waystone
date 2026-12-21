@@ -1,19 +1,54 @@
 import { useState } from 'react'
-import { ArrowRight, Globe, Monitor, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { ArrowRight, Globe, LayoutGrid, Monitor, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { api } from './api'
 import { chromePolicy, exampleShortcut, keywordPattern, searchPath, type Catalog, type Provider } from './model'
+import { presets, type Preset } from './presets'
 import { SiteIcon } from './shortcuts'
 import { Button, Confirm, CopyField, Dialog, Form } from './ui'
 
-type Preset = Pick<Provider, 'key' | 'name' | 'template'>
-const presets: Preset[] = [
-  { key: 'git', name: 'GitHub', template: 'https://github.com/search?q={q}' },
-  { key: 'yt', name: 'YouTube', template: 'https://www.youtube.com/results?search_query={q}' },
-  { key: 'wiki', name: 'Wikipedia', template: 'https://en.wikipedia.org/w/index.php?search={q}' },
-  { key: 'docs', name: 'MDN Web Docs', template: 'https://developer.mozilla.org/en-US/search?q={q}' },
-  { key: 'docker', name: 'Docker Hub', template: 'https://hub.docker.com/search?q={q}' },
-  { key: 'ddg', name: 'DuckDuckGo', template: 'https://duckduckgo.com/?q={q}' },
-]
+const all = Object.values(presets).flat()
+const groups: Record<string, Preset[]> = {
+  Popular: ['g', 'yt', 'wiki', 'maps', 'reddit', 'amazon', 'git', 'images', 'ddg']
+    .flatMap(key => all.filter(t => t.key === key)),
+  ...presets,
+}
+
+function Templates({ providers, add }: { providers: Provider[], add: (t: Preset) => void }) {
+  const [category, setCategory] = useState('Popular')
+  const [query, setQuery] = useState('')
+  const term = query.trim().toLowerCase()
+  const installed = new Set(providers.map(p => p.template))
+  const keys = new Set(providers.map(p => p.key))
+  const matches = (term ? all : groups[category]).filter(t =>
+    !installed.has(t.template) && (t.name.toLowerCase().includes(term) || t.key.includes(term)))
+  return <section className="panel stack">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2><LayoutGrid />Provider templates</h2>
+      <div className="input-icon w-full sm:w-76">
+        <Search />
+        <input type="search" aria-label="Search provider templates" placeholder={`Search all ${all.length} templates…`}
+          value={query} onChange={e => setQuery(e.target.value)} />
+      </div>
+    </div>
+    {term ? <div className="flex flex-wrap items-center justify-between gap-2">
+      <p role="status">{matches.length ? `${matches.length} ${matches.length === 1 ? 'match' : 'matches'} across all categories` : 'No matches. Providers you’ve added are listed above.'}</p>
+      <Button variant="outline" onClick={() => setQuery('')}>Clear search</Button>
+    </div> :
+      <div className="template-categories flex flex-wrap gap-2" role="group" aria-label="Template categories">
+        {Object.keys(groups).map(name => <Button key={name} variant={category === name ? 'default' : 'outline'}
+          aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</Button>)}
+      </div>}
+    {!term && !matches.length && <p>All templates in this category are already in use.</p>}
+    {!!matches.length && <div className="favorite-grid">
+      {matches.map(t => {
+        const key = keys.has(t.key) ? '' : t.key
+        return <button className="tile" key={t.key} onClick={() => add({ ...t, key })}>
+          <SiteIcon name={t.name} /><span className="min-w-0 flex-1"><strong>{t.name}</strong><small className="block">{key || 'Choose shortcut'}</small></span><Plus />
+        </button>
+      })}
+    </div>}
+  </section>
+}
 
 function ProviderEditor({ initial, close, catalog }: {
   initial: Provider | Preset
@@ -35,8 +70,10 @@ function ProviderEditor({ initial, close, catalog }: {
       <label>Name<input name="name" data-focus required maxLength={120} defaultValue={initial.name} placeholder="GitHub" /></label>
       <label>Shortcut
         <input required maxLength={64} value={key} pattern={keywordPattern} readOnly={existing?.key === 'go'} autoCapitalize="none"
-          onChange={e => setKey(e.target.value.toLowerCase())} placeholder="git" />
-        <small>{existing && key !== existing.key ? 'Changing this shortcut requires updating browser settings.' :
+          onChange={e => setKey(e.target.value.toLowerCase())} placeholder={initial.name && !initial.key ? 'Choose a shortcut' : 'git'} />
+        <small>{existing?.key === 'go' ? 'Choose any available keyword in your browser. Keep /s/go in its URL.' :
+          initial.name && !initial.key ? 'The suggested shortcut is taken. Choose a different one.' :
+          existing && key !== existing.key ? 'Changing this shortcut requires updating browser settings.' :
           'Type this first in the address bar, then press Space.'}</small>
       </label>
       <label>Search URL
@@ -63,7 +100,6 @@ function ProviderEditor({ initial, close, catalog }: {
 
 export function Providers({ catalog }: { catalog: Catalog }) {
   const [edit, setEdit] = useState<Provider | Preset | null>(null)
-  const available = presets.filter(t => !catalog.providers.some(p => p.key === t.key))
   return <>
     <header className="page-top">
       <h1>Providers</h1>
@@ -87,15 +123,7 @@ export function Providers({ catalog }: { catalog: Catalog }) {
         </li>)}
       </ul>
     </section>
-    {catalog.admin && !!available.length && <section className="panel">
-      <h2><Search />Provider templates</h2>
-      <p className="mt-2">Choose a starting point and customize it before adding it.</p>
-      <div className="favorite-grid mt-5">
-        {available.map(t => <button className="tile" key={t.key} onClick={() => setEdit(t)}>
-          <SiteIcon name={t.name} /><span className="min-w-0 flex-1"><strong>{t.name}</strong><small className="block">{t.key}</small></span><Plus />
-        </button>)}
-      </div>
-    </section>}
+    {catalog.admin && <Templates providers={catalog.providers} add={setEdit} />}
     {edit && <ProviderEditor initial={edit} catalog={catalog} close={() => setEdit(null)} />}
   </>
 }
