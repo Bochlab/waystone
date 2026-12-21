@@ -131,6 +131,15 @@ function Discovery({ refresh }: { refresh: (notice: string) => void }) {
   </section>
 }
 
+function accountLabel(user: User) {
+  return user.local ? user.username : user.username + ' (ID ' + user.id + ')'
+}
+
+function AccountID({ user }: { user: User }) {
+  if (user.local) return null
+  return <small className="block">Account ID <code>{user.id}</code></small>
+}
+
 function UserList({ current }: { current: User }) {
   const { rows, error, reload } = useRows<User>('users')
   const [creating, setCreating] = useState(false)
@@ -143,18 +152,19 @@ function UserList({ current }: { current: User }) {
       <Button variant="outline" onClick={() => setCreating(true)}><Plus />Add user</Button>
     </div>
     {error && <Alert>{error}</Alert>}
-    <ul>{rows?.map(user => <li className="line" key={user.id}>
-      <div className="min-w-0 flex-1">
+    <ul>{rows?.map(user => <li className="line flex-wrap" key={user.id}>
+      <div className="min-w-0 flex-1 max-sm:basis-full">
         <strong>{user.username}</strong> {user.id === current.id && <small>(you)</small>}
         <small className="block">{user.local ? 'Local' : 'OpenID Connect'} · {user.admin ? 'Administrator' : 'User'}</small>
+        <AccountID user={user} />
         {user.suspended && <strong>Suspended</strong>}
       </div>
       {!user.owner && user.id !== current.id && <>
         <Button variant="outline" onClick={() => setTarget(user)}>
-          {user.suspended ? 'Reactivate' : 'Suspend'}<span className="sr-only"> {user.username}</span>
+          {user.suspended ? 'Reactivate' : 'Suspend'}<span className="sr-only"> {accountLabel(user)}</span>
         </Button>
         <Button className="icon danger" variant="ghost"
-          aria-label={'Delete ' + user.username} title="Delete user" onClick={() => setRemove(user)}><Trash2 /></Button>
+          aria-label={'Delete ' + accountLabel(user)} title="Delete user" onClick={() => setRemove(user)}><Trash2 /></Button>
       </>}
     </li>)}</ul>
     {creating && <Dialog title="Add user" close={() => setCreating(false)}>
@@ -169,17 +179,17 @@ function UserList({ current }: { current: User }) {
       </Form>
     </Dialog>}
     {target && <Confirm title={action + ' ' + target.username + '?'} close={() => setTarget(null)} submit={action}
-      message={target.suspended
+      message={<><AccountID user={target} />{target.suspended
         ? 'They can sign in again. Previous sessions and tokens stay revoked.'
-        : 'This signs them out and revokes all API tokens. Personal shortcuts and favorites are kept.'}
+        : 'This signs them out and revokes all API tokens. Personal shortcuts and favorites are kept.'}</>}
       action={async () => {
         await api('users/' + target.id + '/suspension', 'PUT', { suspended: !target.suspended })
         setTarget(null)
         reload()
       }} />}
     {remove && <Confirm title="Delete user?" close={() => setRemove(null)}
-      message={'Delete ' + remove.username + ', their personal shortcuts, favorites and API tokens? This cannot be undone.' +
-        (remove.local ? '' : ' Revoke access at the identity provider to prevent a new account on sign-in.')}
+      message={<><AccountID user={remove} />Delete {remove.username}, their personal shortcuts, favorites and API tokens? This cannot be undone.
+        {!remove.local && ' Revoke access at the identity provider to prevent a new account on sign-in.'}</>}
       action={async () => {
         await api('users/' + remove.id, 'DELETE')
         setRemove(null)

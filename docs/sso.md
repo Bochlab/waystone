@@ -101,7 +101,7 @@ In **Authentication → OpenID Connect**, copy the redirect URI and check it aga
 
 ### Suspend or offboard a user
 
-In **Authentication → Users**, select **Suspend** and confirm. Administrators can suspend another local administrator, a regular local account or an SSO identity. You cannot suspend yourself or the owner. Suspension ends Waystone browser sessions and revokes all API tokens, including MCP access. Personal entries and favorites stay private. Publicly available anonymous redirects remain available to anyone.
+In **Authentication → Users**, identify the account, select **Suspend** and confirm. SSO display names can change or repeat. Check the full Waystone account ID in the row and confirmation against the intended user’s ID (`user.id` in their signed-in `/api/session` response). Administrators can suspend another local administrator, a regular local account or an SSO identity. You cannot suspend yourself or the owner. Suspension ends Waystone browser sessions and revokes all API tokens, including MCP access. Personal entries and favorites stay private. Publicly available anonymous redirects remain available to anyone.
 
 For SSO, also withdraw access at the identity provider. Waystone blocks the suspended issuer and subject pair. Another identity or a changed subject can still create a separate account. Deletion removes personal data and the block, so only delete when you intend that outcome.
 

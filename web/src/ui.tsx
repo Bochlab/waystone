@@ -46,8 +46,9 @@ export function Form({ children, onSave, className = '' }: {
   </form>
 }
 
-export function Dialog({ title, children, close, className = '' }: {
+export function Dialog({ title, children, close, className = '', descriptionId }: {
   title: string
+  descriptionId?: string
   children: ReactNode
   close: () => void
   className?: string
@@ -61,7 +62,7 @@ export function Dialog({ title, children, close, className = '' }: {
     dialog.showModal()
     return () => dialog.close()
   }, [])
-  return <dialog ref={ref} className={'panel ' + className} aria-labelledby={id} onCancel={e => {
+  return <dialog ref={ref} className={'panel ' + className} aria-labelledby={id} aria-describedby={descriptionId} onCancel={e => {
     e.stopPropagation()
     close()
   }}>
@@ -75,14 +76,15 @@ export function Dialog({ title, children, close, className = '' }: {
 
 export function Confirm({ title, message, close, action, submit = 'Delete' }: {
   title: string
-  message: string
+  message: ReactNode
   close: () => void
   action: () => Promise<void>
   submit?: string
 }) {
-  return <Dialog title={title} close={close} className="compact">
+  const id = useId()
+  return <Dialog title={title} close={close} className="compact" descriptionId={id}>
     <Form onSave={action}>
-      <p>{message}</p>
+      <p id={id}>{message}</p>
       <div className="actions">
         <Button variant="outline" onClick={close} data-focus>Cancel</Button>
         <Button type="submit" variant="destructive">{submit}</Button>

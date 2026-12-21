@@ -222,8 +222,21 @@ bearer_token_env_var = "WAYSTONE_TOKEN"`
   await button('Suspend').click()
   await expect(page.getByText('Suspended', { exact: true })).toBeVisible()
   await button('Reactivate reader').click()
+  const ids = ['ABCD2345EFGH2345IJKL2345MN', 'ABCD2345EFGH2345IJKL2345OP']
+  await page.route('**/api/users', async route => {
+    const users = await (await route.fetch()).json()
+    await route.fulfill({ json: [...users, ...ids.map(id => ({ id, username: 'SSO user', local: false }))] })
+  }, { times: 1 })
   await button('Reactivate').click()
   await expect(button('Suspend reader')).toBeVisible()
+  for (const id of ids) {
+    const target = button('Suspend SSO user (ID ' + id + ')')
+    await expect(page.getByRole('listitem').filter({ has: target }).getByText(id, { exact: true })).toBeVisible()
+    await target.click()
+    await expect(dialog.getByText(id, { exact: true })).toBeVisible()
+    await expect(dialog).toHaveAccessibleDescription(new RegExp(id))
+    await button('Cancel').click()
+  }
   await expect(field('Redirect URI')).toHaveValue(baseURL + '/auth/callback')
   await page.getByText('Server configuration').click()
   await expect(example).toContainText('WAYSTONE_BASE_URL=' + baseURL)
