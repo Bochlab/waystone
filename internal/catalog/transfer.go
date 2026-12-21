@@ -38,7 +38,7 @@ func (s Store) Export(ctx context.Context, user auth.User) (Export, error) {
 			result.Providers[i].ID = ""
 		}
 	}
-	items, err := shortcuts(ctx, tx, user, "", "")
+	items, err := shortcuts(ctx, tx, user, "", 0, 0)
 	if err != nil {
 		return result, err
 	}

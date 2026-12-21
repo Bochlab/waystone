@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/bochlab/waystone/internal/auth"
@@ -122,23 +123,41 @@ func scanShortcut(row interface{ Scan(...any) error }) (Shortcut, error) {
 	return item, err
 }
 
-func shortcuts(ctx context.Context, db reader, user auth.User, query, suggestFor string) ([]Shortcut, error) {
-	sqlText := "SELECT " + shortcutColumns + " FROM shortcuts s WHERE (s.owner IS NULL OR s.owner=$1)"
-	args := []any{user.ID}
-	if suggestFor != "" {
-		// Suggestions launch by keyword. Exclude destinations hidden by personal overrides.
-		sqlText += ` AND s.provider=$2 AND NOT s.stale AND NOT EXISTS (
- SELECT 1 FROM keywords k WHERE k.provider=s.provider AND k.keyword=s.keyword
- AND k.scope=$1 AND k.shortcut<>s.id)`
-		args = append(args, suggestFor)
+const MaxPageSize = 500
+
+// ShortcutsPage returns up to limit matches after skipping offset matching rows.
+func (s Store) ShortcutsPage(ctx context.Context, user auth.User, query string, limit, offset int) ([]Shortcut, error) {
+	if limit < 1 || limit > MaxPageSize || offset < 0 {
+		return nil, invalid(fmt.Sprintf("Use a limit of 1–%d and a non-negative offset.", MaxPageSize))
 	}
-	rows, err := db.QueryContext(ctx, sqlText+" ORDER BY s.provider,s.keyword,s.owner IS NULL", args...)
+	return shortcuts(ctx, s.DB, user, query, limit, offset)
+}
+
+func (s Store) Shortcuts(ctx context.Context, user auth.User, query string) ([]Shortcut, error) {
+	return shortcuts(ctx, s.DB, user, query, 0, 0)
+}
+
+func shortcuts(ctx context.Context, db reader, user auth.User, query string, limit, offset int) ([]Shortcut, error) {
+	if !clean(query, 4096) {
+		return nil, invalid("Use at most 4096 bytes of plain text for search.")
+	}
+	terms := strings.Fields(strings.ToLower(query))
+	sqlText := "SELECT " + shortcutColumns + ` FROM shortcuts s WHERE s.owner IS NULL OR s.owner=$1
+ ORDER BY s.provider,s.keyword,s.owner IS NULL,s.id`
+	args := []any{user.ID}
+	// Text search applies the offset after matching to preserve Unicode case folding
+	// and the same tag and alias semantics on both databases.
+	if len(terms) == 0 && limit > 0 {
+		sqlText += " LIMIT $2 OFFSET $3"
+		args = append(args, limit, offset)
+		offset = 0
+	}
+	rows, err := db.QueryContext(ctx, sqlText, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	result := []Shortcut{}
-	terms := strings.Fields(strings.ToLower(query))
 nextItem:
 	for rows.Next() {
 		item, err := scanShortcut(rows)
@@ -154,21 +173,63 @@ nextItem:
 				}
 			}
 		}
+		if offset > 0 {
+			offset--
+			continue
+		}
 		result = append(result, item)
+		if limit > 0 && len(result) == limit {
+			break
+		}
 	}
 	return result, rows.Err()
-}
-
-func (s Store) Shortcuts(ctx context.Context, user auth.User, query string) ([]Shortcut, error) {
-	if !clean(query, 4096) {
-		return nil, invalid("Use at most 4096 bytes of plain text for search.")
-	}
-	return shortcuts(ctx, s.DB, user, query, "")
 }
 
 func (s Store) SaveShortcut(ctx context.Context, user auth.User, id string, item Shortcut) (Shortcut, error) {
 	err := s.transaction(ctx, func(tx *sql.Tx) error { return saveShortcut(ctx, tx, user, id, &item) })
 	return item, err
+}
+
+const personalLimit = 1000
+
+func checkPersonalLimit(ctx context.Context, tx *sql.Tx, user auth.User, id string, personal bool) error {
+	// New shared entries and edits by non-admins cannot change ownership.
+	if (id == "" && !personal) || (id != "" && !user.Admin) {
+		return nil
+	}
+	// Serialize additions and visibility changes per account. A separate count
+	// sees any preceding commit after PostgreSQL grants the lock. SQLite uses
+	// immediate write transactions.
+	result, err := tx.ExecContext(ctx, "UPDATE users SET admin=admin WHERE id=$1", user.ID)
+	if err != nil {
+		return err
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		return missing
+	}
+	if !personal {
+		return nil
+	}
+	if id != "" {
+		// At or above the cap, edits to an existing personal entry remain valid.
+		var shared bool
+		err := tx.QueryRowContext(ctx, `SELECT owner IS NULL FROM shortcuts WHERE id=$1
+ AND source='' AND (owner IS NULL OR owner=$2)`, id, user.ID).Scan(&shared)
+		if errors.Is(err, sql.ErrNoRows) {
+			return missing
+		}
+		if err != nil || !shared {
+			return err
+		}
+	}
+	var full bool
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) >= $2 FROM shortcuts WHERE owner=$1", user.ID, personalLimit).Scan(&full); err != nil {
+		return err
+	}
+	if full {
+		return &Problem{409, fmt.Sprintf("An account can have up to %d personal shortcuts.", personalLimit)}
+	}
+	return nil
 }
 
 func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, item *Shortcut) error {
@@ -187,6 +248,9 @@ func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, it
 	}
 	if !exists {
 		return invalid("Unknown provider. Create the provider first.")
+	}
+	if err := checkPersonalLimit(ctx, tx, user, id, item.Personal); err != nil {
+		return err
 	}
 	owner := ""
 	if item.Personal {

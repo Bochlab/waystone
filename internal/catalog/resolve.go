@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"sort"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -54,11 +54,8 @@ func (s Store) Resolve(ctx context.Context, user auth.User, provider, input stri
 	if result.URL == "" {
 		// The browser fetches suggestions through /api/resolve after loading a miss.
 		if !navigate && user.ID != "" && len(keyword) <= 64 {
-			list, err := shortcuts(ctx, s.DB, user, "", provider)
-			if err != nil {
-				return result, err
-			}
-			result.Suggestions = suggest(list, keyword)
+			result.Suggestions, err = s.suggestions(ctx, user, provider, keyword)
+			return result, err
 		}
 		return result, nil
 	}
@@ -77,37 +74,57 @@ func (s Store) Resolve(ctx context.Context, user auth.User, provider, input stri
 	return result, err
 }
 
-func suggest(items []Shortcut, q string) []Shortcut {
+func (s Store) suggestions(ctx context.Context, user auth.User, provider, q string) ([]Shortcut, error) {
+	// Suggestions launch by keyword. Exclude destinations hidden by personal overrides.
+	rows, err := s.DB.QueryContext(ctx, "SELECT "+shortcutColumns+` FROM shortcuts s
+ WHERE (s.owner IS NULL OR s.owner=$1) AND s.provider=$2 AND NOT s.stale AND NOT EXISTS (
+ SELECT 1 FROM keywords k WHERE k.provider=s.provider AND k.keyword=s.keyword
+ AND k.scope=$1 AND k.shortcut<>s.id)
+ ORDER BY s.uses DESC,s.keyword,s.owner IS NULL,s.id`, user.ID, provider)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 	type candidate struct {
 		item     Shortcut
 		distance int
 	}
-	var ranked []candidate
-	for _, s := range items {
+	const size = 5
+	ranked := make([]candidate, 0, size+1)
+	for rows.Next() {
+		item, err := scanShortcut(rows)
+		if err != nil {
+			return nil, err
+		}
 		score := 65
-		for _, k := range append([]string{s.Keyword}, s.Aliases...) {
+		for _, k := range append([]string{item.Keyword}, item.Aliases...) {
 			if strings.HasPrefix(k, q) {
 				score = 0
 				break
 			}
 			score = min(score, distance(q, k))
 		}
-		if score <= max(2, len(q)/3) {
-			ranked = append(ranked, candidate{s, score})
+		if score > max(2, len(q)/3) {
+			continue
+		}
+		// Rows arrive in tie-break order. Keep only the five closest matches.
+		pos := len(ranked)
+		for pos > 0 && ranked[pos-1].distance > score {
+			pos--
+		}
+		if pos < size {
+			ranked = slices.Insert(ranked, pos, candidate{item, score})
+			ranked = ranked[:min(size, len(ranked))]
+		}
+		if len(ranked) == size && ranked[size-1].distance == 0 {
+			break
 		}
 	}
-	sort.SliceStable(ranked, func(i, j int) bool {
-		a, b := ranked[i], ranked[j]
-		if a.distance != b.distance {
-			return a.distance < b.distance
-		}
-		return a.item.Uses > b.item.Uses
-	})
 	out := []Shortcut{}
-	for _, c := range ranked[:min(5, len(ranked))] {
+	for _, c := range ranked {
 		out = append(out, c.item)
 	}
-	return out
+	return out, rows.Err()
 }
 
 // Levenshtein distance for the bounded ASCII keyword space.
