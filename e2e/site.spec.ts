@@ -15,6 +15,7 @@ test('preview commands and search the public docs under a project path', async (
   })
 
   await page.goto(root)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Your apps,')
   const address = page.getByLabel('Example command')
   const destination = page.locator('#destination')
   await expect(destination).toHaveText('https://photos.example.com')
@@ -61,6 +62,14 @@ test('preview commands and search the public docs under a project path', async (
   await page.getByText('On this page', { exact: true }).filter({ visible: true }).click()
   await page.getByRole('navigation', { name: 'On this page' }).getByText('Firefox').click()
   await expect(page.locator('#firefox')).toBeInViewport()
+  const shots = page.locator('article .browser-shot img')
+  await expect(shots).toHaveCount(6)
+  for (const shot of await shots.all()) {
+    await shot.scrollIntoViewIfNeeded()
+    await expect(shot).toHaveJSProperty('naturalWidth', Number(await shot.getAttribute('width')))
+    await expect(shot).toHaveJSProperty('naturalHeight', Number(await shot.getAttribute('height')))
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await expect(page.locator('.studio img')).toHaveJSProperty('naturalWidth', 500)
   await page.goto(root + 'docs/sso/')
   const diagram = page.getByRole('img', { name: /Your browser opens Waystone/ })

@@ -51,7 +51,7 @@ Other options include [Docker Compose](docs/deployment.md#docker-compose), a [st
 1. Create an administrator and choose **New shortcut**.
 2. Keep provider `go`. Enter keyword `photos`, name `Immich` and your photo server’s URL. For a public example, use `https://immich.app`.
 3. In **Browser setup**, copy the name, shortcut and URL into [your browser’s site search settings](docs/browser.md).
-4. Type `go` in the address bar, press Space or Tab, type `photos` and press Enter.
+4. Type `go` in the address bar, press Space, type `photos` and press Enter. Chrome and Edge also support Tab.
 
 ## What can I type?
 

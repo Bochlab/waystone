@@ -1,41 +1,78 @@
 # Connect the address bar
 
-Open **Browser setup** from the Waystone installation you want to use. Select a browser and provider. Copy each field using the buttons. If the clipboard is unavailable on an HTTP host, the field is selected so you can copy it manually.
+[Chrome and Chromium](#chrome-and-chromium) · [Edge](#edge) · [Firefox](#firefox) · [Managed Chrome](#google-workspace-and-chrome-policy)
 
-| Field | Example |
-| --- | --- |
-| Name | Waystone |
-| Shortcut or keyword | `go` |
-| URL with the search placeholder | `https://go.example.com/s/go?q=%s` |
+Set up `go` once in each browser profile. Every shortcut under it works immediately. To follow along, [create a shortcut](shortcuts.md#open-a-service) called `photos` first, or use a keyword you already have.
 
-Replace the origin with your installation. A browser on another machine cannot use the server’s `localhost`. Use HTTPS for a shared service. Sign in from the browser profile that will use these shortcuts.
+Open **Browser setup** on your Waystone server. Choose your browser and select the **Waystone · go** provider. Keep that tab open so you can copy the three values into a second tab.
 
-![Browser setup showing the name, shortcut, and search URL to copy into a browser](assets/browser.webp)
+![Waystone Browser setup with the settings address and the three values to copy](assets/browser.webp)
+
+**Use the URL from your own installation.** The screenshots use `go.example.com` as an example. Keep the literal `%s` at the end. If a copy button selects the text, press Ctrl+C or ⌘C.
+
+**Prefer a different keyword?** Enter an unused word such as `ws` in the browser’s **Shortcut** or **Keyword** field. Keep `/s/go?q=%s` in the URL. You can now type `ws photos` while others keep using `go photos`.
 
 ## Chrome and Chromium
 
-1. Open `chrome://settings/searchEngines`. Alternatively, go to **Settings → Search engine → Manage search engines and site search**.
-2. Beside **Site search**, select **Add**. Fill in the three fields above and save.
-3. Enter `go` in the address bar. Press Tab or Space to activate the engine, type `photos`, then press Enter. Check the keyboard shortcut setting if Space does not activate site search.
+1. Open a new tab. Paste this address into the address bar and press Enter.
 
-See [Chrome’s site search guide](https://support.google.com/chrome/answer/95426?hl=en).
+   ```text
+   chrome://settings/searchEngines
+   ```
+
+2. Scroll to **Site search** and choose **Add**. Leave your default search engine alone.
+
+   ![Chrome Settings with Add at the right of Site search](assets/chrome-search.png)
+
+3. Copy **Name**, **Shortcut** and **URL** from Waystone, in that order. The first two should read `Waystone` and `go`. Select **Add**.
+
+   ![Chrome Add site search dialog filled in with Waystone, go and the example URL ending in %s](assets/chrome-add.png)
+
+4. In the address bar, type `go` and press Tab. When Waystone appears, type `photos` and press Enter. Space also works if **Space or Tab** is selected in [Chrome’s site search settings](https://support.google.com/chrome/answer/95426?hl=en).
 
 ## Edge
 
-1. Open `edge://settings/privacy/services/search/searchEngines`. On older versions, look for **Manage search engines** under **Address bar and search**.
-2. Under **Address bar search engines**, choose **Add search engine**. Enter the name, shortcut and URL, then select **Add**.
-3. Type `go`, press Tab or Space, type `photos` and press Enter. Use the address bar at the top of the window. A search box on a new tab can behave differently.
+1. Open a new tab. Paste this address into the address bar and press Enter.
 
-See [Microsoft’s address bar settings guide](https://support.microsoft.com/en-us/microsoft-edge/change-your-default-search-engine-in-microsoft-edge-cccaf51c-a4df-a43e-8036-d4d2c527a791).
+   ```text
+   edge://settings/privacy/services/search/searchEngines
+   ```
+
+2. Under **Address bar search engines**, choose **Add search engine**. On older versions, look for **Manage search engines** in [Address bar and search](https://support.microsoft.com/en-us/microsoft-edge/change-your-default-search-engine-in-microsoft-edge-cccaf51c-a4df-a43e-8036-d4d2c527a791).
+
+   ![Edge Settings with Add search engine on the right](assets/edge-search.png)
+
+3. Copy **Search engine**, **Shortcut** and **URL** from Waystone. The first two should read `Waystone` and `go`. Select **Add**.
+
+   ![Edge Add search engine dialog with the three example fields filled and Add at bottom right](assets/edge-add.png)
+
+4. In the address bar at the top of the window, type `go` and press Space or Tab. When you see **Search Waystone**, type `photos` and press Enter.
 
 ## Firefox
 
-1. In desktop Firefox 140 or later, open `about:preferences#search`.
-2. Under **Additional search engines**, choose **Add search engine**. Earlier versions call this **Search Shortcuts → Add**.
-3. Enter the engine name, URL containing `%s` and keyword `go`. Select **Add Engine**.
-4. Type `go photos` in the address bar and press Enter. If the keyword is in use, change the existing shortcut or choose another keyword.
+1. In a new desktop Firefox tab, paste this address into the address bar and press Enter.
 
-See [Mozilla’s instructions](https://support.mozilla.org/en-US/kb/add-custom-search-engine-firefox).
+   ```text
+   about:preferences#search
+   ```
+
+2. Under **Additional search engines**, choose **Add search engine**. You can also type `Add search engine` in **Find in Settings** to highlight it. Some [Firefox versions](https://support.mozilla.org/en-US/kb/add-custom-search-engine-firefox) call this **Search Shortcuts → Add**.
+
+   ![Firefox Settings with Add search engine highlighted under Additional search engines](assets/firefox-search.png)
+
+3. Copy **Search engine name**, then **URL**, then **Keyword**. Firefox marks the keyword as optional. Enter `go` here so the shortcut works. Select **Add Engine**.
+
+   ![Firefox Add Search Engine dialog with Waystone first, the example URL second and go in Keyword](assets/firefox-add.png)
+
+4. In the address bar, type `go`, press **Space**, type `photos` and press Enter. Tab can move the keyboard focus away from the address bar.
+
+## Check your setup
+
+- **Your usual search site opened.** Check that `go` is unique in this browser profile. Use the address bar at the top of the window. In Chrome or Edge, try Tab after `go`.
+- **Waystone opened.** Sign in with the account that owns the shortcut. Check the provider, keyword and aliases under **Shortcuts**.
+- **The server is unreachable.** Use an address you can open from this device. A browser on another machine cannot use the server’s `localhost`. Use HTTPS for shared access.
+
+In Waystone, expand **Browser setup → Troubleshoot a shortcut** and paste the test URL into a new tab. If it opens the right destination, check the three fields saved in the browser. Add another provider, such as `git`, by selecting it in Waystone and repeating the steps with its own values.
 
 ## Google Workspace and Chrome policy
 
@@ -62,4 +99,4 @@ Waystone checks the first word after the provider against your keywords and alia
 
 With anonymous navigation enabled, signed-out visitors can only use shared shortcuts and provider fallbacks. If you have a personal override, signing out exposes the shared destination to your browser. Suggestions require sign-in.
 
-If you see a web search for the full command, the browser has not activated its shortcut. If you see a Waystone page, check the provider, keyword and sign-in status. Test `/s/go?q=photos` directly against your installation to separate these cases.
+*Google Chrome is a trademark of Google LLC. Firefox is a trademark of the Mozilla Foundation. Microsoft Edge screenshots © Microsoft. Used with permission from Microsoft.*

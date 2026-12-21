@@ -90,7 +90,9 @@ If it returns rows, stop Waystone and back up the database. Have the database ad
 
 Exports omit [discovered entries](discovery.md), including unavailable ones. Restore manual links first, then re-enable discovery with the same annotations or labels. Keep a database backup to preserve favorites and usage counts for discovered links.
 
-Use **Import & export**. An administrator exports providers, shared shortcuts and their own personal shortcuts. A regular user exports personal entries only. Favorite flags reflect the exporting account. Personal entries belong to the importing account. IDs are regenerated and counters start at zero for new entries. File contents may expose internal URLs, so review them before sharing.
+Open **Import & export → Example import files** to copy a working YAML or JSON file for one personal shortcut.
+
+An administrator exports providers, shared shortcuts and their own personal shortcuts. A regular user exports personal entries only. Favorite flags reflect the exporting account. Personal entries belong to the importing account. IDs are regenerated and counters start at zero for new entries. File contents may expose internal URLs, so review them before sharing.
 
 ```yaml
 version: 1

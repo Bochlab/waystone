@@ -37,7 +37,7 @@ function ProviderEditor({ initial, close, catalog }: {
         <input required maxLength={64} value={key} pattern={keywordPattern} readOnly={existing?.key === 'go'} autoCapitalize="none"
           onChange={e => setKey(e.target.value.toLowerCase())} placeholder="git" />
         <small>{existing && key !== existing.key ? 'Changing this shortcut requires updating browser settings.' :
-          'Type this first in the address bar, then press Space or Tab.'}</small>
+          'Type this first in the address bar, then press Space.'}</small>
       </label>
       <label>Search URL
         <input name="template" type="url" maxLength={4096} pattern="https?://.+" defaultValue={initial.template}
@@ -106,7 +106,7 @@ const browsers = [
     settings: 'chrome://settings/searchEngines',
     guide: 'chrome-and-chromium',
     add: <>Under <strong>Site search</strong>, choose <strong>Add</strong>.</>,
-    fields: ['Name', 'Shortcut', 'URL'],
+    nameLabel: 'Name',
     save: 'Add',
   },
   {
@@ -114,7 +114,7 @@ const browsers = [
     settings: 'edge://settings/privacy/services/search/searchEngines',
     guide: 'edge',
     add: <>Under <strong>Address bar search engines</strong>, choose <strong>Add search engine</strong>.</>,
-    fields: ['Search engine', 'Shortcut', 'URL'],
+    nameLabel: 'Search engine',
     save: 'Add',
   },
   {
@@ -122,7 +122,7 @@ const browsers = [
     settings: 'about:preferences#search',
     guide: 'firefox',
     add: <>Under <strong>Additional search engines</strong>, choose <strong>Add search engine</strong>. Older versions use Search Shortcuts → Add.</>,
-    fields: ['Search engine name', 'URL', 'Keyword'],
+    nameLabel: 'Search engine name',
     save: 'Add Engine',
   },
 ] as const
@@ -133,6 +133,8 @@ export function BrowserSetup({ catalog, selected }: { catalog: Catalog, selected
   const example = exampleShortcut(catalog, provider?.key)?.keyword || (provider?.template ? 'waystone' : '')
   const [browser, setBrowser] = useState(() =>
     browsers[navigator.userAgent.includes('Firefox/') ? 2 : navigator.userAgent.includes('Edg/') ? 1 : 0])
+  const firefox = browser.name === 'Firefox'
+  const searchURL = provider && <CopyField label="URL" value={location.origin + '/s/' + provider.key + '?q=%s'} />
   return <>
     <header className="page-top"><h1>Browser setup</h1></header>
     {!provider ? <section className="panel">Enable a <a href="#providers">provider</a> first.</section> : <>
@@ -152,6 +154,7 @@ export function BrowserSetup({ catalog, selected }: { catalog: Catalog, selected
               <li>Copy the three fields in order. Keep <code>%s</code> in the URL and select <strong>{browser.save}</strong>.</li>
             </ol>
             <a href={'https://bochlab.github.io/waystone/docs/browser/#' + browser.guide} target="_blank" rel="noreferrer">Walkthrough with screenshots ↗</a>
+            <p className="hint">You can use any available {firefox ? 'keyword' : 'shortcut'} in your browser{provider.key === 'go' && <>, like <kbd>ws</kbd> instead of <kbd>go</kbd></>}. Keep the URL unchanged.</p>
           </div>
           <div className="stack inset">
             <label>Provider
@@ -159,12 +162,14 @@ export function BrowserSetup({ catalog, selected }: { catalog: Catalog, selected
                 {active.map(p => <option key={p.id} value={p.key}>{p.name} · {p.key}</option>)}
               </select>
             </label>
-            {browser.fields.map((label, index) => <CopyField key={label} label={label}
-              value={index === 0 ? provider.name : label === 'URL' ? location.origin + '/s/' + provider.key + '?q=%s' : provider.key} />)}
+            <CopyField label={browser.nameLabel} value={provider.name} />
+            {firefox && searchURL}
+            <CopyField label={firefox ? 'Keyword' : 'Shortcut'} value={provider.key} />
+            {!firefox && searchURL}
           </div>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
-          Try it in your address bar <ArrowRight /><kbd>{provider.key}</kbd><kbd>{browser.name === 'Firefox' ? 'Space' : 'Space or Tab'}</kbd>
+          Try it in your address bar <ArrowRight /><kbd>{provider.key}</kbd><kbd>{firefox ? 'Space' : 'Space or Tab'}</kbd>
           <kbd>{example || 'your keyword'}</kbd><kbd>Enter</kbd>
         </div>
         {example ? <p>Set up each provider once. New shortcuts under it work right away.</p> :
@@ -176,7 +181,7 @@ export function BrowserSetup({ catalog, selected }: { catalog: Catalog, selected
               <p>Paste this URL into a new tab in the same browser profile. It runs a real lookup without using the browser shortcut.</p>
               <CopyField label="Test URL" value={location.origin + searchPath(provider.key, example)} />
             </>}
-            <p><strong>The URL works, but a web search opens from the address bar.</strong> Check that <kbd>{provider.key}</kbd> is unique and the saved URL contains <code>%s</code>. {browser.name === 'Firefox' ? 'Press Space after the keyword.' : 'Try Tab after the shortcut.'}</p>
+            <p><strong>The URL works, but a web search opens from the address bar.</strong> Check that the browser keyword is unique and the saved URL contains <code>%s</code>. {firefox ? 'Press Space after the keyword.' : 'Try Tab after the shortcut.'}</p>
             <p><strong>Waystone opens.</strong> Sign in with the account that owns the shortcut. Check its provider and spelling in <a href="#shortcuts">Shortcuts</a>.</p>
             <p><strong>The server is unreachable.</strong> Use the address you can open from this device. A localhost URL only works on the host running Waystone.</p>
           </div>

@@ -29,6 +29,8 @@ Your provider handles passwords, passkeys and multi-factor authentication. Wayst
 
 ## Register a client
 
+In **Authentication → OpenID Connect**, copy your redirect URI. Expand **Server configuration** for the grant, scopes and example environment variables.
+
 Use one **confidential web client** in your provider. Limit access to the intended group. **Anyone your provider admits to this client can create a Waystone account.**
 
 | Client setting | Value |

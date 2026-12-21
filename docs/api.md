@@ -10,7 +10,7 @@ Set `WAYSTONE_URL` to your origin (for example `https://go.example.com`) and loa
 
 ## REST quick start
 
-Create a personal shortcut, preview the destination, then search the directory.
+Open **API tokens & MCP → Try the API with curl** for commands with your server address filled in. The examples below create a personal shortcut, preview the destination and search the directory.
 
 ```sh
 curl -fsS "$WAYSTONE_URL/api/shortcuts" \
