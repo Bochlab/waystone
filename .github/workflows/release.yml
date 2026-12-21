@@ -84,7 +84,11 @@ jobs:
           ARCHIVE: waystone_${{ matrix.archive }}
           WAYSTONE_ADDR: 127.0.0.1:18080
         run: |
-          if [[ "$ARCHIVE" == *.zip ]]; then unzip -q "$ARCHIVE"; else tar -xzf "$ARCHIVE"; fi
+          if [[ "$ARCHIVE" == *.zip ]]; then
+            pwsh -NoProfile -Command 'Expand-Archive -LiteralPath $env:ARCHIVE -DestinationPath .'
+          else
+            tar -xzf "$ARCHIVE"
+          fi
           ./waystone version
           ./waystone &
           server=$!
