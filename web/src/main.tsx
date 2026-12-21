@@ -50,14 +50,24 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    Promise.all([api<Provider[]>('providers', 'GET', undefined, signal), loadShortcuts(signal)])
-      .then(([providers, shortcuts]) => {
+    async function load() {
+      // App checks the initial session. Another tab can change it between refreshes.
+      if (revision > 0) {
+        const current = await api<Session>('session', 'GET', undefined, signal)
         if (signal.aborted) return
-        setData({ providers, shortcuts })
-        setError('')
-      }).catch(err => { if (!signal.aborted) setError(err.message) })
+        onSession(current)
+        if (current.user?.id !== user.id) return
+      }
+      const [providers, shortcuts] = await Promise.all([
+        api<Provider[]>('providers', 'GET', undefined, signal), loadShortcuts(signal),
+      ])
+      if (signal.aborted) return
+      setData({ providers, shortcuts })
+      setError('')
+    }
+    load().catch(err => { if (!signal.aborted) setError(err.message) })
     return () => controller.abort()
-  }, [revision])
+  }, [revision, onSession, user.id])
 
   useEffect(() => {
     function revalidate() {
@@ -186,7 +196,7 @@ function App() {
   if (session.setupRequired) return <Setup needsKey={session.setupKeyRequired} />
   if (location.pathname.startsWith('/s/')) return <Missing loggedIn={!!session.user} />
   if (!session.user) return <Login session={session} />
-  return <Workspace session={session} onSession={setSession} />
+  return <Workspace key={session.user.id} session={session} onSession={setSession} />
 }
 
 createRoot(document.getElementById('root')!).render(<App />)
