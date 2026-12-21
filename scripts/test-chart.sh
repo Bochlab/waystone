@@ -10,6 +10,8 @@ render() {
 
 sqlite=$(render -f deploy/examples/longhorn.values.yaml -f deploy/examples/ingress.values.yaml)
 grep -q 'kind: Ingress' <<<"$sqlite"
+grep -q 'name: WAYSTONE_ALLOWED_HOSTS' <<<"$sqlite"
+grep -q 'value: "go.example.com"' <<<"$sqlite"
 grep -q 'storageClassName: "longhorn"' <<<"$sqlite"
 grep -q 'helm.sh/resource-policy: keep' <<<"$sqlite"
 grep -q 'automountServiceAccountToken: false' <<<"$sqlite"
@@ -17,7 +19,7 @@ grep -q 'serviceAccountName: default' <<<"$sqlite"
 [[ "$sqlite" != *"kind: Role"* && "$sqlite" != *"kind: ServiceAccount"* && "$sqlite" != *"WAYSTONE_KUBERNETES_"* ]]
 
 # Older releases can omit the block entirely on helm upgrade --reuse-values.
-legacy=$(render --set discovery=null)
+legacy=$(render --set discovery=null,allowedHosts=null,trustedProxies=null)
 grep -q 'serviceAccountName: default' <<<"$legacy"
 grep -q 'automountServiceAccountToken: false' <<<"$legacy"
 
@@ -38,11 +40,25 @@ grep -q 'claimName: "restored"' <<<"$existing"
 postgres=$(render -f deploy/examples/cloudnativepg.values.yaml \
   -f deploy/examples/cilium.values.yaml -f deploy/examples/authentik.values.yaml)
 grep -q 'kind: HTTPRoute' <<<"$postgres"
+grep -q 'value: "go.example.com"' <<<"$postgres"
 grep -q 'name: "waystone-db-app"' <<<"$postgres"
 grep -q 'key: "WAYSTONE_OIDC_CLIENT_SECRET"' <<<"$postgres"
 [[ "$postgres" != *"volumes:"* ]]
 
-for invalid in oidc.enabled=true httpRoute.enabled=true,httpRoute.host=go.example.com ingress.enabled=true \
+keycloak=$(render -f deploy/examples/keycloak.values.yaml \
+  --set 'allowedHosts={waystone,links.example.org}' --set 'trustedProxies={192.0.2.5/32,2001:db8::1/128}')
+grep -q 'value: "https://id.example.com/realms/homelab"' <<<"$keycloak"
+grep -q 'value: "waystone,links.example.org"' <<<"$keycloak"
+grep -q 'value: "192.0.2.5/32,2001:db8::1/128"' <<<"$keycloak"
+
+for config in ingress cilium; do
+  if render -f "deploy/examples/$config.values.yaml" --set-string setup.existingSecret= >/dev/null 2>&1; then
+    echo "Exposed $config without a setup secret" >&2
+    exit 1
+  fi
+done
+for invalid in oidc.enabled=true httpRoute.enabled=true,httpRoute.host=go.example.com,setup.existingSecret=setup \
+  ingress.enabled=true,setup.existingSecret=setup service.type=NodePort service.type=LoadBalancer \
   'discovery.namespaces={*}' 'discovery.namespaces={media,media}' 'discovery.namespaces=foo' \
   'discovery.namespaces={media},discovery.resources={secrets}' \
   'discovery.namespaces={media},discovery.resources={httproutes,httproutes}' \

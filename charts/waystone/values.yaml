@@ -4,9 +4,11 @@ image:
   pullPolicy: IfNotPresent
 
 baseURL: "" # Public origin, e.g. https://go.example.com
+allowedHosts: [] # Additional exact DNS names, without ports
+trustedProxies: [] # CIDRs of proxies that append client IPs to X-Forwarded-For
 mcp: false
 setup:
-  existingSecret: ""
+  existingSecret: "" # Required with Ingress, HTTPRoute, NodePort or LoadBalancer
   key: WAYSTONE_SETUP_KEY
 
 # Setting an existing secret selects PostgreSQL instead of SQLite.

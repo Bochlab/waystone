@@ -1,4 +1,12 @@
 {{- $discovery := default dict .Values.discovery -}}
+{{- $hosts := default list .Values.allowedHosts -}}
+{{- if or .Values.ingress.enabled .Values.httpRoute.enabled (has .Values.service.type (list "NodePort" "LoadBalancer")) }}
+{{- if not (trim .Values.setup.existingSecret) }}
+{{- fail "Set setup.existingSecret before exposing Waystone through Ingress, HTTPRoute, NodePort or LoadBalancer" }}
+{{- end }}
+{{- end }}
+{{- if .Values.ingress.enabled }}{{- $hosts = append $hosts .Values.ingress.host }}{{- end }}
+{{- if .Values.httpRoute.enabled }}{{- $hosts = append $hosts .Values.httpRoute.host }}{{- end }}
 {{- if and .Values.oidc.enabled (not .Values.baseURL) }}
 {{- fail "Set baseURL to Waystone's public origin for OIDC" }}
 {{- end }}
@@ -62,6 +70,14 @@ spec:
             {{- with .Values.baseURL }}
             - name: WAYSTONE_BASE_URL
               value: {{ . | quote }}
+            {{- end }}
+            {{- with $hosts }}
+            - name: WAYSTONE_ALLOWED_HOSTS
+              value: {{ join "," (uniq .) | quote }}
+            {{- end }}
+            {{- with .Values.trustedProxies }}
+            - name: WAYSTONE_TRUSTED_PROXIES
+              value: {{ join "," . | quote }}
             {{- end }}
             {{- if .Values.setup.existingSecret }}
             - name: WAYSTONE_SETUP_KEY
