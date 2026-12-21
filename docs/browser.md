@@ -41,7 +41,7 @@ See [Mozilla’s instructions](https://support.mozilla.org/en-US/kb/add-custom-s
 
 Managed desktop Chrome and ChromeOS support [SiteSearchSettings](https://chromeenterprise.google/intl/en_uk/policies/site-search-settings/) from Chrome 128. This policy uses **{searchTerms}** in the URL. Manual browser setup uses **%s**.
 
-In Waystone, expand **Managed Chrome & Google Workspace** on the setup page. Copy the generated JSON for the enabled providers. For example, a managed Chrome policy file on Linux can contain:
+In Waystone, expand **Managed Chrome & Google Workspace** on the setup page. Copy the generated JSON for the enabled providers. This example policy file configures two providers on Linux.
 
 ```json
 {

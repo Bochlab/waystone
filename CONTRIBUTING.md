@@ -36,6 +36,6 @@ Keep each change focused. Include a regression test for a bug, run `gofmt` on ed
 
 ## Release checks
 
-With the frontend built, Helm and GoReleaser installed, run `goreleaser release --snapshot --clean` to package locally without publishing. Inspect the archives in `dist/release` and the chart in `dist`.
+With the frontend built, Helm and GoReleaser installed, run `goreleaser release --snapshot --clean` to package locally. Inspect the archives in `dist/release` and the chart in `dist`. Running the Release workflow manually tests the archives on all six native platforms without publishing.
 
 Maintainers publish through the [release workflow](.github/workflows/release.yml) using an annotated `vX.Y.Z` tag. The tag message becomes the release notes. Keep the chart version, default image, examples and install instructions aligned. Verify the published checksums and an anonymous container pull.

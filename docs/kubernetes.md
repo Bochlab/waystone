@@ -4,22 +4,21 @@ Use this path if Kubernetes already runs in your lab. Waystone needs one pod and
 
 ## Try it privately
 
-From the repository root, use Helm 3 or 4 and a cluster with a default StorageClass. Before the first release, use a [source-built image](deployment.md#docker-from-source) available to your nodes. For example, with an existing local kind test cluster, run `docker build -t waystone:local .` then `kind load docker-image waystone:local --name YOUR_TEST_CLUSTER`. On a remote cluster, set `image.repository` and `image.tag` to your own registry image instead.
+Use Helm 3 or 4 with a default StorageClass. Download the chart and `checksums.txt` from the [same release](https://github.com/Bochlab/waystone/releases/latest) and [verify the archive](deployment.md#standalone). The chart pins the matching container image.
 
 ```sh
-helm upgrade --install waystone ./charts/waystone \
-  --set image.repository=waystone,image.tag=local \
+helm upgrade --install waystone ./waystone-0.1.0.tgz \
   --namespace waystone --create-namespace --wait
 kubectl -n waystone port-forward service/waystone 8080:80
 ```
 
-Open <http://localhost:8080> and create a local administrator. The Service is ClusterIP by default. Other pods may be able to reach it before you finish setup. Use a setup key in a shared cluster. Keep the image overrides on upgrades. Once the corresponding GHCR image is published, you can omit them and use the [chart defaults](../charts/waystone/values.yaml).
+Open <http://localhost:8080> and create an administrator. The default Service is ClusterIP. Other pods may be able to reach the setup page first. In a shared cluster, [create a setup Secret](#secrets-and-sso) before installing and pass `--set setup.existingSecret=waystone-secrets`.
 
 The chart runs as UID and GID 65532, drops all capabilities, uses a read-only root filesystem and requests no Kubernetes API token. A filesystem volume must honor `fsGroup` or already allow writes by that user. The pod serves liveness on `/healthz` and readiness on `/readyz`. Adjust `resources` for your workload. Keep enough memory for password hashing.
 
 ## Compose a configuration
 
-The [examples](../deploy/examples) are independent. Apply plain manifests with `kubectl`. Pass files ending in `.values.yaml` to Helm with `-f`. Replace example domains, IDs and Secret names. Repeat your selected values files on each upgrade.
+Run the following [examples](../deploy/examples) from a checkout of the matching release tag. They use the chart in `charts/waystone`. Apply plain manifests with `kubectl`. Pass files ending in `.values.yaml` to Helm with `-f`. Replace example domains, IDs and Secret names. Repeat your selected values files on each upgrade.
 
 | Goal | Manifest to apply first | Helm values |
 | --- | --- | --- |
@@ -33,7 +32,9 @@ The [examples](../deploy/examples) are independent. Apply plain manifests with `
 
 ### Secrets and SSO
 
-Create named Secrets in the same namespace as the release. Keep secret values out of Helm values and Git. A private environment file outside your checkout can contain one `KEY=value` line per credential. For the ingress or gateway example include `WAYSTONE_SETUP_KEY` with a random value. For SSO add `WAYSTONE_OIDC_CLIENT_SECRET`.
+If the namespace does not exist yet, run `kubectl create namespace waystone` or apply the [Talos namespace](../deploy/examples/talos.yaml). Create the Secrets there before installing the chart.
+
+Keep secret values out of Helm values and Git. A private environment file outside your checkout can contain one `KEY=value` line per credential. For the ingress or gateway example include `WAYSTONE_SETUP_KEY` with a random value. For SSO add `WAYSTONE_OIDC_CLIENT_SECRET`.
 
 ```sh
 kubectl -n waystone create secret generic waystone-secrets \
@@ -50,12 +51,11 @@ For a new namespace on Talos, start with `kubectl apply -f deploy/examples/talos
 
 For the [Cilium Gateway API](https://docs.cilium.io/en/stable/network/servicemesh/gateway-api/gateway-api/) example, install compatible Gateway API CRDs, enable the controller and provide an address for the gateway. Create a TLS certificate Secret called `waystone-tls` and the setup Secret above. Point DNS at the gateway address.
 
-Set `IMAGE_REPOSITORY` and `IMAGE_TAG` to the source-built image available to your nodes. Use the Longhorn example for a new claim. An existing claim cannot switch StorageClass in place. To move data, [restore into a new PVC](backup.md#standalone-systemd-and-kubernetes) and use `persistence.existingClaim` instead.
+Use the Longhorn example for a new claim. An existing claim cannot switch StorageClass in place. To move data, [restore into a new PVC](backup.md#standalone-systemd-and-kubernetes) and use `persistence.existingClaim` instead.
 
 ```sh
 kubectl apply -f deploy/examples/cilium.yaml
 helm upgrade --install waystone ./charts/waystone -n waystone --wait \
-  --set-string image.repository="${IMAGE_REPOSITORY:?}",image.tag="${IMAGE_TAG:?}" \
   -f deploy/examples/longhorn.values.yaml -f deploy/examples/cilium.values.yaml
 kubectl -n waystone describe httproute waystone
 ```
@@ -72,17 +72,6 @@ Changing the database setting does not copy data. Back up the old database first
 
 ### Argo CD and lifecycle
 
-The Argo CD example references a release tag. Set `targetRevision` to an existing, reviewed tag or commit and configure an available image. Create the Secret before syncing. The example leaves sync and pruning under your control.
+The Argo CD example pins a release tag. Review `targetRevision` before syncing. Create the Secret before syncing. The example leaves sync and pruning under your control.
 
 SQLite data lives at `/data/waystone` on the PVC. Keep one replica and the `Recreate` strategy. Take a backup before upgrading. The [Helm keep annotation](https://helm.sh/docs/howto/charts_tips_and_tricks/#tell-helm-not-to-uninstall-a-resource) preserves a chart-created claim on Helm uninstall. Reuse a retained claim with `--set persistence.existingClaim=waystone`. Namespace deletion and external GitOps pruning can still remove storage. For independent lifecycle management, supply an existing claim from the start.
-
-To check a change locally, run `deploy/test-chart.sh` and inspect `helm template waystone ./charts/waystone -f your.values.yaml`.
-
-## Verification scope
-
-Local testing used Helm 3 and 4 for rendering, plus two disposable Kubernetes clusters.
-
-- On kind with Kubernetes 1.37, checks covered the restricted namespace, SQLite upgrade and retained claim reinstall, external PostgreSQL 18, CloudNativePG 1.31 with PostgreSQL 19, and HTTPS traffic through Traefik Ingress and HTTPRoute. The Kubernetes API admitted the Cilium Gateway manifest. The routing test used Traefik's own Gateway class and listener port.
-- On two Docker-provisioned Talos 1.14.8 nodes with Kubernetes 1.37.1, checks covered restricted pods, setup, alias resolution, Helm upgrades, SQLite persistence and CloudNativePG 1.31 with PostgreSQL 19. The lab used local-path provisioner 0.0.35. Service DNS worked after enabling `nftables.masqueradeAll` on its kube-proxy. Only the test worker used an adjusted free-space threshold. These settings were specific to the disposable Docker environment.
-
-Verify the Cilium, Longhorn, Argo CD and Infisical controllers separately in your environment.

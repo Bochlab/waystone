@@ -1,55 +1,45 @@
 # Run Waystone in a Proxmox LXC
 
-Use a fresh **unprivileged Debian 13** container with systemd, 1 vCPU, 512 MiB RAM, 2 GiB disk and an address reachable from your browser. Leave nesting off. All installation commands below run inside the guest unless explicitly labeled otherwise.
+Create a fresh **unprivileged Debian 13** container with 1 vCPU, 512 MiB RAM and 2 GiB disk. Leave nesting off. The native systemd service runs as a dedicated user. The same installer works on a Debian host.
 
-Waystone runs as its own user. The guest needs neither Docker nor a compiler. Keep access private during setup and serve credentials over HTTPS or a trusted tunnel.
+## Install Waystone
 
-## Install from source today
-
-On a build machine with Docker and a Waystone checkout, build for the guest's architecture. Most Proxmox hosts use `linux/amd64`. Use `linux/arm64` for a compatible ARM guest.
+Run these commands as root **inside the guest**. Keep access private until setup is complete. The example uses the Linux AMD64 archive. On a 64-bit ARM machine, change `amd64` to `arm64`.
 
 ```sh
-docker build --platform linux/amd64 -t waystone:lxc .
-container=$(docker create --platform linux/amd64 waystone:lxc)
-docker cp "${container}:/waystone" ./waystone
-docker rm "$container"
-tar -czf waystone-install.tar.gz waystone deploy/install.sh deploy/update.sh deploy/systemd/waystone.service
-```
-
-If you already [built the binary](deployment.md#standalone) for Linux, just run the last command. Transfer the archive to `/root/waystone-install.tar.gz` in the guest. For example, from the Proxmox host with the archive in your current directory, replace `123` with the intended container ID.
-
-```sh
-pct push 123 waystone-install.tar.gz /root/waystone-install.tar.gz
-```
-
-Open the **guest console** as root. Use a private directory for the extracted files. Review [the installer](../deploy/install.sh) and [service unit](../deploy/systemd/waystone.service) before running them.
-
-```sh
+set -e
 apt-get update
 apt-get install -y ca-certificates curl
-mkdir -p /root/waystone-install
-cd /root/waystone-install
-tar --no-same-owner -xzf /root/waystone-install.tar.gz
+cd "$(mktemp -d)"
+base=https://github.com/Bochlab/waystone/releases/download/v0.1.0
+archive=waystone_linux_amd64.tar.gz
+curl -fSLO "$base/$archive"
+curl -fSLO "$base/checksums.txt"
+awk -v file="$archive" '$2 == file' checksums.txt | sha256sum --check --strict -
+tar --no-same-owner -xzf "$archive"
+```
+
+Review the [installer](../deploy/install.sh) and [service](../deploy/systemd/waystone.service), then run the following commands from the same directory.
+
+```sh
 bash deploy/install.sh
 systemctl status waystone --no-pager
 /usr/local/bin/waystone healthcheck
 grep '^WAYSTONE_SETUP_KEY=' /etc/waystone/waystone.env
 ```
 
-Use the key to create an administrator. The default listener is port 8080. For a local-only setup through the Proxmox host, run `ssh -N -L 8080:GUEST_IP:8080 USER@PROXMOX_HOST` on your workstation and visit <http://127.0.0.1:8080>. Restrict direct guest access with your firewall. For shared use, place an HTTPS proxy in front of the guest and set `WAYSTONE_BASE_URL` in `/etc/waystone/waystone.env`.
+Use the key to create your administrator. To reach the setup page through the Proxmox host, run `ssh -N -L 8080:GUEST_IP:8080 USER@PROXMOX_HOST` on your workstation and open <http://127.0.0.1:8080>. Restrict direct access to port 8080 with your firewall.
+
+For a shared service, configure [HTTPS and the public origin](deployment.md#network-access). Set `WAYSTONE_BASE_URL` in `/etc/waystone/waystone.env` and run `systemctl restart waystone`.
 
 ## Updates and data
 
-The service uses `/usr/local/bin/waystone` and stores its SQLite database in `/var/lib/waystone`. The root-only environment file is `/etc/waystone/waystone.env`. Restart with `systemctl restart waystone` after editing it. Check errors with `journalctl -u waystone -n 50 --no-pager`. Use a systemd drop-in for service overrides. Installation replaces the supplied unit.
+[Back up](backup.md#standalone-systemd-and-kubernetes) the SQLite directory `/var/lib/waystone` and the root-only environment file `/etc/waystone/waystone.env` before updating.
 
-Before an upgrade, back up the database and environment file. Stop the service before copying SQLite files. For a source update, build and transfer a fresh archive, extract it in a clean directory and run `bash deploy/install.sh` again. This preserves the existing environment and state.
+Run `/usr/local/sbin/waystone-update` to fetch the latest release or pass a tag such as `v0.1.0`. The updater checks the archive against the release’s SHA-256 checksum, installs the executable and restarts the service. Use a systemd drop-in for custom settings. Each update replaces the unit file.
 
-After official releases are available, `/usr/local/sbin/waystone-update` fetches the latest Linux archive and verifies it against the release's SHA-256 checksum before installation. A tag argument such as `v0.1.0` selects a specific published version. The updater needs outbound HTTPS and curl. A checksum checks file integrity. Trust in the release still depends on the publishing account. Avoid downgrading a migrated database without restoring the matching backup.
+Run `journalctl -u waystone -n 50 --no-pager` to troubleshoot. Restore the matching backup when rolling back a database migration.
 
-For removal, disable and stop `waystone.service` before removing its executable, updater and unit. Keep `/etc/waystone` and `/var/lib/waystone` until you have verified a restore.
+## Community Scripts
 
-## Community Scripts draft
-
-The [Waystone helper and submission notes](../deploy/proxmox/README.md) include the three DevScripts files, links to the official templates and the remaining submission checks. The helper requires official releases and has not been submitted. Use the independent installation steps above for now.
-
-The independent installer passed on Proxmox VE 9.2.26 in an unprivileged Debian 13 LXC with nesting disabled. The helper’s guest installation and update logic passed separately in an offline Debian VM with local archives. See the [verification record](PROGRESS.md#proxmox-helper) for the distinction.
+The [Community Scripts helper](../deploy/proxmox/) is a submission draft. Use the installer above until the helper is available upstream.

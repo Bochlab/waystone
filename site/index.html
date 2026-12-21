@@ -78,13 +78,13 @@
     </section>
     <section class="window" id="install">
       <h2>Start with Docker</h2>
-      <p>Build from the public source and run locally. The first build downloads dependencies.</p>
-      <div class="snippet"><code id="docker">docker run -d --name waystone -p 127.0.0.1:8080:8080 -v waystone-data:/data "$(docker build -q https://github.com/bochlab/waystone.git)"</code>
+      <p>Run the prebuilt image on Linux AMD64 or ARM64. Your shortcuts stay in a Docker volume.</p>
+      <div class="snippet"><code id="docker">docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.1.0</code>
         <button type="button" id="copy">Copy</button>
       </div>
       <p>Open <a href="http://localhost:8080">localhost:8080</a>, create an administrator, then follow <strong>Browser setup</strong> to add <kbd>go</kbd>.</p>
       <div class="actions">
-        <a href="https://github.com/bochlab/waystone#quick-start">Quick start ↗</a>
+        <a href="https://github.com/Bochlab/waystone/releases/latest">Downloads ↗</a>
         <a href="https://github.com/bochlab/waystone/blob/main/docs/proxmox.md">Proxmox ↗</a>
         <a href="https://github.com/bochlab/waystone/blob/main/docs/kubernetes.md">Kubernetes ↗</a>
         <a href="https://github.com/bochlab/waystone/blob/main/docs/api.md">API &amp; MCP ↗</a>

@@ -1,26 +1,22 @@
 # Install and upgrade Waystone
 
-## Docker from source
+Choose [Docker Compose](#docker-compose) for a service, the [single Docker command](../README.md#quick-start) for a quick start or a [standalone binary](#standalone) for a machine without Docker. See the separate [Proxmox](proxmox.md) and [Kubernetes](kubernetes.md) guides for those environments.
 
-From a checkout, run the [Compose example](../compose.yaml). It builds the UI and server inside Docker. The final image contains the Waystone executable, a CA certificate bundle and notices.
+## Docker Compose
 
-```sh
-docker compose up -d --build --wait
-```
-
-Visit <http://127.0.0.1:8080>. Complete setup and add the **go** provider from Browser setup. To deploy on a remote machine, use an SSH tunnel or a local HTTPS reverse proxy. Compose binds to loopback by default.
-
-Prefer a plain Docker command? Build once, then run the image.
+Download [compose.yaml](../compose.yaml) into a new directory. Compose pulls the pinned image for Linux AMD64 or ARM64 and creates a persistent volume.
 
 ```sh
-docker build -t waystone:local .
-docker run -d --name waystone --restart unless-stopped \
-  -p 127.0.0.1:8080:8080 -v waystone-data:/data waystone:local
+mkdir waystone && cd waystone
+curl -fSLO https://github.com/Bochlab/waystone/releases/latest/download/compose.yaml
+docker compose up -d --wait
 ```
+
+Open <http://127.0.0.1:8080>, create an administrator and follow [Browser setup](browser.md). Compose binds to loopback by default. To complete setup on a remote server, forward the port over SSH or configure a local HTTPS reverse proxy.
 
 The image runs as UID/GID 65532. A new named volume inherits the image's directory ownership. For a bind mount, create a dedicated writable directory for that user with mode `0700`. Compose uses its own project-scoped volume. Switching between the examples without reusing your existing volume starts a separate installation.
 
-### Configuration
+## Configuration
 
 Defaults work for a private installation. For Compose, place selected settings in a private `.env` beside `compose.yaml` and run `docker compose up -d` to recreate the container. Standalone users can set environment variables in the service manager. Keep credentials out of Git and shell history.
 
@@ -34,11 +30,11 @@ Defaults work for a private installation. For Compose, place selected settings i
 | `WAYSTONE_OIDC_ISSUER`, `WAYSTONE_OIDC_CLIENT_ID`, `WAYSTONE_OIDC_CLIENT_SECRET` | Set all three and the public origin for [OIDC sign-in](authentik.md). |
 | `WAYSTONE_MCP` | Set to `true` to expose the authenticated MCP endpoint. Disabled by default. |
 | `WAYSTONE_BIND` | Compose only. Host IP for publishing port 8080, default `127.0.0.1`. |
-| `WAYSTONE_IMAGE` | Compose only. Local build tag, default `waystone:local`. |
+| `WAYSTONE_IMAGE` | Compose only. Override the pinned image, for example `ghcr.io/bochlab/waystone:0.1.0`. |
 
 Use a dedicated PostgreSQL database and an owner allowed to create tables and indexes. For example, configure `postgresql://waystone:PASSWORD@db.example.com:5432/waystone?sslmode=verify-full` with a URL-encoded password and trusted server certificate. From Docker use a reachable database hostname. The container's `localhost` points to itself. Changing the URL selects a database and does not transfer records. Back up before switching.
 
-### Network access
+## Network access
 
 The first visitor can claim a fresh instance unless you limit network access or supply a setup key. Use local password protection for shared installations. Anyone who can reach an installation with open editing can manage its data.
 
@@ -46,16 +42,19 @@ Configure HTTPS before sharing Waystone. Preserve the browser's public `Host` he
 
 ## Standalone
 
-Build from source with Node.js 24, npm and the Go toolchain declared in [go.mod](../go.mod). The server embeds the production UI. The notice script collects the linked Go modules’ licenses alongside the UI credits. The binary serves them at `/licenses.txt`. You can copy the resulting executable alone to the target machine.
+Download an archive and `checksums.txt` from the [same release](https://github.com/Bochlab/waystone/releases/latest). Choose `amd64` for Intel and AMD processors or `arm64` for Apple silicon and 64-bit ARM. Linux and macOS (`darwin`) use `.tar.gz`. Windows uses `.zip`.
+
+Verify the archive before extracting it. For example, in a fresh Linux directory with just the archive and checksums, run `sha256sum --check --ignore-missing checksums.txt` and confirm that your filename reports `OK`. On macOS compare `shasum -a 256 ARCHIVE` with the matching line. On Windows use `Get-FileHash ARCHIVE -Algorithm SHA256`.
+
+Run from the extracted directory. The executable includes the web interface and serves license notices at `/licenses.txt`.
+
+**Linux and macOS**
 
 ```sh
-(cd web && npm ci && npm run build)
-deploy/notices.sh
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o waystone .
 WAYSTONE_ADDR=127.0.0.1:8080 WAYSTONE_DATA="$HOME/.waystone" ./waystone
 ```
 
-On Linux with systemd, follow the [Debian installation guide](proxmox.md) for the non-root service. On macOS run the binary from Terminal. On Windows, run `waystone.exe` from PowerShell with a writable data directory.
+**Windows PowerShell**
 
 ```powershell
 $env:WAYSTONE_ADDR = '127.0.0.1:8080'
@@ -63,26 +62,24 @@ $env:WAYSTONE_DATA = Join-Path $env:LOCALAPPDATA 'Waystone'
 .\waystone.exe
 ```
 
-For cross-compilation, add the target `GOOS` and `GOARCH` environment variables to the build command. The release workflow targets Linux, macOS (`darwin`) and Windows, each for `amd64` and `arm64`.
+For a non-root systemd service on Debian, use the [Debian installer](proxmox.md#install-waystone).
 
 ## Health and upgrades
 
-- `GET /healthz` checks the HTTP server. `GET /readyz` also checks the database. The built-in `waystone healthcheck` uses the configured listener. Use `docker compose exec waystone /waystone healthcheck` or run `/usr/local/bin/waystone healthcheck` with the same listener settings as the service.
-- Inspect logs with `docker compose logs --tail=50 waystone` or `journalctl -u waystone`.
-- Back up data and configuration before an upgrade. Run one application instance per database. Schema upgrades run automatically at startup.
-- For source builds, update to a reviewed revision and run `docker compose up -d --build --wait` again. For standalone deployments, stop the old server, replace the executable and restart it with the same configuration.
-- Keep the previous binary and a matching backup together for rollback. Never delete the data volume as part of an upgrade. In particular, `docker compose down -v` removes it.
+- `GET /healthz` checks the HTTP server. `GET /readyz` also checks the database. Run `docker compose exec waystone /waystone healthcheck` or `./waystone healthcheck` with the server’s listener settings.
+- Check logs with `docker compose logs --tail=50 waystone` or `journalctl -u waystone`.
+- [Back up](backup.md) the database and configuration before upgrading. Run one instance per database. Schema migrations run automatically at startup.
+- With Compose, set `WAYSTONE_IMAGE` in `.env` to the full new image reference, then run `docker compose pull && docker compose up -d --wait`. For plain Docker, recreate the container with the original data volume and settings. Never run `docker compose down -v` during an upgrade. It removes the data volume.
+- For standalone installations, stop the old process, replace the executable and restart with the same settings. To roll back, keep the previous binary and its matching database backup together.
 
-## Published packages
+## Build from source
 
-Use the source path above until the first release is published. After a version is available, choose a matching tag from [GitHub Releases](https://github.com/bochlab/waystone/releases). Linux and macOS use `.tar.gz` archives. Windows uses `.zip`. Verify the downloaded file against the same release's `checksums.txt` before extracting it. For example, on Linux AMD64 use `sha256sum --check --ignore-missing checksums.txt` in a fresh directory containing only that archive and checksum file.
+From a checkout, run `docker build -t waystone:local .` and then `WAYSTONE_IMAGE=waystone:local docker compose up -d --wait`. Rebuild the image after source changes.
 
-A published multi-platform image can run in one command. Replace the example version with the desired published version.
+To compile without Docker, install Node.js 24, npm and the Go toolchain from [go.mod](../go.mod). Build the web assets and collect third-party notices before compiling the executable.
 
 ```sh
-docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.1.0
+(cd web && npm ci && npm run build)
+scripts/notices.sh
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o waystone .
 ```
-
-To test source packaging locally, run `deploy/test-docker.sh waystone:local` after building the image. With the UI built, Helm and GoReleaser installed, and an origin remote configured, run `goreleaser release --snapshot --clean --skip=publish`. The chart is written under `dist/` and archives and checksums under `dist/release/`. No tag or publication is needed for this check.
-
-The [release workflow](../.github/workflows/release.yml) runs only on a published Git tag matching `vMAJOR.MINOR.PATCH`. It checks the application before uploading release assets and pushing the versioned and latest images. For the first public release, verify GHCR package visibility and anonymous pulls from a separate environment.

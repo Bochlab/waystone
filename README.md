@@ -5,71 +5,68 @@
 <h1 align="center">Self-hosted shortcuts for your address bar</h1>
 
 <p align="center">
-  <a href="https://bochlab.github.io/waystone/"><strong>Try the interactive preview</strong></a> ·
+  <a href="https://bochlab.github.io/waystone/"><strong>Try the demo</strong></a> ·
   <a href="#quick-start">Quick start</a> ·
+  <a href="https://github.com/Bochlab/waystone/releases/latest">Downloads</a> ·
   <a href="docs/browser.md">Browser setup</a> ·
-  <a href="docs/deployment.md">Deployment</a> ·
   <a href="docs/api.md">API &amp; MCP</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/bochlab/waystone/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/bochlab/waystone/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/license-MIT-63e6c4"></a>
+  <a href="https://github.com/Bochlab/waystone/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Bochlab/waystone?color=3974d3"></a>
+  <a href="https://github.com/Bochlab/waystone/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/Bochlab/waystone/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-63e6c4"></a>
 </p>
 
-Type <kbd>go</kbd> <kbd>Space</kbd> <kbd>photos</kbd> <kbd>Enter</kbd> to open Immich. Type `git kubernetes` to search GitHub. When a service moves, update its address in Waystone and everyone’s shortcut keeps working.
+Type <kbd>go</kbd> <kbd>Space</kbd> <kbd>photos</kbd> <kbd>Enter</kbd> to open Immich. Type `git kubernetes` to search GitHub. When a service moves, change its address once and everyone’s shortcut keeps working.
 
-Waystone uses your browser’s built-in site search. Set up each provider once. New shortcuts and aliases work immediately, without an extension, special DNS or a slash in the command.
+Waystone uses the site search built into Chrome, Edge and Firefox. Add each provider to your browser once. New shortcuts and aliases work immediately, without an extension or special DNS. One Go executable includes the interface and SQLite.
 
 ![Waystone’s Materia dashboard with quick launch, favorites, providers and frequently used shortcuts](docs/assets/dashboard.webp)
 
 ## Quick start
 
-You need Docker. Run this in a POSIX shell to build the current source and keep your data in a named volume. The first build downloads dependencies. Prebuilt images and binaries have not been published yet.
+Start Waystone on your computer with Docker. The named volume keeps your data across restarts and upgrades.
 
 ```sh
-docker run -d --name waystone -p 127.0.0.1:8080:8080 -v waystone-data:/data "$(docker build -q https://github.com/bochlab/waystone.git)"
-```
-
-Or build with [Docker Compose](compose.yaml) from a checkout.
-
-```sh
-git clone https://github.com/bochlab/waystone.git
-cd waystone
-docker compose up -d --build --wait
+docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.1.0
 ```
 
 1. Open **[localhost:8080](http://localhost:8080)** and create an administrator.
-2. Choose **New shortcut**. Keep provider `go`, enter keyword `photos`, name `Immich` and the URL of your photo server. For a public test, try `https://immich.app`.
-3. Open **Browser setup**. Copy the name, shortcut and URL into your browser’s site search settings.
-4. Open a new tab and type `go`, press Space or Tab, type `photos` and press Enter.
+2. Choose **New shortcut**. Keep provider `go`, enter keyword `photos`, name `Immich` and the address of your photo server. Try `https://immich.app` for a public example.
+3. In **Browser setup**, copy the name, shortcut and URL into [your browser’s site search settings](docs/browser.md).
+4. In a new tab, type `go`, press Space or Tab, then type `photos` and press Enter.
 
-These commands bind to the Docker host’s loopback interface. For a shared server, [protect setup and configure HTTPS](docs/deployment.md#network-access) before inviting users. In open mode, anyone who can reach Waystone can change its configuration.
+This command listens on the Docker host’s loopback interface. For a shared server, [protect first-run setup and configure HTTPS](docs/deployment.md#network-access).
+
+Prefer [Docker Compose](docs/deployment.md#docker-compose), a [standalone binary](docs/deployment.md#standalone), [Proxmox](docs/proxmox.md) or [Helm](docs/kubernetes.md)?
 
 ## What can I type?
 
-| Address bar | Configuration | Result |
+| Address bar | Set up in Waystone | Result |
 | --- | --- | --- |
-| `go nas` | Shortcut under `go` → `https://nas.example.net` | Open your NAS |
+| `go nas` | Shortcut `nas` → `https://nas.example.net` | Open your NAS |
 | `go files` | Alias of `nas` | Open the same NAS |
 | `go repo bochlab waystone` | Shortcut `repo` → `https://github.com/{1}/{2}` | Open a repository |
 | `git kubernetes` | Enable the GitHub provider template | Search GitHub |
-| `yt talos install` | Enable the YouTube provider template | Search for a video |
-| `wiki longhorn` | Provider URL `https://wiki.example.net/search?q={q}` | Search your wiki |
-| `repo waystone` | Provider URL `https://github.com/bochlab/{q}` | Open a Bochlab repository |
+| `yt talos install` | Enable the YouTube provider template | Search YouTube |
+| `wiki longhorn` | Provider `wiki` → `https://wiki.example.net/search?q={q}` | Search your wiki |
 
-The first word selects a browser provider. Within that provider, a personal keyword takes precedence over a shared one. A miss shows suggestions or sends the query to your configured search URL. The default `go` provider keeps unknown queries local.
+The first word selects a provider. Your personal keywords take precedence over shared ones. Unknown keywords show suggestions or go to a fallback search URL you choose. The default `go` provider keeps misses local.
 
-## Designed for small installations
+Search your directory by name, tag or alias. Star favorites, group links by category and see usage counts without storing a search history. Use local accounts, allow anonymous shared redirects or sign in with [Authentik or another OIDC provider](docs/authentik.md).
 
-- **One executable.** Go serves the embedded React interface and handles redirects directly. SQLite is the default. PostgreSQL is optional.
-- **Your directory.** Search names, tags and aliases. Star favorites, group by category and see usage counts. Waystone stores counts without a search history.
-- **Your access rules.** Use a local account, allow anonymous shared redirects, or sign in with Authentik or another OIDC provider. Keep personal links separate from shared ones.
-- **Your tools.** Transfer shortcuts with YAML or JSON. Use scoped-by-user API tokens with REST or an optional MCP endpoint. Normal operation requires no AI service.
+## Add links from scripts or AI clients
 
-### Pick your theme
+The [REST API](docs/api.md#rest-quick-start) lets scripts create and update shortcuts. Enable the optional [MCP server](docs/api.md#optional-mcp-server), connect Codex or Claude Code with a Waystone token and try a request like this.
 
-Materia has six window colors and optional synthesized sounds, off by default. Modern offers light and dark modes. Preferences stay in your browser.
+> Add a personal shortcut for `go photos` pointing to `https://photos.example.com/`. Preview the destination before I use it.
+
+Tokens inherit the account’s permissions. A regular user can manage personal links. An administrator can also manage shared links and providers.
+
+## Two themes
+
+Materia offers six window colors and optional sound effects. Modern has light and dark modes. Preferences stay in your browser.
 
 ![Modern light shortcut directory showing search, categories, favorites and usage counts](docs/assets/modern.webp)
 
@@ -85,18 +82,20 @@ Materia has six window colors and optional synthesized sounds, off by default. M
 
 </details>
 
-## Guides
+## Documentation
 
-| I want to… | Start here |
+| Guide | Topics |
 | --- | --- |
-| Configure Chrome, Edge, Firefox or a managed browser | [Browser setup and Workspace policies](docs/browser.md) |
-| Install, configure or upgrade | [Docker, Compose and standalone](docs/deployment.md) · [Debian and Proxmox](docs/proxmox.md) |
-| Use Kubernetes | [Helm, Talos, Gateway API and CloudNativePG](docs/kubernetes.md) |
-| Sign in through Google Workspace and Authentik | [Native OIDC](docs/authentik.md) |
-| Back up or migrate my instance | [Backup, restore and data transfer](docs/backup.md) |
-| Connect scripts, Codex or Claude Code | [REST API and MCP](docs/api.md) |
-| Run tests or contribute | [Contributing](CONTRIBUTING.md) · [Verification notes](docs/PROGRESS.md) |
+| [Browser setup](docs/browser.md) | Chrome, Edge, Firefox, Workspace policies and URL templates |
+| [Installation and upgrades](docs/deployment.md) | Docker, Compose, standalone binaries, PostgreSQL and HTTPS |
+| [Proxmox VE](docs/proxmox.md) | Unprivileged Debian LXC and systemd |
+| [Kubernetes](docs/kubernetes.md) | Helm, Talos, Gateway API, Longhorn, CloudNativePG and GitOps |
+| [Single sign-on](docs/authentik.md) | Authentik, Google Workspace and generic OIDC |
+| [Backup and migration](docs/backup.md) | SQLite, PostgreSQL, JSON and YAML |
+| [REST API and MCP](docs/api.md) | Tokens, curl examples, Codex and Claude Code |
 
-## Credits and license
+## Community
 
-Waystone is an independent [Bochlab](https://github.com/bochlab) project under the [MIT license](LICENSE). The interface draws on [Materia UI](https://github.com/bruceblay/materia-ui) and [shadcn/ui](https://ui.shadcn.com/). See [design decisions](docs/DECISIONS.md), [artwork](docs/art.md) and [frontend notices](web/public/licenses.txt).
+[Contribute](CONTRIBUTING.md) · [Report a bug or request a feature](https://github.com/Bochlab/waystone/issues/new/choose) · [Report a security issue privately](SECURITY.md)
+
+Waystone is a [Bochlab](https://github.com/Bochlab) project released under the [MIT license](LICENSE). Thanks to [Materia UI](https://github.com/bruceblay/materia-ui) and [shadcn/ui](https://ui.shadcn.com/). [Third-party notices](web/public/licenses.txt).
