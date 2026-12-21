@@ -55,14 +55,12 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
         api<Provider[]>('providers', 'GET', undefined, signal), loadShortcuts(signal),
       ])
       if (signal.aborted) return
-      // App checks the initial session. On refresh, check after the last page
-      // and even on a failed load so an account switch also clears old drafts.
-      if (revision > 0) {
-        const current = await api<Session>('session', 'GET', undefined, signal)
-        if (signal.aborted) return
-        onSession(current)
-        if (current.user?.id !== user.id) return
-      }
+      // Another tab can switch accounts while pages load. Even a failed
+      // refresh must discard the previous account's drafts.
+      const current = await api<Session>('session', 'GET', undefined, signal)
+      if (signal.aborted) return
+      onSession(current)
+      if (current.user?.id !== user.id) return
       if (providers.status === 'rejected') throw providers.reason
       if (shortcuts.status === 'rejected') throw shortcuts.reason
       setData({ providers: providers.value, shortcuts: shortcuts.value })
