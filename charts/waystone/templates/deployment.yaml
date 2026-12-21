@@ -19,7 +19,10 @@ spec:
       labels:
         {{- include "waystone.labels" . | nindent 8 }}
     spec:
-      automountServiceAccountToken: false
+      automountServiceAccountToken: {{ not (empty .Values.discovery.namespaces) }}
+      {{- if .Values.discovery.namespaces }}
+      serviceAccountName: {{ .Release.Name }}-discovery
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -44,6 +47,12 @@ spec:
               value: /data/waystone
             - name: WAYSTONE_MCP
               value: {{ .Values.mcp | quote }}
+            {{- if .Values.discovery.namespaces }}
+            - name: WAYSTONE_KUBERNETES_NAMESPACES
+              value: {{ join "," .Values.discovery.namespaces | quote }}
+            - name: WAYSTONE_KUBERNETES_RESOURCES
+              value: {{ join "," .Values.discovery.resources | quote }}
+            {{- end }}
             {{- with .Values.baseURL }}
             - name: WAYSTONE_BASE_URL
               value: {{ . | quote }}

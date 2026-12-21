@@ -1,0 +1,56 @@
+{{- $namespaces := .Values.discovery.namespaces -}}
+{{- $resources := .Values.discovery.resources -}}
+{{- if $namespaces -}}
+{{- $groups := dict "ingresses" "networking.k8s.io" "httproutes" "gateway.networking.k8s.io" "ingressroutes" "traefik.io" -}}
+{{- if or (not (kindIs "slice" $namespaces)) (ne (len (uniq $namespaces)) (len $namespaces)) -}}
+{{- fail "discovery.namespaces must be a list of distinct namespace names" -}}
+{{- end -}}
+{{- if or (not (kindIs "slice" $resources)) (empty $resources) (ne (len (uniq $resources)) (len $resources)) -}}
+{{- fail "discovery.resources must be a nonempty list of distinct route types" -}}
+{{- end -}}
+{{- $name := printf "%s-discovery" .Release.Name -}}
+{{- $role := printf "%s.%s" $name .Release.Namespace -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "waystone.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+{{- range $namespace := $namespaces }}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" $namespace) }}
+{{- fail "discovery.namespaces requires explicit, valid namespace names" }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $role }}
+  namespace: {{ $namespace | quote }}
+  labels:
+    {{- include "waystone.labels" $ | nindent 4 }}
+rules:
+  {{- range $resource := $resources }}
+  - apiGroups: [{{ required "discovery.resources supports ingresses, httproutes and ingressroutes" (get $groups $resource) | quote }}]
+    resources: [{{ $resource | quote }}]
+    verbs: ["list"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $role }}
+  namespace: {{ $namespace | quote }}
+  labels:
+    {{- include "waystone.labels" $ | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $.Release.Namespace | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $role }}
+{{- end }}
+{{- end }}

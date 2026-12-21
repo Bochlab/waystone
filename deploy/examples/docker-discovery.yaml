@@ -1,0 +1,37 @@
+# Merge with compose.yaml. Only the proxy has access to the Docker socket.
+services:
+  waystone:
+    environment:
+      WAYSTONE_DOCKER_URL: http://socket-proxy:2375
+    depends_on:
+      socket-proxy:
+        condition: service_healthy
+    networks: [default, discovery]
+
+  socket-proxy:
+    image: wollomatic/socket-proxy:1.14.0@sha256:fead157c4de4092461267092be49c993c2e6dd296a54c89ed04b8c870016b045
+    user: "65534:${DOCKER_GID:?Set DOCKER_GID to the group ID of /var/run/docker.sock}"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [discovery]
+    environment:
+      SP_LISTENIP: 0.0.0.0
+      SP_ALLOWFROM: waystone
+      # The proxy limits the path. Waystone supplies the label filter.
+      SP_ALLOW_GET: /containers/json
+      SP_ALLOWHEALTHCHECK: "true"
+    healthcheck:
+      test: ["CMD", "/healthcheck"]
+      interval: 30s
+      start_period: 5s
+      start_interval: 1s
+      timeout: 5s
+      retries: 3
+
+networks:
+  discovery:
+    internal: true

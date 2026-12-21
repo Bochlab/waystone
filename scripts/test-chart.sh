@@ -12,6 +12,18 @@ sqlite=$(render -f deploy/examples/longhorn.values.yaml -f deploy/examples/ingre
 grep -q 'kind: Ingress' <<<"$sqlite"
 grep -q 'storageClassName: "longhorn"' <<<"$sqlite"
 grep -q 'helm.sh/resource-policy: keep' <<<"$sqlite"
+grep -q 'automountServiceAccountToken: false' <<<"$sqlite"
+[[ "$sqlite" != *"kind: Role"* && "$sqlite" != *"kind: ServiceAccount"* && "$sqlite" != *"WAYSTONE_KUBERNETES_"* ]]
+
+discovery=$(render -n shortcuts -f deploy/examples/discovery.values.yaml)
+grep -q 'serviceAccountName: waystone-discovery' <<<"$discovery"
+grep -q 'automountServiceAccountToken: true' <<<"$discovery"
+grep -q 'value: "media,tools"' <<<"$discovery"
+grep -q 'value: "ingresses,httproutes"' <<<"$discovery"
+[[ $(grep -cx 'kind: Role' <<<"$discovery") == 2 ]]
+[[ $(grep -cx 'kind: RoleBinding' <<<"$discovery") == 2 ]]
+[[ $(grep -Fc 'verbs: ["list"]' <<<"$discovery") == 4 ]]
+[[ "$discovery" != *ClusterRole* && "$discovery" != *traefik.io* && "$discovery" != *secrets* ]]
 
 existing=$(render --set persistence.existingClaim=restored)
 grep -q 'claimName: "restored"' <<<"$existing"
@@ -24,7 +36,11 @@ grep -q 'name: "waystone-db-app"' <<<"$postgres"
 grep -q 'key: "WAYSTONE_OIDC_CLIENT_SECRET"' <<<"$postgres"
 [[ "$postgres" != *"volumes:"* ]]
 
-for invalid in oidc.enabled=true httpRoute.enabled=true,httpRoute.host=go.example.com ingress.enabled=true; do
+for invalid in oidc.enabled=true httpRoute.enabled=true,httpRoute.host=go.example.com ingress.enabled=true \
+  'discovery.namespaces={*}' 'discovery.namespaces={media,media}' 'discovery.namespaces=foo' \
+  'discovery.namespaces={media},discovery.resources={secrets}' \
+  'discovery.namespaces={media},discovery.resources={httproutes,httproutes}' \
+  'discovery.namespaces={media},discovery.resources=null'; do
   if render --set "$invalid" >/dev/null 2>&1; then
     echo "Unexpected success for $invalid" >&2
     exit 1

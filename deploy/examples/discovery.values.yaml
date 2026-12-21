@@ -1,0 +1,3 @@
+discovery:
+  namespaces: [media, tools]
+  resources: [ingresses, httproutes]

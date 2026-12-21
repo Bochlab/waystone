@@ -43,6 +43,11 @@ httpRoute:
   host: ""
   parentRefs: []
 
+# List routes only in these existing namespaces. Empty disables discovery.
+discovery:
+  namespaces: []
+  resources: [ingresses] # Also supports httproutes and ingressroutes if installed.
+
 resources:
   requests:
     cpu: 10m

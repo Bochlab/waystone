@@ -90,5 +90,6 @@ jobs:
       - name: Test Docker startup and persistence
         run: |
           docker compose config --quiet
+          DOCKER_GID=999 docker compose -f compose.yaml -f deploy/examples/docker-discovery.yaml config --quiet
           docker build -t waystone:ci .
           scripts/test-docker.sh
