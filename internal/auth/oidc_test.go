@@ -56,6 +56,8 @@ func TestOIDC(t *testing.T) {
 			claims["nonce"] = "invalid"
 		case "bad-aud":
 			claims["aud"] = "elsewhere"
+		case "bad-azp":
+			claims["azp"] = "another-client"
 		case "expired":
 			claims["exp"] = time.Now().Add(-time.Minute).Unix()
 		case "rename":
@@ -105,7 +107,7 @@ func TestOIDC(t *testing.T) {
 		}
 	}
 	check(start("/", "state")+"-invalid", "/?error=oidc")
-	for _, invalid := range []string{"bad-nonce", "bad-aud", "expired"} {
+	for _, invalid := range []string{"bad-nonce", "bad-aud", "bad-azp", "expired"} {
 		check(start("/", invalid), "/?error=oidc")
 		if b.session().User != nil {
 			t.Fatal("invalid ID token accepted")
@@ -130,12 +132,15 @@ func TestOIDC(t *testing.T) {
 	if u := b.session().User; u.ID != user.ID || u.Username != "new-name" {
 		t.Fatal("OIDC subject changed on rename")
 	}
+	token := decode[map[string]string](t, b.call("POST", "/api/tokens", `{"name":"SSO"}`, 201))["token"]
 	cleanEnv(t)
 	local := newBrowser(t, db)
 	local.cookies = b.cookies
 	if local.session().User != nil {
 		t.Fatal("disabled issuer still authenticated an SSO session")
 	}
+	local.bearer = token
+	local.call("GET", "/api/session", "", 401)
 }
 
 func TestOIDCConfig(t *testing.T) {

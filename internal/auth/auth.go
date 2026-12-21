@@ -76,7 +76,7 @@ var ErrUnauthorized = errors.New("invalid API token")
 func New(ctx context.Context, db *sql.DB, baseURL string) (*Service, error) {
 	s := &Service{
 		db: db, setupKey: os.Getenv("WAYSTONE_SETUP_KEY"),
-		secure: strings.HasPrefix(baseURL, "https://"),
+		secure: strings.HasPrefix(strings.ToLower(baseURL), "https://"),
 		logins: rate.NewLimiter(1, 12), hashes: make(chan struct{}, 2),
 	}
 	if err := s.oidc.configure(baseURL); err != nil {

@@ -83,7 +83,9 @@ func testDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	db.SetMaxOpenConns(1)
+	if driver == "sqlite" {
+		db.SetMaxOpenConns(1)
+	}
 	for _, q := range Schema {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -101,6 +103,27 @@ func newBrowser(t *testing.T, db *sql.DB) browser {
 	router := chi.NewRouter()
 	service.Routes(router)
 	return browser{t: t, app: router}.fresh()
+}
+
+func TestConcurrentSetup(t *testing.T) {
+	cleanEnv(t)
+	db := testDB(t)
+	b := newBrowser(t, db)
+	status := make(chan int, 2)
+	for range 2 {
+		go func() {
+			rec := httptest.NewRecorder()
+			b.app.ServeHTTP(rec, httptest.NewRequest("POST", "/api/setup", strings.NewReader(`{"open":true}`)))
+			status <- rec.Code
+		}()
+	}
+	first, second := <-status, <-status
+	if (first != 204 || second != 409) && (first != 409 || second != 204) {
+		t.Fatalf("setup returned %d and %d", first, second)
+	}
+	if users := decode[[]User](t, b.call("GET", "/api/users", "", 200)); len(users) != 1 || !users[0].Owner {
+		t.Fatalf("expected a single owner after setup, got %+v", users)
+	}
 }
 
 func TestSetupAndPassword(t *testing.T) {

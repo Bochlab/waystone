@@ -19,11 +19,13 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
+	"golang.org/x/time/rate"
 )
 
 type oidcConfig struct {
 	issuer   string
 	client   oauth2.Config
+	starts   *rate.Limiter
 	mu       sync.Mutex
 	verifier *oidc.IDTokenVerifier
 }
@@ -57,6 +59,7 @@ func (o *oidcConfig) configure(baseURL string) error {
 		ClientID: id, ClientSecret: secret, RedirectURL: strings.TrimSuffix(baseURL, "/") + "/auth/callback",
 		Scopes: []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail},
 	}
+	o.starts = rate.NewLimiter(1, 12)
 	return nil
 }
 
@@ -96,6 +99,7 @@ func nextPath(raw string) string {
 		return "/"
 	}
 	path := u.Path + "?q=" + url.QueryEscape(u.Query().Get("q"))
+	// Keep the encoded return location inside the browser's cookie limit.
 	if len(path) > 2500 {
 		return "/"
 	}
@@ -115,6 +119,10 @@ func (s *Service) startOIDC(w http.ResponseWriter, r *http.Request) {
 	session, err := s.Session(r)
 	if err != nil || !session.OIDC {
 		oidcError(w, r, "configuration")
+		return
+	}
+	if !s.oidc.starts.Allow() {
+		oidcError(w, r, "rate limit")
 		return
 	}
 	if s.oidc.discover(ctx) != nil {
