@@ -94,11 +94,18 @@ In **Authentication → OpenID Connect**, copy the redirect URI and check it aga
 ## Accounts and sessions
 
 - Waystone identifies accounts by issuer and subject (`iss`, `sub`). A matching name or email never links a local account. A change to either identifier creates a separate account.
-- SSO accounts start as regular users. Create local administrators to manage shared shortcuts, providers and users. The initial owner cannot be deleted.
+- SSO accounts start as regular users. Create local administrators to manage shared shortcuts, providers and users. The initial owner cannot be suspended or deleted.
 - Browser sessions last seven days. Signing out closes the current Waystone session. Your provider manages its own sessions. Changing a local password revokes that account’s other browser sessions.
-- API tokens remain valid until revoked or the account is deleted. Signing out and changing a password leave tokens intact. Revoke unused tokens in Waystone.
-- To offboard someone, deny future sign-ins at the provider first. For immediate revocation, back up any needed data and delete their Waystone account. **Deletion removes personal shortcuts and favorites.**
+- API tokens remain valid until revoked, suspension or account deletion. Signing out and changing a password leave tokens intact. Revoke unused tokens in Waystone.
 - To disable SSO, remove all three `WAYSTONE_OIDC_*` variables and restart. Existing SSO credentials stop authenticating while their issuer is disabled. Local accounts still work.
+
+### Suspend or offboard a user
+
+In **Authentication → Users**, select **Suspend** and confirm. Administrators can suspend another local administrator, a regular local account or an SSO identity. You cannot suspend yourself or the owner. Suspension ends Waystone browser sessions and revokes all API tokens, including MCP access. Personal entries and favorites stay private. Publicly available anonymous redirects remain available to anyone.
+
+For SSO, also withdraw access at the identity provider. Waystone blocks the suspended issuer and subject pair. Another identity or a changed subject can still create a separate account. Deletion removes personal data and the block, so only delete when you intend that outcome.
+
+Use **Reactivate** to allow a new sign-in with the same identity. Previous sessions and tokens stay revoked. Issue new integration tokens as needed.
 
 For a lost local owner password, [recover from the server console](backup.md#recover-the-local-owner).
 

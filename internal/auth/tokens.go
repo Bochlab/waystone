@@ -66,19 +66,27 @@ func (s *Service) addToken(w http.ResponseWriter, r *http.Request, session Sessi
 		return
 	}
 	defer tx.Rollback()
-	if session.Open {
-		// A concurrent switch to password protection must invalidate this token too.
-		var id string
-		err = tx.QueryRowContext(r.Context(), `UPDATE users SET admin = admin
-			WHERE id = $1 AND password_hash IS NULL AND issuer IS NULL RETURNING id`, session.User.ID).Scan(&id)
-		if errors.Is(err, sql.ErrNoRows) {
+	// Serialize issuance with suspension, recovery and switching away from open mode.
+	var id string
+	err = tx.QueryRowContext(r.Context(), `UPDATE users SET admin=admin
+		WHERE id=$1 AND NOT suspended AND (NOT $2 OR (password_hash IS NULL AND issuer IS NULL))
+		RETURNING id`, session.User.ID, session.Open).Scan(&id)
+	if err == nil && !session.Open {
+		cookie, e := r.Cookie(s.cookieName(r, "waystone"))
+		if e != nil {
 			httpjson.Error(w, 401, "Sign in first")
 			return
 		}
-		if err != nil {
-			failure(w, err)
-			return
-		}
+		err = tx.QueryRowContext(r.Context(), `SELECT user_id FROM sessions WHERE user_id=$1 AND digest=$2 AND expires>$3`,
+			id, digest(cookie.Value), time.Now().Unix()).Scan(&id)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		httpjson.Error(w, 401, "Sign in first")
+		return
+	}
+	if err != nil {
+		failure(w, err)
+		return
 	}
 	token := "ws_" + rand.Text()
 	_, err = tx.ExecContext(r.Context(), `INSERT INTO api_tokens(id, user_id, name, digest, created)

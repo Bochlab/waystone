@@ -75,7 +75,7 @@ Provider fields are `key`, `name`, `enabled` and `template`. Leave the template 
 
 ### Browser sessions
 
-`GET /api/session` returns `setupRequired`, `setupKeyRequired`, `open`, `anonymous`, `oidc`, `mcp` and either a `user` or `null`. The user has `id`, `username`, `admin`, `owner` and `local` fields. Administrators also receive `oidcRedirectURI` when a public origin is configured. In open mode, visitors have owner access. Anonymous resolution grants access only to shared destinations and provider fallbacks, without suggestions.
+`GET /api/session` returns `setupRequired`, `setupKeyRequired`, `open`, `anonymous`, `oidc`, `mcp` and either a `user` or `null`. The user has `id`, `username`, `admin`, `owner`, `local` and `suspended` fields. Administrators also receive `oidcRedirectURI` when a public origin is configured. In open mode, visitors have owner access. Anonymous resolution grants access only to shared destinations and provider fallbacks, without suggestions.
 
 Use a same-origin browser session for account management. API tokens cannot change accounts or issue new tokens.
 
@@ -87,6 +87,7 @@ Use a same-origin browser session for account management. API tokens cannot chan
 | PUT `/api/password` | Send `currentPassword` and the new `password` for a local account. |
 | PUT `/api/settings` | Administrators set `anonymous`. On an open instance, adding `username` and `password` enables authentication and revokes existing tokens. |
 | GET or POST `/api/users` | Administrators list users or create a local user with `username`, `password` and `admin`. |
+| PUT `/api/users/{id}/suspension` | Administrators send `{"suspended":true}` to block access and revoke sessions and tokens, or false to allow a fresh sign-in. Excludes yourself and the owner. Returns 204. |
 | DELETE `/api/users/{id}` | Remove an account as an administrator. |
 | GET or POST `/api/tokens` | List your token metadata or send `name` to create one. Only the create response contains `token`. |
 | DELETE `/api/tokens/{id}` | Revoke one of your tokens. |

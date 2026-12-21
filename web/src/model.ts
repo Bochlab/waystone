@@ -4,6 +4,7 @@ export interface User {
   local: boolean
   admin: boolean
   owner: boolean
+  suspended: boolean
 }
 
 export interface Session {

@@ -53,6 +53,7 @@ var migrations = [][]string{
 	},
 	{`CREATE INDEX shortcuts_owner ON shortcuts(owner)`},
 	auth.UsernameMigration,
+	auth.SuspensionMigration,
 }
 
 func Open(ctx context.Context, dir, dsn string) (*sql.DB, error) {

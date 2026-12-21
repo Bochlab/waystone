@@ -50,12 +50,15 @@ const LocalUsernameIndex = `CREATE UNIQUE INDEX local_username ON users (` + loc
 
 var UsernameMigration = []string{`DROP INDEX local_username`, LocalUsernameIndex}
 
+var SuspensionMigration = []string{`ALTER TABLE users ADD COLUMN suspended BOOLEAN NOT NULL DEFAULT FALSE`}
+
 type User struct {
-	ID       string `json:"id"`
-	Username string `json:"username"`
-	Admin    bool   `json:"admin"`
-	Local    bool   `json:"local"`
-	Owner    bool   `json:"owner"`
+	ID        string `json:"id"`
+	Username  string `json:"username"`
+	Admin     bool   `json:"admin"`
+	Local     bool   `json:"local"`
+	Owner     bool   `json:"owner"`
+	Suspended bool   `json:"suspended"`
 }
 
 type Session struct {
@@ -120,6 +123,7 @@ func (s *Service) Routes(r chi.Router) {
 	r.Put("/api/settings", s.browser(true, perAccount(s.settings)))
 	r.Get("/api/users", s.browser(true, s.users))
 	r.Post("/api/users", s.browser(true, perAccount(s.addUser)))
+	r.Put("/api/users/{id}/suspension", s.browser(true, s.suspension))
 	r.Delete("/api/users/{id}", s.browser(true, s.deleteUser))
 	r.Get("/api/tokens", s.browser(false, s.tokens))
 	r.Post("/api/tokens", s.browser(false, s.addToken))
@@ -179,7 +183,7 @@ func (s *Service) Bearer(r *http.Request) (*User, error) {
 	}
 	u, err := findUser(s.db.QueryRowContext(r.Context(), `SELECT `+userFields+`
 		FROM users u JOIN api_tokens t ON t.user_id = u.id
-		WHERE t.digest = $1 AND (u.issuer IS NULL OR u.issuer = $2)`, digest(parts[1]), s.oidc.issuer))
+		WHERE t.digest = $1 AND NOT u.suspended AND (u.issuer IS NULL OR u.issuer = $2)`, digest(parts[1]), s.oidc.issuer))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUnauthorized
 	}
@@ -200,7 +204,7 @@ func (s *Service) Session(r *http.Request) (Session, error) {
 		FROM auth_settings a JOIN users owner ON a.owner=owner.id
 		LEFT JOIN sessions s ON s.digest=$1 AND s.expires>$2
 		LEFT JOIN users u ON u.id=CASE WHEN owner.password_hash IS NULL THEN a.owner ELSE s.user_id END
-			AND (u.issuer IS NULL OR u.issuer=$3)
+			AND NOT u.suspended AND (u.issuer IS NULL OR u.issuer=$3)
 		WHERE a.id=1`, token, time.Now().Unix(), s.oidc.issuer).
 		Scan(&session.Anonymous, &session.Open, &user.ID, &user.Username, &user.Admin, &user.Local, &user.Owner)
 	if errors.Is(err, sql.ErrNoRows) {

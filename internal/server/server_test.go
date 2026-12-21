@@ -144,7 +144,51 @@ func exercise(t *testing.T, dsn string) {
 		t.Fatal("export")
 	}
 	const member = `{"username":"reader","password":"local-member-pass"}`
-	request("POST", "/api/users", member, 201)
+	var reader auth.User
+	if err := json.Unmarshal([]byte(request("POST", "/api/users", member, 201)), &reader); err != nil {
+		t.Fatal(err)
+	}
+	ownerJar := client.Jar
+	client.Jar, _ = cookiejar.New(nil)
+	request("POST", "/api/login", member, 204)
+	var private catalog.Shortcut
+	if err := json.Unmarshal([]byte(request("POST", "/api/shortcuts", `{"name":"Mine","keyword":"nas","url":"https://private.example","personal":true,"favorite":true}`, 200)), &private); err != nil {
+		t.Fatal(err)
+	}
+	var issued struct{ Token string }
+	if err := json.Unmarshal([]byte(request("POST", "/api/tokens", `{"name":"member"}`, 201)), &issued); err != nil || issued.Token == "" {
+		t.Fatal("member token")
+	}
+	memberJar := client.Jar
+	client.Jar = ownerJar
+	path := "/api/users/" + reader.ID + "/suspension"
+	request("PUT", path, `{"suspended":true}`, 204)
+	if strings.Contains(get("/api/export", 200), private.URL) || !strings.Contains(get("/api/users", 200), `"suspended":true`) {
+		t.Fatal("suspension exposed private data or missing status")
+	}
+	client.Jar = memberJar
+	get("/api/shortcuts", 401)
+	request("POST", "/api/login", member, 401)
+	if get("/s/go?q=nas", 302) != "http://storage.local" {
+		t.Fatal("suspended session used a personal override")
+	}
+	token = issued.Token
+	get("/api/shortcuts", 401)
+	request("POST", "/mcp", "{}", 401)
+	token = ""
+	client.Jar = ownerJar
+	request("PUT", path, `{"suspended":false}`, 204)
+	client.Jar = memberJar
+	get("/api/shortcuts", 401)
+	token = issued.Token
+	request("POST", "/mcp", "{}", 401)
+	token = ""
+	request("POST", "/api/login", member, 204)
+	if list := get("/api/shortcuts", 200); !strings.Contains(list, private.ID) || !strings.Contains(list, `"favorite":true`) || get("/s/go?q=nas", 302) != private.URL {
+		t.Fatal("personal favorite or override lost on reactivation")
+	}
+	request("DELETE", "/api/shortcuts/"+private.ID, "", 204)
+	client.Jar = ownerJar
 	request("POST", "/mcp", "{}", 401)
 	raw := request("POST", "/api/tokens", `{"name":"test"}`, 201)
 	var out struct{ Token string }

@@ -91,7 +91,7 @@ func testDB(t *testing.T) *sql.DB {
 	if driver == "sqlite" {
 		db.SetMaxOpenConns(1)
 	}
-	for _, q := range append(Schema, UsernameMigration...) {
+	for _, q := range append(append(Schema, UsernameMigration...), SuspensionMigration...) {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -221,6 +221,20 @@ func TestUsersAndTokens(t *testing.T) {
 	member.call("GET", "/api/users", "", 403)
 	member.call("PUT", "/api/settings", `{"anonymous":true}`, 403)
 	member.call("POST", "/api/users", ownerLogin, 403)
+	const suspend = `{"suspended":true}`
+	const second = `{"username":"second","password":"example password","admin":true}`
+	other := decode[User](t, owner.call("POST", "/api/users", second, 201))
+	admin := owner.fresh()
+	admin.call("POST", "/api/login", `{"username":"second","password":"example password"}`, 204)
+	admin.call("PUT", "/api/users/"+owner.session().User.ID+"/suspension", suspend, 404)
+	path := "/api/users/" + other.ID + "/suspension"
+	admin.call("PUT", path, suspend, 403)
+	member.call("PUT", path, suspend, 403)
+	owner.call("PUT", path, "{}", 400)
+	owner.call("PUT", path, suspend, 204)
+	if admin.session().User != nil {
+		t.Fatal("suspended administrator retained access")
+	}
 	member.call("DELETE", "/api/users/"+owner.session().User.ID, "", 403)
 	member.call("POST", "/api/tokens", `{"name":"  "}`, 400)
 	token := decode[map[string]string](t, member.call("POST", "/api/tokens", `{"name":"MCP"}`, 201))["token"]

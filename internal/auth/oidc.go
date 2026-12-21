@@ -230,7 +230,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	freshID := rand.Text()
 	var id string
 	err = tx.QueryRowContext(ctx, `INSERT INTO users(id,username,admin,issuer,subject)
-		VALUES($1,$2,FALSE,$3,$4) ON CONFLICT (issuer,subject) DO UPDATE SET username = excluded.username
+		VALUES($1,$2,FALSE,$3,$4) ON CONFLICT (issuer,subject) DO UPDATE SET username = excluded.username WHERE NOT users.suspended
 		RETURNING id`, freshID, name, s.oidc.issuer, idToken.Subject).Scan(&id)
 	if err != nil || s.signIn(w, r, tx, id) != nil {
 		oidcError(w, r, "account storage")
