@@ -114,6 +114,7 @@ Materia offers six window colors and optional sound effects. Modern has light an
 | [Browser setup](docs/browser.md) | Chrome, Edge, Firefox and Workspace policies |
 | [Shortcuts and providers](docs/shortcuts.md) | Keywords, aliases, search templates and fallback behavior |
 | [Installation and upgrades](docs/deployment.md) | Docker, Compose, standalone binaries, PostgreSQL and HTTPS |
+| [Verify a release](https://bochlab.github.io/waystone/docs/downloads/#verify-release-provenance) | Check the origin of a download or Docker image with GitHub attestations |
 | [Proxmox VE](docs/proxmox.md) | One-command LXC wizard and manual Debian installation |
 | [Kubernetes](docs/kubernetes.md) | Helm, persistent storage, Ingress, Gateway API and PostgreSQL |
 | [Automatic discovery](docs/discovery.md) | Docker labels, Kubernetes annotations, Homepage and Traefik |

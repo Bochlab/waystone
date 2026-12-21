@@ -25,19 +25,21 @@ Download [checksums.txt]({{release}}checksums.txt) with your archive. [Verify th
 
 ### Verify release provenance
 
-For releases after v0.2.0, use the GitHub CLI to verify that Waystone’s release workflow built your download from the expected tag. Sign in with `gh auth login`.
+Use a checksum to confirm your file matches the download. To check which repository, workflow and tag produced it, verify its GitHub attestation. Waystone publishes attestations starting with v0.2.1.
+
+Sign in to the [GitHub CLI](https://cli.github.com/) with `gh auth login`.
 
 Run this command in your downloads folder. Replace the Linux AMD64 filename to verify another archive, the Helm chart, `compose.yaml` or `checksums.txt`.
 
-```bash
+```sh
 gh attestation verify waystone_linux_amd64.tar.gz \
   --repo Bochlab/waystone --source-ref refs/tags/v{{version}} \
   --signer-workflow Bochlab/waystone/.github/workflows/release.yml
 ```
 
-For Docker, sign in to `ghcr.io` and verify the multi-architecture image before pulling it.
+For Docker, verify the multi-architecture image before running it. The public image works without a registry login.
 
-```bash
+```sh
 gh attestation verify oci://ghcr.io/bochlab/waystone:{{version}} \
   --repo Bochlab/waystone --source-ref refs/tags/v{{version}} \
   --signer-workflow Bochlab/waystone/.github/workflows/release.yml
