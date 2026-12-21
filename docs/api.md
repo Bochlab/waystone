@@ -1,4 +1,6 @@
-# REST and MCP
+# REST API and MCP
+
+[Create a link with curl](#rest-quick-start) · [Connect an AI client](#optional-mcp-server) · [Endpoint reference](#endpoints)
 
 Use **API tokens** to create a named token for one integration. Copy it when it appears. The database stores a digest. Tokens have the current permissions of their owner, work until revoked and cannot manage accounts or issue other tokens. Use a regular account for personal shortcuts. Reserve administrator tokens for shared shortcuts and provider management.
 
@@ -21,9 +23,9 @@ curl -fsS -G "$WAYSTONE_URL/api/shortcuts" \
   -H "Authorization: Bearer $WAYSTONE_TOKEN" --data-urlencode 'q=code'
 ```
 
-Resolution returns `{"url":"https://github.com/bochlab/waystone","suggestions":[],"message":""}`. A miss returns an empty URL, a message and up to five suggestions. The preview does not increment counters or fetch the target. Browser navigation uses `GET /s/go?q=repo+bochlab+waystone` and receives a 302 on success. Never forward an API token to the destination.
+Resolution returns `{"url":"https://github.com/bochlab/waystone","suggestions":[],"message":""}`. An unmatched query returns the provider’s fallback URL if configured. Otherwise it returns an empty URL, a message and up to five suggestions for signed-in users. The preview does not increment counters or fetch the target. Browser navigation uses `GET /s/go?q=repo+bochlab+waystone` and receives a 302 on success. Never forward an API token to the destination.
 
-An administrator can create a provider with:
+An administrator can add a provider for GitHub searches.
 
 ```sh
 curl -fsS "$WAYSTONE_URL/api/providers" \
@@ -50,13 +52,37 @@ Send JSON with `Content-Type: application/json` on POST and PUT. Collections are
 | POST `/api/import` | Send `{"data":"...file contents..."}`. Returns counts. See [transfer rules](backup.md). |
 | GET `/healthz` and `/readyz` | Unauthenticated liveness and database readiness |
 
-See [browser session endpoints](CONTRACT.md) for setup, local login, password changes, settings, users and token management. The server enforces same-origin browser writes. Ordinary request bodies are limited to 128 KiB and import requests to 16 MiB.
+The server enforces same-origin browser writes. The encoded JSON body is limited to 128 KiB, or 16 MiB for imports. Larger requests return 413.
 
 Provider fields are `key`, `name`, `enabled` and `template`. Leave the template empty for suggestions or use an HTTP(S) search URL containing `{q}`. A shortcut takes `provider` (key), `keyword`, `name`, `url`, optional `category`, string arrays `aliases` and `tags`, and booleans `personal` and `favorite`. The server assigns `id` and `uses`. Keywords, aliases and provider keys use 1–64 ASCII letters, digits, dots, underscores and hyphens, starting with a letter or digit. They are saved lowercase. Use at most 20 tags and 20 aliases. Names are at most 120 bytes, categories and tags 64 bytes, URLs and queries 4096 bytes. URL placeholders can only appear after the host. [Template examples](browser.md#how-resolution-works).
 
+### Browser sessions
+
+`GET /api/session` returns `setupRequired`, `setupKeyRequired`, `open`, `anonymous`, `oidc`, `mcp` and either a `user` or `null`. The user has `id`, `username`, `admin`, `owner` and `local` fields. In open mode, visitors have owner access. Anonymous resolution grants access only to shared destinations and provider fallbacks, without suggestions.
+
+Use a same-origin browser session for account management. API tokens cannot change accounts or issue new tokens.
+
+| Method and path | Request or result |
+| --- | --- |
+| POST `/api/setup` | Set `username`, `password`, `open` and `anonymous`. Include `setupKey` if required. Only available on first run. |
+| POST `/api/login` or `/api/logout` | Send `username` and `password` to sign in or `{}` to sign out. |
+| GET `/auth/oidc` and `/auth/callback` | Start and finish [OIDC sign-in](authentik.md). The optional `next` on sign-in accepts a local `/s/` URL. |
+| PUT `/api/password` | Send `currentPassword` and the new `password` for a local account. |
+| PUT `/api/settings` | Administrators set `anonymous`. On an open instance, adding `username` and `password` enables authentication and revokes existing tokens. |
+| GET or POST `/api/users` | Administrators list users or create a local user with `username`, `password` and `admin`. |
+| DELETE `/api/users/{id}` | Remove an account as an administrator. |
+| GET or POST `/api/tokens` | List your token metadata or send `name` to create one. Only the create response contains `token`. |
+| DELETE `/api/tokens/{id}` | Revoke one of your tokens. |
+
 ## Optional MCP server
 
-Set `WAYSTONE_MCP=true` and restart. The endpoint at `/mcp` supports stateless Streamable HTTP. Every request needs a bearer token, including on an open installation. Keep client approvals enabled for changes. Connecting an external AI client may send your directory contents to its model provider.
+1. Set `WAYSTONE_MCP=true` and restart Waystone. With Compose, add it to `.env` and run `docker compose up -d`.
+2. Create a token under **API tokens**. Use a regular user for personal links. Export `WAYSTONE_TOKEN` to the client process and replace `https://go.example.com` below with your Waystone origin.
+3. Configure [Codex](#codex) or [Claude Code](#claude-code), reconnect the client and try a request.
+
+> Create a personal Waystone shortcut called Photos with keyword `photos` under `go` for `https://photos.example.com/`. Ask before replacing anything. Preview `go photos` and show me the destination.
+
+The `/mcp` endpoint uses stateless Streamable HTTP. Every request needs a bearer token, including on an open installation. Keep client approvals enabled for changes. External clients may send your directory contents to their model providers.
 
 ### Codex
 
@@ -94,5 +120,3 @@ The [Claude Code MCP configuration](https://code.claude.com/docs/en/mcp) support
 | `create_shortcut`, `update_shortcut` | Complete shortcut fields including `personal`. Supply `id` for update only. Omit `uses`. |
 | `save_provider` | All provider fields. Supply an existing `id` to update. Administrator only. |
 | `delete_provider` | `{"id":"..."}` for an empty non-default provider. Administrator only. |
-
-Start with “List my Waystone providers, then preview go photos without visiting it.” Check the result against the directory before allowing writes.

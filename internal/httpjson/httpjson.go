@@ -3,6 +3,8 @@ package httpjson
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 )
@@ -20,9 +22,17 @@ func Error(w http.ResponseWriter, status int, message string) {
 func Read[T any](w http.ResponseWriter, r *http.Request, v *T) bool {
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&v) != nil || v == nil || decoder.Decode(new(any)) != io.EOF {
-		Error(w, http.StatusBadRequest, "Expected a single JSON object with valid fields.")
-		return false
+	err := decoder.Decode(&v)
+	if err == nil && v != nil {
+		err = decoder.Decode(new(any))
+		if err == io.EOF {
+			return true
+		}
 	}
-	return true
+	if limit, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		Error(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("Request too large. Send at most %d bytes of JSON.", limit.Limit))
+	} else {
+		Error(w, http.StatusBadRequest, "Expected a single JSON object with valid fields.")
+	}
+	return false
 }

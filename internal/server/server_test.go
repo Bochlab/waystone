@@ -79,12 +79,14 @@ func exercise(t *testing.T, dsn string) {
 		t.Fatal("missing login return")
 	}
 	request("POST", "/api/setup", "null", 400)
+	request("POST", "/api/setup", "{} {}", 400)
+	request("POST", "/api/setup", `{"username":"`+strings.Repeat("a", 128<<10)+`"}`, 413)
 	request("POST", "/api/setup", `{"username":"admin","password":"local-test-pass","anonymous":true}`, 204)
 	request("POST", "/api/shortcuts", `{"name":"NAS","keyword":"nas","url":"http://storage.local","aliases":["files"]}`, 200)
 	request("POST", "/api/shortcuts", `{"name":"Lab","keyword":"lab","url":"http://lab.local","personal":true}`, 200)
 	request("POST", "/api/shortcuts", `{"name":"Bad","keyword":"bad","url":"javascript:alert(1)"}`, 400)
-	request("POST", "/api/providers", `{"name":"GitHub","key":"git","template":"https://github.com/search?q={q}"}`, 200)
-	if get("/s/go?q=files", 302) != "http://storage.local" || get("/s/git?q=a+%26+b", 302) != "https://github.com/search?q=a%20%26%20b" {
+	request("POST", "/api/providers", `{"name":"GitHub","key":"git","template":"https://git.example/search?q={q}"}`, 200)
+	if get("/s/go?q=files", 302) != "http://storage.local" || get("/s/git?q=a+%26+b", 302) != "https://git.example/search?q=a%20%26%20b" {
 		t.Fatal("redirect")
 	}
 	if !strings.Contains(get("/api/resolve?provider=go&q=na", 200), "storage.local") {
@@ -133,7 +135,7 @@ func exercise(t *testing.T, dsn string) {
 	if !strings.Contains(call("resolve_shortcut", `{"provider":"go","query":"argo"}`), "argo.local") {
 		t.Fatal("resolution")
 	}
-	const search = "https://github.com/search?q=two%20words"
+	const search = "https://git.example/search?q=two%20words"
 	if !strings.Contains(get("/api/resolve?provider=git&q=two+words", 200), search) ||
 		!strings.Contains(call("resolve_shortcut", `{"provider":"git","query":"two words"}`), search) {
 		t.Fatal("provider fallback preview")
@@ -146,7 +148,7 @@ func exercise(t *testing.T, dsn string) {
 	if !strings.Contains(call("list_shortcuts", "{}"), "new.local") || get("/s/go?q=argo", 302) != "https://new.local" {
 		t.Fatal("MCP edit was not applied")
 	}
-	call("save_provider", `{"key":"yt","name":"YouTube","template":"https://youtube.com/results?search_query={q}","enabled":true}`)
+	call("save_provider", `{"key":"yt","name":"YouTube","template":"https://video.example/results?search_query={q}","enabled":true}`)
 	if !strings.Contains(call("list_providers", "{}"), "YouTube") {
 		t.Fatal("provider")
 	}

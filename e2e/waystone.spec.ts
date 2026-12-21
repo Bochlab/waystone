@@ -70,6 +70,8 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
   const saved = await page.request.get('/api/shortcuts?q=nas')
   expect((await saved.json())[0].tags).toEqual(['home, family', 'home, family'])
   await go('API tokens')
+  await expect(field('MCP server')).toHaveValue(baseURL + '/mcp')
+  await expect(page.getByRole('link', { name: /MCP setup/ })).toHaveAttribute('href', /docs\/api\.md$/)
   await field('Token name').fill('example')
   await button('Create token').click()
   await expect(field('API token')).toHaveValue(/^ws_/)

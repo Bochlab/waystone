@@ -61,7 +61,7 @@ Keep the secret out of Git, command history and screenshots. Restart Waystone wh
 
 1. Open a private browser window and visit Waystone. Select **Single sign-on**.
 2. Authenticate with an allowed account. Check that you arrive as an ordinary user and see shared shortcuts. Create a personal shortcut and verify the owner cannot see it in the directory.
-3. Sign out. With anonymous resolution off, try a configured search shortcut. After successful sign-in Waystone should continue to its destination.
+3. Sign out. With anonymous resolution off, try a configured search shortcut. After successful sign-in Waystone should continue to its destination. If the encoded return path exceeds 2,500 bytes, Waystone opens the dashboard to stay within browser cookie limits. Repeat the search after signing in.
 4. Test a user outside the permitted Authentik group. Authentik should deny access.
 
 ### Add Google Workspace upstream
@@ -93,5 +93,3 @@ A generic OIDC provider needs discovery at the issuer's `/.well-known/openid-con
 | `callback` or `state` | Use the same browser and origin throughout. Start again in one tab. A sign-in expires after ten minutes. |
 | `code exchange` | Check the client ID, secret, callback URI, grant and PKCE settings. |
 | `ID token` or `claims` | Check the signing certificate, issuer, audience, server clocks and nonce support. |
-
-The automated Go tests exercise a local OIDC provider with signed tokens. A separate browser test against a disposable Authentik 2026.11.1 installation verified sign-in, return to the requested shortcut, user permissions, logout and repeat sign-in in Chromium and Firefox over loopback HTTP and local HTTPS proxies. Verify your own access policies, Google Workspace source and production certificates before rolling out.

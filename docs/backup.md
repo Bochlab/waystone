@@ -27,10 +27,10 @@ docker start "$container"
 tar -tzf "$archive"
 ```
 
-Verify the archive contains `waystone.db`. If the backup fails, restart the original container and troubleshoot before upgrading. Use a **new** volume for a restore test. The following uses a locally built `waystone:local` image. For the README’s one-line build, set `image=$(docker inspect "$container" --format '{{.Image}}')` instead.
+Verify the archive contains `waystone.db`. If the backup fails, restart the original container and troubleshoot before upgrading. Use a **new** volume for a restore test. Use the original container’s exact image for this test.
 
 ```sh
-image=waystone:local
+image=$(docker inspect "$container" --format '{{.Image}}')
 restored=$(docker volume create)
 docker run --rm -i -v "$restored:/data" alpine:3.23 tar -C /data -xzf - < "$archive"
 docker run -d --name waystone-restore -p 127.0.0.1:8081:8080 -v "$restored:/data" "$image"
@@ -61,7 +61,13 @@ Test a separate process with `WAYSTONE_DATABASE_URL` pointing at the restored da
 
 At startup Waystone checks `schema_versions` and runs pending schema changes in a transaction. A newer schema stops an older executable from starting. Back up before upgrades. To roll back, restore the matching database and previous executable together.
 
-To change from SQLite to PostgreSQL or back, export the administrator’s directory, stop writes, configure a separate empty database, complete setup there and import the reviewed file. Recreate accounts and have users export and import their personal shortcuts separately. Reissue tokens and verify access settings. Keep the old database for rollback. Changing the connection URL alone does not migrate data.
+To switch between SQLite and PostgreSQL, use directory exports. A connection URL alone does not migrate data.
+
+1. Pause edits on the old instance, including automated writes. Back up its database and configuration.
+2. Before switching, have the owner and each user with personal links export their directories. Verify that the files contain the expected entries.
+3. Configure a separate empty database and complete setup. As the new owner, import the old owner’s file once to restore providers, shared links and the owner’s personal links.
+4. Recreate accounts and let each user import their own file. Each additional administrator’s export also includes the shared directory. In a copy, set `providers` to `[]` and keep only shortcuts with `personal: true` so shared entries do not conflict.
+5. Reissue tokens, review access settings and verify redirects before resuming writes. Keep the old database for rollback. Reapply per-user favorites on shared entries as needed.
 
 ## Portable directory files
 

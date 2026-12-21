@@ -211,7 +211,8 @@ export function Tokens({ mcp }: { mcp: boolean }) {
       <p>Send <code>Authorization: Bearer YOUR_TOKEN</code> with requests.</p>
       <CopyField label="REST API" value={location.origin + '/api'} />
       {mcp ? <CopyField label="MCP server" value={location.origin + '/mcp'} /> :
-        <p>The optional MCP server is disabled.</p>}
+        <p>To enable MCP, set <code>WAYSTONE_MCP=true</code> on the server and restart Waystone.</p>}
+      <a href="https://github.com/Bochlab/waystone/blob/main/docs/api.md" target="_blank" rel="noreferrer">REST examples and MCP setup for Codex and Claude Code ↗</a>
     </section>
   </>
 }
@@ -229,11 +230,11 @@ export function Transfer({ admin, refresh }: { admin: boolean, refresh: (notice:
     </section>
     <section className="panel stack">
       <h2><Upload />Import</h2>
-      <p>Add entries from a Waystone export. If the file conflicts with existing entries, the whole import stops without saving changes.</p>
+      <p>Add entries from a Waystone export. Conflicts cancel the whole import. The request must fit in 16 MiB after JSON encoding.</p>
       <Form onSave={async data => {
         setImported('')
         const file = data.get('file') as File
-        if (file.size > 16 * 1024 * 1024) throw new Error('Import a file smaller than 16 MiB.')
+        if (file.size > 16 * 1024 * 1024) throw new Error('Split the file into smaller imports. The request limit is 16 MiB.')
         const { providers, shortcuts } = await api<{ providers: number, shortcuts: number }>('import', 'POST', { data: await file.text() })
         setImported('Imported ' + shortcuts + (shortcuts === 1 ? ' shortcut' : ' shortcuts') +
           ' and ' + providers + (providers === 1 ? ' provider.' : ' providers.'))
