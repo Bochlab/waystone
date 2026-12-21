@@ -1,0 +1,214 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"golang.org/x/oauth2"
+)
+
+type oidcConfig struct {
+	issuer   string
+	client   oauth2.Config
+	mu       sync.Mutex
+	verifier *oidc.IDTokenVerifier
+}
+
+// Allow cleartext only for a local test provider or loopback development.
+func secureURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+		return false
+	}
+	if u.Scheme == "https" {
+		return true
+	}
+	host := u.Hostname()
+	return u.Scheme == "http" && (host == "localhost" || net.ParseIP(host).IsLoopback())
+}
+
+func (o *oidcConfig) configure(baseURL string) error {
+	o.issuer = os.Getenv("WAYSTONE_OIDC_ISSUER")
+	id, secret := os.Getenv("WAYSTONE_OIDC_CLIENT_ID"), os.Getenv("WAYSTONE_OIDC_CLIENT_SECRET")
+	if o.issuer == "" && id == "" && secret == "" {
+		return nil
+	}
+	if id == "" || secret == "" || o.issuer == "" || baseURL == "" {
+		return errors.New("OIDC requires WAYSTONE_BASE_URL, WAYSTONE_OIDC_ISSUER, WAYSTONE_OIDC_CLIENT_ID and WAYSTONE_OIDC_CLIENT_SECRET")
+	}
+	if !secureURL(baseURL) || !secureURL(o.issuer) || strings.ContainsAny(baseURL+o.issuer, "?#") {
+		return errors.New("OIDC requires HTTPS base and issuer URLs without queries or fragments (HTTP allowed on loopback)")
+	}
+	o.client = oauth2.Config{
+		ClientID: id, ClientSecret: secret, RedirectURL: strings.TrimSuffix(baseURL, "/") + "/auth/callback",
+		Scopes: []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail},
+	}
+	return nil
+}
+
+var oidcHTTP = &http.Client{
+	Timeout:       10 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+// Discover lazily so an unavailable identity provider cannot block local sign-in.
+func (o *oidcConfig) discover(ctx context.Context) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.verifier != nil {
+		return nil
+	}
+	provider, err := oidc.NewProvider(ctx, o.issuer)
+	if err != nil {
+		return err
+	}
+	var metadata struct {
+		JWKS string `json:"jwks_uri"`
+	}
+	endpoint := provider.Endpoint()
+	if provider.Claims(&metadata) != nil || !secureURL(metadata.JWKS) || !secureURL(endpoint.AuthURL) || !secureURL(endpoint.TokenURL) {
+		return errors.New("invalid OIDC metadata")
+	}
+	o.client.Endpoint = endpoint
+	o.verifier = provider.VerifierContext(ctx, &oidc.Config{ClientID: o.client.ClientID})
+	return nil
+}
+
+var searchPath = regexp.MustCompile(`^/s/[a-z0-9][a-z0-9._-]{0,63}$`)
+
+func nextPath(raw string) string {
+	u, err := url.ParseRequestURI(raw)
+	if err != nil || u.IsAbs() || !searchPath.MatchString(u.Path) {
+		return "/"
+	}
+	path := u.Path + "?q=" + url.QueryEscape(u.Query().Get("q"))
+	if len(path) > 2500 {
+		return "/"
+	}
+	return path
+}
+
+func oidcError(w http.ResponseWriter, r *http.Request, stage string) {
+	// Provider error bodies may contain credentials.
+	slog.Warn("OIDC sign-in failed", "stage", stage)
+	http.Redirect(w, r, "/?error=oidc", http.StatusSeeOther)
+}
+
+const flowAge = 10 * time.Minute
+
+func (s *Service) startOIDC(w http.ResponseWriter, r *http.Request) {
+	ctx := oidc.ClientContext(r.Context(), oidcHTTP)
+	session, err := s.Session(r)
+	if err != nil || !session.OIDC {
+		oidcError(w, r, "configuration")
+		return
+	}
+	if s.oidc.discover(ctx) != nil {
+		oidcError(w, r, "discovery")
+		return
+	}
+	state, nonce := rand.Text(), rand.Text()
+	verifier := oauth2.GenerateVerifier()
+	next := nextPath(r.URL.Query().Get("next"))
+	// Only the browser holds the intended search and PKCE verifier.
+	flow := nonce + "." + verifier + "." + base64.RawURLEncoding.EncodeToString([]byte(next))
+	now := time.Now()
+	_, err = s.db.ExecContext(ctx, "DELETE FROM oidc_flows WHERE expires <= $1", now.Unix())
+	if err == nil {
+		_, err = s.db.ExecContext(ctx, "INSERT INTO oidc_flows(digest,state,expires) VALUES($1,$2,$3)",
+			digest(flow), state, now.Add(flowAge).Unix())
+	}
+	if err != nil {
+		oidcError(w, r, "flow storage")
+		return
+	}
+	s.cookie(w, r, "waystone_oidc", flow, int(flowAge.Seconds()))
+	target := s.oidc.client.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier))
+	http.Redirect(w, r, target, http.StatusFound)
+}
+
+func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
+	ctx := oidc.ClientContext(r.Context(), oidcHTTP)
+	c, err := r.Cookie(s.cookieName(r, "waystone_oidc"))
+	s.cookie(w, r, "waystone_oidc", "", -1)
+	q := r.URL.Query()
+	if err != nil || s.oidc.issuer == "" || q.Get("state") == "" || q.Get("code") == "" || q.Has("error") {
+		oidcError(w, r, "callback")
+		return
+	}
+	flow := strings.Split(c.Value, ".")
+	result, err := s.db.ExecContext(ctx, `DELETE FROM oidc_flows WHERE digest = $1 AND state = $2 AND expires > $3`,
+		digest(c.Value), q.Get("state"), time.Now().Unix())
+	if err != nil {
+		oidcError(w, r, "flow storage")
+		return
+	}
+	if n, err := result.RowsAffected(); n != 1 || err != nil || len(flow) != 3 {
+		oidcError(w, r, "state")
+		return
+	}
+	if s.oidc.discover(ctx) != nil {
+		oidcError(w, r, "discovery")
+		return
+	}
+	token, err := s.oidc.client.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(flow[1]))
+	if err != nil {
+		oidcError(w, r, "code exchange")
+		return
+	}
+	raw, _ := token.Extra("id_token").(string)
+	idToken, err := s.oidc.verifier.Verify(ctx, raw)
+	if err != nil || idToken.Nonce != flow[0] || idToken.Subject == "" || strings.ContainsRune(idToken.Subject, 0) {
+		oidcError(w, r, "ID token")
+		return
+	}
+	var claims struct {
+		Username        string `json:"preferred_username"`
+		Name            string `json:"name"`
+		AuthorizedParty string `json:"azp"`
+	}
+	if idToken.Claims(&claims) != nil || (claims.AuthorizedParty != "" && claims.AuthorizedParty != s.oidc.client.ClientID) ||
+		(len(idToken.Audience) > 1 && claims.AuthorizedParty == "") {
+		oidcError(w, r, "claims")
+		return
+	}
+	name := "SSO user"
+	for _, value := range []string{claims.Username, claims.Name, idToken.Subject} {
+		v := strings.TrimSpace(value)
+		if v != "" && utf8.RuneCountInString(v) <= 128 && strings.IndexFunc(v, unicode.IsControl) < 0 {
+			name = v
+			break
+		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		oidcError(w, r, "account storage")
+		return
+	}
+	defer tx.Rollback()
+	// Display names and email addresses are never account identifiers.
+	var id string
+	err = tx.QueryRowContext(ctx, `INSERT INTO users(id,username,admin,issuer,subject)
+		VALUES($1,$2,FALSE,$3,$4) ON CONFLICT (issuer,subject) DO UPDATE SET username = excluded.username
+		RETURNING id`, rand.Text(), name, s.oidc.issuer, idToken.Subject).Scan(&id)
+	if err != nil || s.signIn(w, r, tx, id) != nil {
+		oidcError(w, r, "account storage")
+		return
+	}
+	next, _ := base64.RawURLEncoding.DecodeString(flow[2])
+	http.Redirect(w, r, nextPath(string(next)), http.StatusSeeOther)
+}

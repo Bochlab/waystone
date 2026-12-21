@@ -1,0 +1,270 @@
+// Package auth owns Waystone accounts, browser sessions and API tokens.
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"golang.org/x/time/rate"
+
+	"waystone/internal/httpjson"
+)
+
+var Schema = []string{
+	`CREATE TABLE IF NOT EXISTS users (
+		id TEXT PRIMARY KEY, username TEXT NOT NULL, admin BOOLEAN NOT NULL,
+		password_hash TEXT, issuer TEXT, subject TEXT, UNIQUE(issuer, subject)
+	)`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS local_username ON users (LOWER(username)) WHERE password_hash IS NOT NULL`,
+	`CREATE TABLE IF NOT EXISTS auth_settings (
+		id INTEGER PRIMARY KEY CHECK (id = 1), owner TEXT NOT NULL REFERENCES users(id),
+		anonymous BOOLEAN NOT NULL
+	)`,
+	`CREATE TABLE IF NOT EXISTS sessions (
+		digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		expires BIGINT NOT NULL
+	)`,
+	`CREATE TABLE IF NOT EXISTS api_tokens (
+		id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		name TEXT NOT NULL, digest TEXT UNIQUE NOT NULL, created BIGINT NOT NULL
+	)`,
+	`CREATE TABLE IF NOT EXISTS oidc_flows (
+		digest TEXT PRIMARY KEY, state TEXT NOT NULL,
+		expires BIGINT NOT NULL
+	)`,
+}
+
+type User struct {
+	ID       string `json:"id"`
+	Username string `json:"username"`
+	Admin    bool   `json:"admin"`
+	Local    bool   `json:"local"`
+	Owner    bool   `json:"owner"`
+}
+
+type Session struct {
+	SetupRequired    bool  `json:"setupRequired"`
+	SetupKeyRequired bool  `json:"setupKeyRequired"`
+	Open             bool  `json:"open"`
+	Anonymous        bool  `json:"anonymous"`
+	OIDC             bool  `json:"oidc"`
+	MCP              bool  `json:"mcp"`
+	User             *User `json:"user"`
+}
+
+type Service struct {
+	db       *sql.DB
+	secure   bool
+	setupKey string
+	oidc     oidcConfig
+	logins   *rate.Limiter
+	hashes   chan struct{}
+}
+
+var ErrUnauthorized = errors.New("invalid API token")
+
+func New(ctx context.Context, db *sql.DB, baseURL string) (*Service, error) {
+	s := &Service{
+		db: db, setupKey: os.Getenv("WAYSTONE_SETUP_KEY"),
+		secure: strings.HasPrefix(baseURL, "https://"),
+		logins: rate.NewLimiter(1, 12), hashes: make(chan struct{}, 2),
+	}
+	if err := s.oidc.configure(baseURL); err != nil {
+		return nil, err
+	}
+	// Sweep credentials left over from previous runs, including pending sign-ins.
+	for _, q := range []string{"DELETE FROM sessions WHERE expires <= $1", "DELETE FROM oidc_flows WHERE expires <= $1"} {
+		if _, err := db.ExecContext(ctx, q, time.Now().Unix()); err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
+}
+
+func (s *Service) Routes(r chi.Router) {
+	r.Get("/api/session", s.session)
+	r.Post("/api/setup", s.limit(s.setup))
+	r.Post("/api/login", s.limit(s.login))
+	r.Post("/api/logout", s.logout)
+	r.Put("/api/password", s.limit(s.browser(false, s.password)))
+	r.Put("/api/settings", s.limit(s.browser(true, s.settings)))
+	r.Get("/api/users", s.browser(true, s.users))
+	r.Post("/api/users", s.limit(s.browser(true, s.addUser)))
+	r.Delete("/api/users/{id}", s.browser(true, s.deleteUser))
+	r.Get("/api/tokens", s.browser(false, s.tokens))
+	r.Post("/api/tokens", s.browser(false, s.addToken))
+	r.Delete("/api/tokens/{id}", s.browser(false, s.deleteToken))
+	r.Get("/auth/oidc", s.startOIDC)
+	r.Get("/auth/callback", s.callback)
+}
+
+func failure(w http.ResponseWriter, err error) {
+	if errors.Is(err, ErrUnauthorized) {
+		httpjson.Error(w, 401, "Invalid API token")
+		return
+	}
+	slog.Error("account operation failed", "error", err)
+	httpjson.Error(w, 500, "Account operation failed")
+}
+
+// Cap both sustained sign-in attempts and simultaneous Argon2 memory use.
+func (s *Service) limit(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.logins.Allow() {
+			select {
+			case s.hashes <- struct{}{}:
+				defer func() { <-s.hashes }()
+				next(w, r)
+				return
+			default:
+			}
+		}
+		w.Header().Set("Retry-After", "2")
+		httpjson.Error(w, 429, "Too many requests. Try again in a moment.")
+	}
+}
+
+func (s *Service) browser(admin bool, handle func(http.ResponseWriter, *http.Request, Session)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			httpjson.Error(w, 403, "Use a browser session to manage accounts")
+			return
+		}
+		session, err := s.Session(r)
+		if err != nil {
+			failure(w, err)
+		} else if session.User == nil {
+			httpjson.Error(w, 401, "Sign in first")
+		} else if admin && !session.User.Admin {
+			httpjson.Error(w, 403, "Administrator required")
+		} else {
+			handle(w, r, session)
+		}
+	}
+}
+
+func digest(value string) string {
+	h := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(h[:])
+}
+
+const userFields = `u.id, u.username, u.admin, u.password_hash IS NOT NULL, u.id = (SELECT owner FROM auth_settings WHERE id = 1)`
+
+func findUser(row *sql.Row) (*User, error) {
+	u := new(User)
+	if err := row.Scan(&u.ID, &u.Username, &u.Admin, &u.Local, &u.Owner); err != nil {
+		return nil, err
+	}
+	return u, nil
+}
+
+// Bearer never falls back to cookies or an open installation's default owner.
+func (s *Service) Bearer(r *http.Request) (*User, error) {
+	parts := strings.Fields(r.Header.Get("Authorization"))
+	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || !strings.HasPrefix(parts[1], "ws_") {
+		return nil, ErrUnauthorized
+	}
+	u, err := findUser(s.db.QueryRowContext(r.Context(), `SELECT `+userFields+`
+		FROM users u JOIN api_tokens t ON t.user_id = u.id
+		WHERE t.digest = $1 AND (u.issuer IS NULL OR u.issuer = $2)`, digest(parts[1]), s.oidc.issuer))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrUnauthorized
+	}
+	return u, err
+}
+
+func (s *Service) Session(r *http.Request) (Session, error) {
+	session := Session{MCP: os.Getenv("WAYSTONE_MCP") == "true"}
+	var owner User
+	err := s.db.QueryRowContext(r.Context(), `SELECT u.id, u.username, u.admin, u.password_hash IS NULL, a.anonymous
+		FROM auth_settings a JOIN users u ON a.owner = u.id WHERE a.id = 1`).
+		Scan(&owner.ID, &owner.Username, &owner.Admin, &session.Open, &session.Anonymous)
+	if errors.Is(err, sql.ErrNoRows) {
+		session.SetupRequired = true
+		session.SetupKeyRequired = s.setupKey != ""
+		return session, nil
+	}
+	if err != nil {
+		return session, err
+	}
+	session.OIDC = !session.Open && s.oidc.issuer != ""
+	if r.Header.Get("Authorization") != "" {
+		session.User, err = s.Bearer(r)
+	} else if session.Open {
+		owner.Owner = true
+		session.User = &owner
+	} else if c, e := r.Cookie(s.cookieName(r, "waystone")); e == nil {
+		session.User, err = findUser(s.db.QueryRowContext(r.Context(), `SELECT `+userFields+`
+			FROM users u JOIN sessions s ON s.user_id = u.id
+			WHERE s.digest = $1 AND s.expires > $2 AND (u.issuer IS NULL OR u.issuer = $3)`,
+			digest(c.Value), time.Now().Unix(), s.oidc.issuer))
+		if errors.Is(err, sql.ErrNoRows) {
+			err = nil
+		}
+	}
+	return session, err
+}
+
+func (s *Service) session(w http.ResponseWriter, r *http.Request) {
+	session, err := s.Session(r)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	httpjson.Write(w, 200, session)
+}
+
+func (s *Service) cookieName(r *http.Request, name string) string {
+	if s.secure || r.TLS != nil {
+		return "__Host-" + name
+	}
+	return name
+}
+
+func (s *Service) cookie(w http.ResponseWriter, r *http.Request, name, value string, age int) {
+	http.SetCookie(w, &http.Cookie{
+		Name: s.cookieName(r, name), Value: value, Path: "/", MaxAge: age, HttpOnly: true,
+		Secure: s.secure || r.TLS != nil, SameSite: http.SameSiteLaxMode,
+	})
+}
+
+const lifetime = 7 * 24 * time.Hour
+
+// Commit the account change and new session together, then release its secret.
+func (s *Service) signIn(w http.ResponseWriter, r *http.Request, tx *sql.Tx, id string) error {
+	now := time.Now()
+	if _, err := tx.ExecContext(r.Context(), "DELETE FROM sessions WHERE expires <= $1", now.Unix()); err != nil {
+		return err
+	}
+	token := rand.Text()
+	if _, err := tx.ExecContext(r.Context(), "INSERT INTO sessions(digest, user_id, expires) VALUES($1,$2,$3)",
+		digest(token), id, now.Add(lifetime).Unix()); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.cookie(w, r, "waystone", token, int(lifetime.Seconds()))
+	return nil
+}
+
+func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(s.cookieName(r, "waystone")); err == nil {
+		if _, err := s.db.ExecContext(r.Context(), "DELETE FROM sessions WHERE digest = $1", digest(c.Value)); err != nil {
+			failure(w, err)
+			return
+		}
+	}
+	s.cookie(w, r, "waystone", "", -1)
+	w.WriteHeader(204)
+}

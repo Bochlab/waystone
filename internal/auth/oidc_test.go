@@ -1,0 +1,157 @@
+package auth
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/coreos/go-oidc/v3/oidc/oidctest"
+	"golang.org/x/oauth2"
+)
+
+func TestOIDC(t *testing.T) {
+	cleanEnv(t)
+	db := testDB(t)
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &oidctest.Server{
+		PublicKeys: []oidctest.PublicKey{{PublicKey: key.Public(), KeyID: "mock", Algorithm: oidc.ES256}},
+		Algorithms: []string{oidc.ES256},
+	}
+	var requests sync.Map
+	mux := http.NewServeMux()
+	mux.Handle("/", provider)
+	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
+		id, secret, ok := r.BasicAuth()
+		code := r.FormValue("code")
+		request, found := requests.LoadAndDelete(code)
+		if !ok || id != "client" || secret != url.QueryEscape("test secret") || !found ||
+			r.FormValue("redirect_uri") != "https://go.example.com/auth/callback" {
+			t.Error("unexpected exchange request")
+			w.WriteHeader(400)
+			return
+		}
+		q := request.(url.Values)
+		if oauth2.S256ChallengeFromVerifier(r.FormValue("code_verifier")) != q.Get("code_challenge") {
+			t.Error("PKCE challenge mismatch")
+			w.WriteHeader(400)
+			return
+		}
+		claims := map[string]any{
+			"iss": "http://" + r.Host, "aud": id, "sub": "subject-1", "nonce": q.Get("nonce"),
+			"preferred_username": "Owner", "exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Unix(),
+		}
+		switch code {
+		case "bad-nonce":
+			claims["nonce"] = "invalid"
+		case "bad-aud":
+			claims["aud"] = "elsewhere"
+		case "expired":
+			claims["exp"] = time.Now().Add(-time.Minute).Unix()
+		case "rename":
+			claims["preferred_username"] = "new-name"
+		}
+		raw, _ := json.Marshal(claims)
+		token := oidctest.SignIDToken(key, "mock", oidc.ES256, string(raw))
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"access_token": "test", "token_type": "Bearer", "id_token": token})
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	provider.SetIssuer(server.URL)
+	t.Setenv("WAYSTONE_OIDC_ISSUER", server.URL)
+	t.Setenv("WAYSTONE_OIDC_CLIENT_ID", "client")
+	t.Setenv("WAYSTONE_OIDC_CLIENT_SECRET", "test secret")
+	owner := newBrowser(t, db)
+	if owner.session().OIDC {
+		t.Fatal("SSO available before local setup")
+	}
+	owner.call("POST", "/api/setup", ownerLogin, 204)
+	b := owner.fresh()
+	if !b.session().OIDC {
+		t.Fatal("SSO not offered after setup")
+	}
+	start := func(next, code string) string {
+		t.Helper()
+		res := b.call("GET", "/auth/oidc?next="+url.QueryEscape(next), "", 302)
+		redirect, err := url.Parse(res.Header().Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := redirect.Query()
+		if redirect.Scheme+"://"+redirect.Host+redirect.Path != server.URL+"/auth" ||
+			q.Get("state") == "" || q.Get("nonce") == "" || q.Get("code_challenge_method") != "S256" ||
+			q.Get("response_type") != "code" || q.Get("client_id") != "client" {
+			t.Fatalf("bad authorization request: %s", redirect)
+		}
+		requests.Store(code, q)
+		return "/auth/callback?code=" + code + "&state=" + q.Get("state")
+	}
+	check := func(callback, want string) {
+		t.Helper()
+		res := b.call("GET", callback, "", 303)
+		if got := res.Header().Get("Location"); got != want {
+			t.Fatalf("redirect to %q, want %q", got, want)
+		}
+	}
+	check(start("/", "state")+"-invalid", "/?error=oidc")
+	for _, invalid := range []string{"bad-nonce", "bad-aud", "expired"} {
+		check(start("/", invalid), "/?error=oidc")
+		if b.session().User != nil {
+			t.Fatal("invalid ID token accepted")
+		}
+	}
+	const path = "/s/go?q=repo+waystone"
+	cb := start(path, "ok")
+	flow := b.cookies["__Host-waystone_oidc"]
+	check(cb, path)
+	user := b.session().User
+	if user == nil || user.Local || user.Admin || user.Owner || user.ID == owner.session().User.ID || user.Username != "Owner" {
+		t.Fatalf("SSO user was not isolated from local owner: %+v", user)
+	}
+	b.call("PUT", "/api/password", "{}", 403)
+	b.call("POST", "/api/logout", "{}", 204)
+	b.cookies[flow.Name] = flow
+	check(cb, "/?error=oidc")
+	if b.session().User != nil {
+		t.Fatal("OIDC flow accepted twice")
+	}
+	check(start("//other.example/s/go", "rename"), "/")
+	if u := b.session().User; u.ID != user.ID || u.Username != "new-name" {
+		t.Fatal("OIDC subject changed on rename")
+	}
+	cleanEnv(t)
+	local := newBrowser(t, db)
+	local.cookies = b.cookies
+	if local.session().User != nil {
+		t.Fatal("disabled issuer still authenticated an SSO session")
+	}
+}
+
+func TestOIDCConfig(t *testing.T) {
+	cleanEnv(t)
+	db := testDB(t)
+	t.Setenv("WAYSTONE_OIDC_ISSUER", "https://issuer.example/")
+	if _, err := New(t.Context(), db, "https://go.example.com"); err == nil {
+		t.Fatal("accepted partial configuration")
+	}
+	t.Setenv("WAYSTONE_OIDC_CLIENT_ID", "example")
+	t.Setenv("WAYSTONE_OIDC_CLIENT_SECRET", "example")
+	if _, err := New(t.Context(), db, "http://go.example.com"); err == nil {
+		t.Fatal("allowed remote HTTP callback")
+	}
+	t.Setenv("WAYSTONE_OIDC_ISSUER", "http://issuer.example/")
+	if _, err := New(t.Context(), db, "https://go.example.com"); err == nil {
+		t.Fatal("allowed remote HTTP issuer")
+	}
+}

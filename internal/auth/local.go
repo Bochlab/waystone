@@ -1,0 +1,350 @@
+package auth
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"database/sql"
+	"errors"
+	"net/http"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/alexedwards/argon2id"
+	"github.com/go-chi/chi/v5"
+
+	"waystone/internal/httpjson"
+)
+
+type credentials struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+var localName = regexp.MustCompile(`^[a-zA-Z0-9._@-]{1,64}$`)
+
+var hashParams = &argon2id.Params{
+	Memory: 19 * 1024, Iterations: 2, Parallelism: 1, SaltLength: 16, KeyLength: 32,
+}
+
+func (c credentials) hash(w http.ResponseWriter) (string, bool) {
+	if !localName.MatchString(c.Username) {
+		httpjson.Error(w, 400, "Use 1–64 letters, digits, dots, underscores, @ or hyphens for the username")
+		return "", false
+	}
+	if utf8.RuneCountInString(c.Password) < 12 || len(c.Password) > 1024 {
+		httpjson.Error(w, 400, "Use at least 12 characters and at most 1024 bytes for the password")
+		return "", false
+	}
+	hash, err := argon2id.CreateHash(c.Password, hashParams)
+	if err != nil {
+		failure(w, err)
+		return "", false
+	}
+	return hash, true
+}
+
+func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		credentials
+		Open      bool   `json:"open"`
+		Anonymous bool   `json:"anonymous"`
+		SetupKey  string `json:"setupKey"`
+	}
+	if !httpjson.Read(w, r, &in) {
+		return
+	}
+	if s.setupKey != "" && subtle.ConstantTimeCompare([]byte(in.SetupKey), []byte(s.setupKey)) != 1 {
+		httpjson.Error(w, 403, "Incorrect setup key")
+		return
+	}
+	session, err := s.Session(r)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	if !session.SetupRequired {
+		httpjson.Error(w, 409, "Setup already completed")
+		return
+	}
+	id := rand.Text()
+	var hash *string
+	if in.Open {
+		in.Username = "Owner"
+	} else {
+		passwordHash, ok := in.hash(w)
+		if !ok {
+			return
+		}
+		hash = &passwordHash
+	}
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	defer tx.Rollback()
+	// The singleton settings row makes concurrent first-run requests atomic.
+	err = tx.QueryRowContext(r.Context(), `INSERT INTO users(id, username, admin, password_hash)
+		VALUES($1,$2,TRUE,$3) ON CONFLICT DO NOTHING RETURNING id`, id, in.Username, hash).Scan(&id)
+	if err == nil {
+		err = tx.QueryRowContext(r.Context(), `INSERT INTO auth_settings(id, owner, anonymous)
+			VALUES(1,$1,$2) ON CONFLICT DO NOTHING RETURNING owner`, id, in.Anonymous).Scan(&id)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		httpjson.Error(w, 409, "Setup already completed")
+		return
+	}
+	if err == nil {
+		if in.Open {
+			err = tx.Commit()
+		} else {
+			err = s.signIn(w, r, tx, id)
+		}
+	}
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func (s *Service) login(w http.ResponseWriter, r *http.Request) {
+	var c credentials
+	if !httpjson.Read(w, r, &c) {
+		return
+	}
+	var id, hash string
+	if localName.MatchString(c.Username) && len(c.Password) <= 1024 {
+		err := s.db.QueryRowContext(r.Context(), `SELECT id, password_hash FROM users
+			WHERE LOWER(username) = $1 AND password_hash IS NOT NULL`, strings.ToLower(c.Username)).Scan(&id, &hash)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			failure(w, err)
+			return
+		}
+	}
+	// Keep password checks expensive for unknown usernames too.
+	var ok bool
+	var err error
+	if id == "" {
+		_, err = argon2id.CreateHash("invalid", hashParams)
+	} else {
+		ok, err = argon2id.ComparePasswordAndHash(c.Password, hash)
+	}
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	if !ok {
+		httpjson.Error(w, 401, "Incorrect username or password")
+		return
+	}
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	defer tx.Rollback()
+	// Serialize with password changes so a replaced password cannot mint a session.
+	err = tx.QueryRowContext(r.Context(), `UPDATE users SET admin = admin
+		WHERE id = $1 AND password_hash = $2 RETURNING id`, id, hash).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		httpjson.Error(w, 401, "Incorrect username or password")
+		return
+	}
+	if err == nil {
+		err = s.signIn(w, r, tx, id)
+	}
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func (s *Service) password(w http.ResponseWriter, r *http.Request, session Session) {
+	if !session.User.Local {
+		httpjson.Error(w, 403, "Only local accounts have passwords")
+		return
+	}
+	var in struct {
+		Current  string `json:"currentPassword"`
+		Password string `json:"password"`
+	}
+	if !httpjson.Read(w, r, &in) {
+		return
+	}
+	id := session.User.ID
+	var old string
+	err := s.db.QueryRowContext(r.Context(), "SELECT password_hash FROM users WHERE id = $1", id).Scan(&old)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	ok, err := argon2id.ComparePasswordAndHash(in.Current, old)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	if !ok {
+		httpjson.Error(w, 403, "Incorrect current password")
+		return
+	}
+	hash, ok := (credentials{session.User.Username, in.Password}).hash(w)
+	if !ok {
+		return
+	}
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	defer tx.Rollback()
+	err = tx.QueryRowContext(r.Context(), `UPDATE users SET password_hash = $1
+		WHERE id = $2 AND password_hash = $3 RETURNING id`, hash, id, old).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		httpjson.Error(w, 409, "Account changed. Sign in again.")
+		return
+	}
+	if err == nil {
+		_, err = tx.ExecContext(r.Context(), "DELETE FROM sessions WHERE user_id = $1", id)
+	}
+	if err == nil {
+		err = s.signIn(w, r, tx, id)
+	}
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func (s *Service) settings(w http.ResponseWriter, r *http.Request, session Session) {
+	var in struct {
+		credentials
+		Anonymous *bool `json:"anonymous"`
+	}
+	if !httpjson.Read(w, r, &in) {
+		return
+	}
+	if in.Anonymous == nil {
+		httpjson.Error(w, 400, "Choose whether to allow anonymous resolution")
+		return
+	}
+	if in.Username == "" && in.Password == "" {
+		_, err := s.db.ExecContext(r.Context(), "UPDATE auth_settings SET anonymous = $1 WHERE id = 1", *in.Anonymous)
+		if err != nil {
+			failure(w, err)
+			return
+		}
+		w.WriteHeader(204)
+		return
+	}
+	if !session.Open {
+		httpjson.Error(w, 400, "Authentication is already enabled")
+		return
+	}
+	hash, ok := in.hash(w)
+	if !ok {
+		return
+	}
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	defer tx.Rollback()
+	id := session.User.ID
+	err = tx.QueryRowContext(r.Context(), `UPDATE users SET username = $1, password_hash = $2
+		WHERE id = $3 AND password_hash IS NULL AND issuer IS NULL RETURNING id`, in.Username, hash, id).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		httpjson.Error(w, 409, "Authentication is already enabled")
+		return
+	}
+	if err == nil {
+		_, err = tx.ExecContext(r.Context(), "UPDATE auth_settings SET anonymous = $1 WHERE id = 1", *in.Anonymous)
+	}
+	if err == nil {
+		_, err = tx.ExecContext(r.Context(), "DELETE FROM api_tokens WHERE user_id = $1", id)
+	}
+	if err == nil {
+		err = s.signIn(w, r, tx, id)
+	}
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func (s *Service) users(w http.ResponseWriter, r *http.Request, _ Session) {
+	rows, err := s.db.QueryContext(r.Context(), "SELECT "+userFields+" FROM users u ORDER BY LOWER(u.username), u.id")
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	defer rows.Close()
+	users := []User{}
+	for rows.Next() {
+		var u User
+		if err := rows.Scan(&u.ID, &u.Username, &u.Admin, &u.Local, &u.Owner); err != nil {
+			failure(w, err)
+			return
+		}
+		users = append(users, u)
+	}
+	if err := rows.Err(); err != nil {
+		failure(w, err)
+		return
+	}
+	httpjson.Write(w, 200, users)
+}
+
+func (s *Service) addUser(w http.ResponseWriter, r *http.Request, session Session) {
+	if session.Open {
+		httpjson.Error(w, 403, "Enable authentication before adding users")
+		return
+	}
+	var in struct {
+		credentials
+		Admin bool `json:"admin"`
+	}
+	if !httpjson.Read(w, r, &in) {
+		return
+	}
+	hash, ok := in.hash(w)
+	if !ok {
+		return
+	}
+	user := User{ID: rand.Text(), Username: in.Username, Admin: in.Admin, Local: true}
+	err := s.db.QueryRowContext(r.Context(), `INSERT INTO users(id, username, password_hash, admin)
+		VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id`, user.ID, user.Username, hash, user.Admin).Scan(&user.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		httpjson.Error(w, 409, "That username is already in use")
+		return
+	}
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	httpjson.Write(w, 201, user)
+}
+
+func (s *Service) deleteUser(w http.ResponseWriter, r *http.Request, session Session) {
+	id := chi.URLParam(r, "id")
+	if id == session.User.ID {
+		httpjson.Error(w, 403, "You cannot delete your own account")
+		return
+	}
+	err := s.db.QueryRowContext(r.Context(), `DELETE FROM users
+		WHERE id = $1 AND id <> (SELECT owner FROM auth_settings WHERE id = 1) RETURNING id`, id).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		httpjson.Error(w, 404, "User not found or protected owner")
+		return
+	}
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}
