@@ -262,7 +262,7 @@ option { background: var(--panel); color: var(--ink); }
 .token-form .alert { grid-column: 1 / -1; }
 .actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 3px; }
 details { line-height: 1.6; }
-details p { margin-top: 10px; }
+details > p { margin-top: 10px; }
 summary { color: var(--accent); font-weight: 550; }
 label + details { margin-top: 6px; font-size: .9rem; }
 .copy-field :is(input,textarea) { font-family: ui-monospace, monospace; color: var(--ink) !important; }
@@ -284,17 +284,26 @@ label + details { margin-top: 6px; font-size: .9rem; }
 }
 .mcp-state[data-enabled="true"], .config-key { color: var(--accent); }
 .mcp-state::before { content: ''; height: 7px; width: 7px; background: currentColor; border-radius: 50%; }
-.client-switch {
+.example-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  align-items: start;
+  gap: 18px;
+}
+details > .example-layout { margin-top: 16px; }
+.example-layout dt { color: var(--muted); font-size: .9rem; }
+.example-layout dd + dt { margin-top: 10px; }
+.example-switch {
   display: flex; padding: 4px; gap: 4px; border-radius: 9px;
   background: var(--control); border: 1px solid var(--line);
 }
-.client-switch button { flex: 1 1 auto; padding-inline: 5px; min-height: 36px; }
-.client-switch button[aria-pressed="true"] { background: var(--active); color: var(--accent); }
+.example-switch button { flex: 1 1 auto; padding-inline: 5px; min-height: 36px; }
+.example-switch button[aria-pressed="true"] { background: var(--active); color: var(--accent); }
 .config-snippet { background: var(--control); border-radius: 8px; border: 1px solid var(--border); }
 .config-toolbar { display: flex; align-items: center; border-bottom: 1px solid var(--line); padding: 5px 6px 5px 16px; gap: 9px; }
 .config-toolbar code { flex: 1; color: var(--muted); font-size: .9rem; }
 .config-toolbar button { gap: 7px; color: var(--accent); padding: 6px 10px; }
-.config-snippet pre { padding: 16px; white-space: pre-wrap; font-size: .94rem; line-height: 1.75; tab-size: 2; }
+.config-snippet pre { padding: 16px; white-space: pre-wrap; font-size: .9rem; line-height: 1.7; tab-size: 2; }
 .config-snippet small:not(.sr-only, :empty) { display: block; padding: 0 16px 12px; }
 @media (max-width: 1140px) {
   .api-grid .token-form { grid-template-columns: minmax(0,1fr); }
@@ -308,7 +317,7 @@ label + details { margin-top: 6px; font-size: .9rem; }
   .config-toolbar { padding-left: 12px; gap: 3px; }
   .config-toolbar > svg { display: none; }
   .config-toolbar code { font-size: .86rem; }
-  .client-switch button { font-size: .92rem; }
+  .example-switch button { font-size: .92rem; }
 }
 .loading, .welcome { display: grid; place-items: center; min-height: 100dvh; padding: var(--spacing-page) 14px; }
 .welcome .panel { width: min(480px, 100%); padding: 0; }

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, Globe, Monitor, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { api } from './api'
-import { chromePolicy, exampleShortcut, keywordPattern, type Catalog, type Provider } from './model'
+import { chromePolicy, exampleShortcut, keywordPattern, searchPath, type Catalog, type Provider } from './model'
 import { SiteIcon } from './shortcuts'
 import { Button, Confirm, CopyField, Dialog, Form } from './ui'
 
@@ -104,27 +104,33 @@ const browsers = [
   {
     name: 'Chrome & Chromium',
     settings: 'chrome://settings/searchEngines',
-    add: 'Under Site search, choose Add.',
-    save: 'Copy the three values into the form and select Add.',
+    guide: 'chrome-and-chromium',
+    add: <>Under <strong>Site search</strong>, choose <strong>Add</strong>.</>,
+    fields: ['Name', 'Shortcut', 'URL'],
+    save: 'Add',
   },
   {
     name: 'Edge',
     settings: 'edge://settings/privacy/services/search/searchEngines',
-    add: 'Under Address bar search engines, choose Add search engine.',
-    save: 'Enter the name, shortcut and URL, then select Add.',
+    guide: 'edge',
+    add: <>Under <strong>Address bar search engines</strong>, choose <strong>Add search engine</strong>.</>,
+    fields: ['Search engine', 'Shortcut', 'URL'],
+    save: 'Add',
   },
   {
     name: 'Firefox',
     settings: 'about:preferences#search',
-    add: 'Under Additional search engines, choose Add search engine. Earlier versions call this Search Shortcuts → Add.',
-    save: 'Enter the name, URL and shortcut as the keyword. Select Add Engine.',
+    guide: 'firefox',
+    add: <>Under <strong>Additional search engines</strong>, choose <strong>Add search engine</strong>. Older versions use Search Shortcuts → Add.</>,
+    fields: ['Search engine name', 'URL', 'Keyword'],
+    save: 'Add Engine',
   },
-]
+] as const
 
 export function BrowserSetup({ catalog, selected }: { catalog: Catalog, selected?: string }) {
   const active = catalog.providers.filter(p => p.enabled)
   const provider = active.find(p => p.key === selected) || active.find(p => p.key === 'go') || active[0]
-  const example = exampleShortcut(catalog, provider?.key)?.keyword
+  const example = exampleShortcut(catalog, provider?.key)?.keyword || (provider?.template ? 'waystone' : '')
   const [browser, setBrowser] = useState(() =>
     browsers[navigator.userAgent.includes('Firefox/') ? 2 : navigator.userAgent.includes('Edg/') ? 1 : 0])
   return <>
@@ -139,13 +145,13 @@ export function BrowserSetup({ catalog, selected }: { catalog: Catalog, selected
         <div className="browser-grid">
           <div className="stack">
             <ol className="instructions">
-              <li>Paste this settings address into a new tab.
+              <li>Open a new tab. Paste this into the address bar and press Enter.
                 <CopyField label="Settings address" value={browser.settings} />
               </li>
               <li>{browser.add}</li>
-              <li>{browser.save}</li>
+              <li>Copy the three fields in order. Keep <code>%s</code> in the URL and select <strong>{browser.save}</strong>.</li>
             </ol>
-            <p>Set up each provider once. New shortcuts under it work right away.</p>
+            <a href={'https://bochlab.github.io/waystone/docs/browser/#' + browser.guide} target="_blank" rel="noreferrer">Walkthrough with screenshots ↗</a>
           </div>
           <div className="stack inset">
             <label>Provider
@@ -153,16 +159,28 @@ export function BrowserSetup({ catalog, selected }: { catalog: Catalog, selected
                 {active.map(p => <option key={p.id} value={p.key}>{p.name} · {p.key}</option>)}
               </select>
             </label>
-            <CopyField label="Name" value={provider.name} />
-            <CopyField label="Shortcut" value={provider.key} />
-            <CopyField label="URL" value={location.origin + '/s/' + provider.key + '?q=%s'} />
+            {browser.fields.map((label, index) => <CopyField key={label} label={label}
+              value={index === 0 ? provider.name : label === 'URL' ? location.origin + '/s/' + provider.key + '?q=%s' : provider.key} />)}
           </div>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
-          Try it in your address bar <ArrowRight /><kbd>{provider.key}</kbd><kbd>Space</kbd>
-          <kbd>{example || (provider.template ? 'waystone' : 'your keyword')}</kbd><kbd>Enter</kbd>
+          Try it in your address bar <ArrowRight /><kbd>{provider.key}</kbd><kbd>{browser.name === 'Firefox' ? 'Space' : 'Space or Tab'}</kbd>
+          <kbd>{example || 'your keyword'}</kbd><kbd>Enter</kbd>
         </div>
-        {!example && !provider.template && <p><a href="#shortcuts">Create a shortcut</a> under {provider.key} to try it.</p>}
+        {example ? <p>Set up each provider once. New shortcuts under it work right away.</p> :
+          <p><a href="#shortcuts">Create a shortcut</a> under {provider.key} to try it.</p>}
+        <details>
+          <summary>Troubleshoot a shortcut</summary>
+          <div className="stack mt-4">
+            {example && <>
+              <p>Paste this URL into a new tab in the same browser profile. It runs a real lookup without using the browser shortcut.</p>
+              <CopyField label="Test URL" value={location.origin + searchPath(provider.key, example)} />
+            </>}
+            <p><strong>The URL works, but a web search opens from the address bar.</strong> Check that <kbd>{provider.key}</kbd> is unique and the saved URL contains <code>%s</code>. {browser.name === 'Firefox' ? 'Press Space after the keyword.' : 'Try Tab after the shortcut.'}</p>
+            <p><strong>Waystone opens.</strong> Sign in with the account that owns the shortcut. Check its provider and spelling in <a href="#shortcuts">Shortcuts</a>.</p>
+            <p><strong>The server is unreachable.</strong> Use the address you can open from this device. A localhost URL only works on the host running Waystone.</p>
+          </div>
+        </details>
       </section>
       <section className="panel">
         <details>
