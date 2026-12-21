@@ -83,7 +83,7 @@ labels:
 
 ## Add links from scripts or AI clients
 
-The [REST API](docs/api.md#rest-quick-start) lets scripts create and update shortcuts. Enable the optional [MCP server](docs/api.md#optional-mcp-server), connect Codex or Claude Code with a Waystone token and try a request like this.
+The [REST API](docs/api.md#rest-quick-start) lets scripts create and update shortcuts. For AI clients, [enable MCP](docs/api.md#optional-mcp-server), then open **API tokens & MCP** in Waystone. Create a token and copy the configuration for Codex, Claude Code or Copilot. Try a request like this.
 
 > Add a personal shortcut for `go photos` pointing to `https://photos.example.com/`. Preview the destination before I use it.
 
@@ -96,7 +96,7 @@ Materia offers six window colors and optional sound effects. Modern has light an
 ![Modern light shortcut directory showing search, categories, favorites and usage counts](docs/assets/modern.webp)
 
 <details>
-<summary>Modern dark, mobile and browser setup screenshots</summary>
+<summary>Modern dark, mobile, browser setup and MCP screenshots</summary>
 
 ![Modern dark dashboard](docs/assets/dark.webp)
 
@@ -104,6 +104,8 @@ Materia offers six window colors and optional sound effects. Modern has light an
 <img src="docs/assets/mobile-modern.webp" alt="Modern shortcut directory on a phone" width="320">
 
 ![Browser setup with copyable search provider settings](docs/assets/browser.webp)
+
+![API tokens and copyable Claude Code configuration in Modern light](docs/assets/mcp.webp)
 
 </details>
 
@@ -120,7 +122,7 @@ Materia offers six window colors and optional sound effects. Modern has light an
 | [Automatic discovery](docs/discovery.md) | Docker labels, Kubernetes annotations, Homepage and Traefik |
 | [Single sign-on](docs/sso.md) | OpenID Connect with Keycloak, Authentik and other providers |
 | [Backup and migration](docs/backup.md) | SQLite, PostgreSQL, JSON and YAML |
-| [REST API and MCP](docs/api.md) | Tokens, curl examples, Codex and Claude Code |
+| [REST API and MCP](docs/api.md) | Tokens, curl examples, Codex, Claude Code and Copilot |
 
 ## Community
 

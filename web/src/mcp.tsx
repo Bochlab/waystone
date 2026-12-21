@@ -61,8 +61,8 @@ export function MCPSetup({ enabled }: { enabled: boolean }) {
       {(Object.keys(files) as Client[]).map(name =>
         <Button key={name} variant="ghost" aria-pressed={client === name} onClick={() => setClient(name)}>{name}</Button>)}
     </div>
-    <p>Set <code>WAYSTONE_TOKEN</code> in the environment that starts {client}.
-      {' '}{client === 'Claude Code' ? 'Add this configuration at the root of a trusted project.' : 'Add this configuration to your user settings.'}</p>
+    <p>Set <code>WAYSTONE_TOKEN</code> to your API token before starting {client}.
+      {' '}{client === 'Claude Code' ? 'Save this file at the root of a trusted project.' : 'Add this configuration to your user settings.'}</p>
     <Snippet key={client} client={client} url={url} />
     <a href="https://bochlab.github.io/waystone/docs/api/#optional-mcp-server" target="_blank" rel="noreferrer">MCP guide and available tools ↗</a>
   </section>

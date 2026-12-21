@@ -2,9 +2,9 @@
 
 [Create a link with curl](#rest-quick-start) · [Connect an AI client](#optional-mcp-server) · [Endpoint reference](#endpoints)
 
-Use **API tokens** to create a named token for one integration. Copy it when it appears. The database stores a digest. Tokens have the current permissions of their owner, work until revoked and cannot manage accounts or issue other tokens. Use a regular account for personal shortcuts. Reserve administrator tokens for shared shortcuts and provider management.
+Open **API tokens & MCP** to create a named token for one integration. Copy it when it appears. The database stores a digest. Tokens have the current permissions of their owner, work until revoked and cannot manage accounts or issue other tokens. Use a regular account for personal shortcuts. Reserve administrator tokens for shared shortcuts and provider management.
 
-![Create API token panel with Codex as the token name before a token is generated](assets/token.webp)
+![API tokens and MCP setup with the server URL and a copyable Codex configuration](assets/token.webp)
 
 Set `WAYSTONE_URL` to your origin (for example `https://go.example.com`) and load `WAYSTONE_TOKEN` from a secret manager or an interactive prompt. Use HTTPS outside loopback. Do not put tokens in URLs, screenshots, shell history or committed configuration.
 
@@ -75,7 +75,7 @@ Provider fields are `key`, `name`, `enabled` and `template`. Leave the template 
 
 ### Browser sessions
 
-`GET /api/session` returns `setupRequired`, `setupKeyRequired`, `open`, `anonymous`, `oidc`, `mcp` and either a `user` or `null`. The user has `id`, `username`, `admin`, `owner` and `local` fields. In open mode, visitors have owner access. Anonymous resolution grants access only to shared destinations and provider fallbacks, without suggestions.
+`GET /api/session` returns `setupRequired`, `setupKeyRequired`, `open`, `anonymous`, `oidc`, `mcp` and either a `user` or `null`. The user has `id`, `username`, `admin`, `owner` and `local` fields. Administrators also receive `oidcRedirectURI` when a public origin is configured. In open mode, visitors have owner access. Anonymous resolution grants access only to shared destinations and provider fallbacks, without suggestions.
 
 Use a same-origin browser session for account management. API tokens cannot change accounts or issue new tokens.
 
@@ -100,8 +100,9 @@ Each object in `GET /api/discovery` includes `source`, `status` (`pending`, `ok`
 ## Optional MCP server
 
 1. Set `WAYSTONE_MCP=true` and restart Waystone. With Compose, add it to `.env` and run `docker compose up -d`.
-2. Create a token under **API tokens**. Use a regular user for personal links. Export `WAYSTONE_TOKEN` to the client process and replace `https://go.example.com` below with your Waystone origin.
-3. Configure [Codex](#codex) or [Claude Code](#claude-code), reconnect the client and try a request.
+2. In **API tokens & MCP**, create a token and store it securely. Set `WAYSTONE_TOKEN` in the environment that starts your client. For a remote client, set it on the remote host.
+3. Choose [Codex](#codex), [Claude Code](#claude-code) or [Copilot](#copilot) and copy the configuration into the file shown. If it already contains other servers, add only the Waystone entry. The copied URL uses the address in your browser. Check that the client can reach it.
+4. Restart the client and try a request. If using the examples below, replace `https://go.example.com` with your Waystone origin first.
 
 > Create a personal Waystone shortcut called Photos with keyword `photos` under `go` for `https://photos.example.com/`. Ask before replacing anything. Preview `go photos` and show me the destination.
 
@@ -128,6 +129,23 @@ The [Claude Code MCP configuration](https://code.claude.com/docs/en/mcp) support
       "type": "http",
       "url": "https://go.example.com/mcp",
       "headers": {"Authorization": "Bearer ${WAYSTONE_TOKEN}"}
+    }
+  }
+}
+```
+
+### Copilot
+
+Use the [Copilot user configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) in `~/.copilot/mcp-config.json` or `$COPILOT_HOME/mcp-config.json` if set. To limit the available tools, replace `"*"` with specific [tool names](#tools).
+
+```json
+{
+  "mcpServers": {
+    "waystone": {
+      "type": "http",
+      "url": "https://go.example.com/mcp",
+      "headers": {"Authorization": "Bearer ${WAYSTONE_TOKEN}"},
+      "tools": ["*"]
     }
   }
 }
