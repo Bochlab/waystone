@@ -51,6 +51,7 @@ var migrations = [][]string{
 		`ALTER TABLE shortcuts ADD COLUMN stale BOOLEAN NOT NULL DEFAULT FALSE`,
 		`CREATE UNIQUE INDEX shortcuts_source ON shortcuts(source,source_key)`,
 	},
+	{`CREATE INDEX shortcuts_owner ON shortcuts(owner)`},
 }
 
 func Open(ctx context.Context, dir, dsn string) (*sql.DB, error) {

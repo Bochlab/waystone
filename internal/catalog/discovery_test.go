@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/bochlab/waystone/internal/testdb"
 )
 
 func TestDiscovery(t *testing.T) {
@@ -153,9 +155,21 @@ func TestDiscoveryRejectsAmbiguity(t *testing.T) {
 	}
 }
 
-func TestDiscoveryMigration(t *testing.T) {
+func TestCatalogMigration(t *testing.T) {
+	t.Run("SQLite", func(t *testing.T) { exerciseMigration(t, false) })
+	t.Run("PostgreSQL", func(t *testing.T) { exerciseMigration(t, true) })
+}
+
+func exerciseMigration(t *testing.T, postgres bool) {
 	ctx := t.Context()
-	db, err := sql.Open("sqlite", ":memory:")
+	driver, dsn := "sqlite", ":memory:"
+	index := `SELECT EXISTS (SELECT 1 FROM pragma_index_info('shortcuts_owner') WHERE name='owner')`
+	if postgres {
+		driver, dsn = "pgx", testdb.Postgres(t)
+		index = `SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname=current_schema()
+ AND tablename='shortcuts' AND indexname='shortcuts_owner' AND indexdef LIKE '%(owner)')`
+	}
+	db, err := sql.Open(driver, dsn)
 	check(t, err)
 	defer db.Close()
 	_, err = db.Exec("CREATE TABLE schema_versions (version INTEGER PRIMARY KEY); INSERT INTO schema_versions VALUES (1)")
@@ -172,5 +186,10 @@ func TestDiscoveryMigration(t *testing.T) {
 	check(t, err)
 	if len(items) != 1 || items[0].Source != "" || items[0].Stale || items[0].Uses != 7 {
 		t.Fatal(items)
+	}
+	var indexed bool
+	check(t, db.QueryRowContext(ctx, index).Scan(&indexed))
+	if !indexed {
+		t.Fatal("missing index on shortcuts.owner after upgrade")
 	}
 }
