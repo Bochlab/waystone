@@ -29,8 +29,8 @@ export async function contrast(page: Page, name: string) {
     const style = getComputedStyle(root)
     const panels = root.dataset.theme === 'materia'
       ? ['mako-win-tl', 'mako-win-tr', 'mako-win-bl', 'mako-win-br']
-      : ['panel']
-    const keys = [...panels, 'ink', 'muted', 'danger', 'accent', 'border', 'on-primary', 'primary']
+      : ['panel', 'control']
+    const keys = [...panels, 'ink', 'muted', 'danger', 'accent', 'gold', 'border', 'on-primary', 'primary']
     return { panels, values: Object.fromEntries(keys.map(key => [key, style.getPropertyValue('--' + key).trim()])) }
   })
   const { Color, getContrast } = axe.commons.color
@@ -44,7 +44,7 @@ export async function contrast(page: Page, name: string) {
   }
   check('primary', 'on-primary')
   for (const bg of colors.panels) {
-    for (const key of ['ink', 'muted', 'danger', 'accent']) check(bg, key)
+    for (const key of ['ink', 'muted', 'danger', 'accent', 'gold']) check(bg, key)
     check(bg, 'border', 3)
   }
 }
