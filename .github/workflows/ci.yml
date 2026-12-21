@@ -90,7 +90,7 @@ jobs:
           shellcheck deploy/*.sh scripts/*.sh
           shellcheck -e SC1090,SC1091,SC2034,SC2154 deploy/proxmox/*/*.sh
           # DevScripts requires the CT header immediately after its three bootstrap lines.
-          sed -n '5p' deploy/proxmox/ct/waystone.sh | grep -q '^# Copyright (c)'
+          sed -n '5p' deploy/proxmox/ct/waystone.sh | grep '^# Copyright (c)' >/dev/null
           jq -e '.type == "ct" and .install_methods[0].script == ("ct/" + .slug + ".sh")' deploy/proxmox/json/waystone.json
           scripts/test-chart.sh
       - name: Test Docker startup and persistence

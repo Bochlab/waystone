@@ -96,7 +96,7 @@ jobs:
           trap 'kill "$server"' EXIT
           curl -fsS --retry 5 --retry-connrefused "http://$WAYSTONE_ADDR/readyz"
           ./waystone healthcheck
-          curl -fsS "http://$WAYSTONE_ADDR/" | grep -q Waystone
+          curl -fsS "http://$WAYSTONE_ADDR/" | grep Waystone >/dev/null
 
   publish:
     if: github.event_name == 'push'

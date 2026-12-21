@@ -10,7 +10,7 @@ render() {
 
 sqlite=$(render -f deploy/examples/longhorn.values.yaml -f deploy/examples/ingress.values.yaml)
 grep -q 'kind: Ingress' <<<"$sqlite"
-grep -A1 'name: WAYSTONE_METRICS' <<<"$sqlite" | grep -q 'value: "false"'
+grep -A1 'name: WAYSTONE_METRICS' <<<"$sqlite" | grep 'value: "false"' >/dev/null
 grep -q 'name: WAYSTONE_ALLOWED_HOSTS' <<<"$sqlite"
 grep -q 'value: "go.example.com"' <<<"$sqlite"
 grep -q 'storageClassName: "longhorn"' <<<"$sqlite"
@@ -41,7 +41,7 @@ grep -q 'claimName: "restored"' <<<"$existing"
 postgres=$(render --set metrics=true -f deploy/examples/cloudnativepg.values.yaml \
   -f deploy/examples/cilium.values.yaml -f deploy/examples/authentik.values.yaml)
 grep -q 'kind: HTTPRoute' <<<"$postgres"
-grep -A1 'name: WAYSTONE_METRICS' <<<"$postgres" | grep -q 'value: "true"'
+grep -A1 'name: WAYSTONE_METRICS' <<<"$postgres" | grep 'value: "true"' >/dev/null
 grep -q 'value: "go.example.com"' <<<"$postgres"
 grep -q 'name: "waystone-db-app"' <<<"$postgres"
 grep -q 'key: "WAYSTONE_OIDC_CLIENT_SECRET"' <<<"$postgres"
