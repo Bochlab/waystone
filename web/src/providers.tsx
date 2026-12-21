@@ -110,13 +110,13 @@ const browsers = [
   {
     name: 'Edge',
     settings: 'edge://settings/privacy/services/search/searchEngines',
-    add: 'In Manage search engines, choose Add.',
-    save: 'Enter the name, shortcut and URL, then save.',
+    add: 'Under Address bar search engines, choose Add search engine.',
+    save: 'Enter the name, shortcut and URL, then select Add.',
   },
   {
     name: 'Firefox',
     settings: 'about:preferences#search',
-    add: 'In Firefox 140 or newer, look for Search Shortcuts or Additional search engines and select Add.',
+    add: 'Under Additional search engines, choose Add search engine. Earlier versions call this Search Shortcuts → Add.',
     save: 'Enter the name, URL and shortcut as the keyword. Select Add Engine.',
   },
 ]

@@ -15,6 +15,8 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
   await go('Browser setup')
   await expect(field('URL')).toHaveValue(baseURL + '/s/go?q=%s')
+  await button('Edge').click()
+  await expect(field('Settings address')).toHaveValue('edge://settings/privacy/services/search/searchEngines')
   await button('Firefox').click()
   await expect(field('Settings address')).toHaveValue(/about:preferences/)
   await go('Shortcuts')

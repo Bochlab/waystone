@@ -22,11 +22,20 @@ See [Chrome’s site search guide](https://support.google.com/chrome/answer/9542
 
 ## Edge
 
-Open `edge://settings/searchEngines`. If the page has moved, search Settings for **Manage search engines** under **Address bar and search**. Select **Add**, enter the name, shortcut and URL, then save. Use the address bar at the top of the window. A search box on a new tab can behave differently. [Microsoft support discussion](https://learn.microsoft.com/en-us/answers/questions/2367600/edge-using-multiple-search-engines-from-within-the).
+1. Open `edge://settings/privacy/services/search/searchEngines`. On older versions, look for **Manage search engines** under **Address bar and search**.
+2. Under **Address bar search engines**, choose **Add search engine**. Enter the name, shortcut and URL, then select **Add**.
+3. Type `go`, press Tab or Space, type `photos` and press Enter. Use the address bar at the top of the window. A search box on a new tab can behave differently.
+
+See [Microsoft’s address bar settings guide](https://support.microsoft.com/en-us/microsoft-edge/change-your-default-search-engine-in-microsoft-edge-cccaf51c-a4df-a43e-8036-d4d2c527a791).
 
 ## Firefox
 
-In desktop Firefox 140 or later, open `about:preferences#search`. Under **Search Shortcuts**, choose **Add**. Enter the engine name, URL containing `%s` and keyword `go`. Save, then type `go photos` in the address bar. If the keyword is in use, change the existing shortcut or choose another keyword. [Mozilla’s instructions](https://support.mozilla.org/en-US/kb/add-custom-search-engine-firefox).
+1. In desktop Firefox 140 or later, open `about:preferences#search`.
+2. Under **Additional search engines**, choose **Add search engine**. Earlier versions call this **Search Shortcuts → Add**.
+3. Enter the engine name, URL containing `%s` and keyword `go`. Select **Add Engine**.
+4. Type `go photos` in the address bar and press Enter. If the keyword is in use, change the existing shortcut or choose another keyword.
+
+See [Mozilla’s instructions](https://support.mozilla.org/en-US/kb/add-custom-search-engine-firefox).
 
 ## Google Workspace and Chrome policy
 
