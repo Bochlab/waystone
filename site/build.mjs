@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict'
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { basename } from 'node:path'
+import icons from '@primer/octicons'
+import { Marked } from 'marked'
+
+process.chdir(import.meta.dirname)
+const read = path => readFileSync(path, 'utf8')
+const out = '../dist/pages'
+const readme = read('../README.md')
+const version = read('../charts/waystone/Chart.yaml').match(/^appVersion: "([\d.]+)"$/m)[1]
+const release = `https://github.com/Bochlab/waystone/releases/download/v${version}/`
+const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+const icon = name => icons[name].toSVG({ width: name === 'mark-github' ? 21 : 18 })
+const palette = `<label class="palette">Window color
+  <select id="palette">
+    <option>Classic</option><option>Mako</option><option>Crimson</option>
+    <option>Amethyst</option><option>Midnight</option><option>Gold</option>
+  </select>
+</label>`
+
+function template(name, values) {
+  return read(name).replace(/\{\{([\w:-]+)\}\}/g, (_, key) => {
+    if (key.startsWith('icon:')) return icon(key.slice(5))
+    assert.ok(Object.hasOwn(values, key), `Unknown placeholder ${key} in ${name}`)
+    return values[key]
+  })
+}
+
+rmSync(out, { recursive: true, force: true })
+mkdirSync(out + '/files', { recursive: true })
+for (const file of [
+  'style.css', 'common.js', 'demo.js', 'docs.js', 'docs.css', 'bochlab.webp',
+  '../web/public/waystone.svg', '../web/src/scenery.webp',
+  ...['banner', 'browser', 'dashboard', 'modern'].map(name => `../docs/assets/${name}.webp`),
+]) copyFileSync(file, out + '/' + basename(file))
+copyFileSync('node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2', out + '/jersey.woff2')
+copyFileSync('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2', out + '/inter.woff2')
+writeFileSync(out + '/licenses.txt', read('../web/public/licenses.txt') +
+  '\nGitHub Octicons\n' + read('node_modules/@primer/octicons/LICENSE') +
+  '\nProxmox Community Scripts\n' + read('../deploy/proxmox/LICENSE'))
+
+const home = template('home.html', { palette, docker: escape(readme.match(/^docker run .+$/m)[0]) })
+writeFileSync(out + '/index.html', template('layout.html', {
+  title: 'Waystone · Self-hosted browser shortcuts',
+  description: 'Open your homelab and search your favorite sites from the address bar. Waystone is a self-hosted shortcut manager in a single Go binary.',
+  root: './', home: '', current: '', script: 'demo', styles: '', skip: 'main', body: home,
+}))
+
+// Only the listed guides and sample files belong in the public site.
+const groups = {
+  'Getting started': [
+    ['', 'Quick start', 'rocket'],
+    ['browser', 'Browser setup', 'browser'],
+    ['downloads', 'Downloads', 'download'],
+  ],
+  Hosting: [
+    ['deployment', 'Install and upgrade', 'package'],
+    ['proxmox', 'Proxmox VE', 'server'],
+    ['kubernetes', 'Kubernetes', 'stack'],
+    ['authentik', 'Single sign-on', 'lock'],
+    ['backup', 'Backup and restore', 'database'],
+  ],
+  Reference: [
+    ['api', 'API and MCP', 'terminal'],
+    ['examples', 'Example files', 'file-code'],
+    ['license', 'License and credits', 'law'],
+  ],
+}
+const guides = Object.values(groups).flat()
+const files = [
+  'compose.yaml',
+  ...['talos', 'longhorn.values', 'ingress.values', 'cilium', 'cilium.values', 'cloudnativepg',
+    'cloudnativepg.values', 'authentik.values', 'infisical', 'argocd'].map(name => `deploy/examples/${name}.yaml`),
+  'deploy/install.sh', 'deploy/update.sh', 'deploy/systemd/waystone.service', 'go.mod',
+]
+const drafts = ['ct/waystone.sh', 'install/waystone-install.sh', 'json/waystone.json']
+for (const file of [...files, ...drafts.map(path => 'deploy/proxmox/' + path)]) {
+  copyFileSync('../' + file, out + '/files/' + basename(file))
+}
+
+const pages = {
+  '': '# Waystone docs\n\n' + readme.slice(readme.indexOf('## Quick start'), readme.indexOf('## Add links from scripts'))
+    .replaceAll('](docs/', ']('),
+  downloads: template('downloads.md.in', { release, version }),
+  license: `# License and credits
+
+## MIT license
+
+${read('../LICENSE').replaceAll(/([^\n])\n(?=[^\n])/g, '$1 ')}
+
+## Credits
+
+Waystone uses window styling adapted from Materia UI and a button adapted from shadcn/ui. The interface uses Jersey 10 and Inter. The documentation site uses GitHub Octicons.
+
+[Download the full license notices](../../licenses.txt) for these projects, bundled dependencies and the Proxmox Community Scripts draft.`,
+  examples: `# Example files
+
+Copy a sample or save it with its original filename. Replace the example domains, identifiers and Secret names before use. See the [installation guide](deployment.md), [Kubernetes examples](kubernetes.md) and [Debian instructions](proxmox.md).
+
+${files.map(file => `## ${basename(file)}
+
+[Download ${basename(file)}](../../files/${basename(file)})
+
+~~~${file.split('.').pop()}
+${read('../' + file).trimEnd()}
+~~~`).join('\n\n')}
+
+## Community Scripts
+
+The Proxmox helper is a submission draft. Its upstream installer is unavailable. Use the [Debian LXC installer](proxmox.md#install-waystone) for a working installation.
+
+Draft files for review · ${drafts.map(file => `[${file}](../../files/${basename(file)})`).join(' · ')} · [License](license.md#credits)`,
+}
+
+const route = key => key ? `docs/${key}/` : 'docs/'
+function link(href, root) {
+  const [path, hash = ''] = href.split('#')
+  if (path === 'https://github.com/Bochlab/waystone/releases/latest') return root + route('downloads')
+  if (!path || /^https?:\/\//.test(path)) return href
+  if (path.startsWith('../../files/') || path === '../../licenses.txt') return href
+  let target
+  if (path === '../README.md') target = 'docs/'
+  else if (path.endsWith('.md')) target = route(path.slice(0, -3))
+  else if (path === '../deploy/examples') target = route('examples')
+  else if (path === '../deploy/proxmox/') target = route('examples') + '#community-scripts'
+  else if (path.startsWith('../') && files.includes(path.slice(3))) target = route('examples') + '#' + slug(basename(path))
+  else throw new Error('Unmapped guide link ' + href)
+  return root + target + (hash ? '#' + hash : '')
+}
+
+const search = []
+for (const [index, [key, label]] of guides.entries()) {
+  const root = key ? '../../' : '../'
+  const url = route(key)
+  const group = Object.keys(groups).find(name => groups[name].includes(guides[index]))
+  const source = pages[key] ?? read(`../docs/${key}.md`)
+  const heading = source.match(/^# (.+)$/m)[1]
+  const contents = []
+  const markdown = new Marked({
+    renderer: {
+      html({ text }) { return escape(text) },
+      heading({ depth, text, tokens }) {
+        if (depth === 1) return ''
+        const id = slug(text)
+        contents.push(`<a href="#${id}" class="depth-${depth}">${escape(text)}</a>`)
+        return `<h${depth} id="${id}"><a href="#${id}">${this.parser.parseInline(tokens)}</a></h${depth}>`
+      },
+      code({ text, lang }) {
+        return `<div class="code"><div><span>${escape(lang || 'text')}</span><button data-copy>Copy</button></div><pre><code>${escape(text)}</code></pre></div>`
+      },
+      link({ href, tokens }) {
+        const dest = link(href, root)
+        const download = dest.startsWith(release) || dest.startsWith('../../files/') || dest === '../../licenses.txt'
+        return `<a href="${escape(dest)}"${download ? ' download' : ''}>${this.parser.parseInline(tokens)}</a>`
+      },
+      image({ href, text }) {
+        assert.match(href, /^assets\/[\w-]+\.webp$/)
+        return `<img src="${root}${basename(href)}" alt="${escape(text)}">`
+      },
+    },
+  })
+  const tokens = markdown.lexer(source)
+  for (const token of tokens) {
+    if (token.type === 'heading') {
+      search.push({ page: label, heading: token.text, url: url + (token.depth === 1 ? '' : '#' + slug(token.text)), text: '' })
+    } else if (token.type !== 'space' && key !== 'examples') {
+      search.at(-1).text += token.raw.replace(/!?\[([^\]]*)\]\([^)]+\)/g, '$1').replace(/[\s*`|]+/g, ' ').trim() + ' '
+    }
+  }
+  const content = markdown.parser(tokens)
+    .replaceAll('<table>', '<div class="table"><table>').replaceAll('</table>', '</table></div>')
+  const links = Object.entries(groups).map(([name, entries]) => `<p class="kicker">${name}</p>` +
+    entries.map(([id, text, glyph]) =>
+      `<a href="${root}${route(id)}"${id === key ? ' aria-current="page"' : ''}>${icon(glyph)}${text}</a>`).join('')).join('')
+  const pager = [-1, 1].map(direction => {
+    const other = guides[index + direction]
+    if (!other) return ''
+    return `<a href="${root}${route(other[0])}"><small>${direction < 0 ? '← Previous' : 'Next →'}</small>${other[1]}</a>`
+  }).join('')
+  const jump = contents.length < 4 ? '' : `<details class="jump">
+    <summary>On this page</summary><nav aria-label="On this page">${contents.join('')}</nav>
+  </details>`
+  const body = template('guide.html', {
+    palette, links, group, heading: escape(heading), banner: key ? '' : 'landscape',
+    content, pager, jump, contents: contents.join(''),
+  })
+  mkdirSync(out + '/' + url, { recursive: true })
+  writeFileSync(out + '/' + url + 'index.html', template('layout.html', {
+    root, home: root, body, current: 'aria-current="page"', script: 'docs', skip: 'article',
+    styles: `<link rel="stylesheet" href="${root}docs.css">`,
+    title: escape(heading) + ' · Waystone', description: escape(heading + ' · ' + label + ' for Waystone, a self-hosted browser shortcut manager.'),
+  }))
+}
+writeFileSync(out + '/search.json', JSON.stringify(search))

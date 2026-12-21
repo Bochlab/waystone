@@ -1,0 +1,76 @@
+<section class="hero">
+  <div>
+    <p class="kicker">Self-hosted browser shortcuts</p>
+    <h1>Your homelab,<br>one keyword away.</h1>
+    <p>Type <kbd>go photos</kbd> to open Immich or <kbd>git talos</kbd> to search GitHub. Set up your browser once, then manage every shortcut in Waystone.</p>
+    <div class="actions">
+      <a class="primary" href="#install">Get started <span aria-hidden="true">↓</span></a>
+      <a href="docs/browser/">Browser guide →</a>
+    </div>
+  </div>
+</section>
+<section class="window demo" id="demo">
+  <div class="row">
+    <h2>Try the address bar</h2>
+    {{palette}}
+  </div>
+  <div class="examples" aria-label="Example shortcuts">
+    <button type="button">go photos</button>
+    <button type="button">go nas</button>
+    <button type="button">git talos</button>
+    <button type="button">yt kubernetes</button>
+    <button type="button">repo waystone</button>
+  </div>
+  <form id="command">
+    <label for="address">{{icon:search}}</label>
+    <input aria-label="Example command" id="address" required maxlength="240" value="go photos" autocomplete="off" spellcheck="false">
+    <button type="submit" aria-haspopup="dialog">Preview <span aria-hidden="true">↵</span></button>
+  </form>
+  <small>Choose an example or type a command, then press Enter. Your query stays on this device.</small>
+</section>
+<section class="tour" id="preview">
+  <p class="kicker">Inside Waystone</p>
+  <div class="row">
+    <h2>One directory, two looks.</h2>
+    <div class="switch">
+      <button aria-pressed="true" data-image="dashboard">Materia</button>
+      <button aria-pressed="false" data-image="modern">Modern</button>
+    </div>
+  </div>
+  <img loading="lazy" src="dashboard.webp" alt="Waystone dashboard in the blue Materia theme with a quick launcher and favorite shortcuts" id="screen">
+  <div class="features">
+    <div><h3>Share a keyword</h3><p>Point <kbd>go lab</kbd> at a new server once. Everyone gets the new address immediately. Keep your own shortcuts private.</p></div>
+    <div><h3>Search your tools</h3><p>Start with a built-in provider or plug <kbd>{q}</kbd> into your wiki’s search URL. Aliases and numbered arguments cover the longer paths.</p></div>
+    <div><h3>Run it your way</h3><p>One Go executable includes the UI and SQLite. Add PostgreSQL, Authentik or an authenticated MCP endpoint when you need them.</p></div>
+  </div>
+</section>
+<section class="window" id="install">
+  <h2>Start with Docker</h2>
+  <p>Run the prebuilt image or <a href="docs/deployment/#build-the-docker-image">build from source</a>. Both support Linux on AMD64 and ARM64.</p>
+  <div class="snippet"><code id="docker">{{docker}}</code>
+    <button type="button" data-copy>Copy</button>
+  </div>
+  <p>Open <a href="http://localhost:8080">localhost:8080</a>, create an administrator, then follow <a href="docs/browser/">Browser setup</a> to add <kbd>go</kbd>.</p>
+  <div class="actions">
+    <a href="docs/downloads/">Downloads →</a>
+    <a href="docs/proxmox/">Proxmox →</a>
+    <a href="docs/kubernetes/">Kubernetes →</a>
+    <a href="docs/api/">API &amp; MCP →</a>
+  </div>
+</section>
+
+<dialog id="result" class="window" aria-labelledby="result-title" aria-describedby="explanation destination" closedby="any">
+  <div class="result-head">
+    <span class="kicker">Address bar preview</span>
+    <button class="close" aria-label="Close preview">{{icon:x}}</button>
+  </div>
+  <div class="route"><kbd id="command-key"></kbd><span id="command-query"></span></div>
+  <h2 id="result-title"></h2>
+  <p id="explanation"></p>
+  <output id="destination"></output>
+  <small>No site was opened. These are example destinations.</small>
+  <div class="actions">
+    <button type="button" class="primary" id="again" autofocus>Try another</button>
+    <a href="docs/browser/">Browser setup →</a>
+  </div>
+</dialog>

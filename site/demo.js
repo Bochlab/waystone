@@ -1,42 +1,54 @@
 const address = document.querySelector('#address')
-const result = document.querySelector('output')
+const dialog = document.querySelector('#result')
+const shortcuts = {
+  photos: ['Immich', 'https://photos.example.com'],
+  pics: ['Immich', 'https://photos.example.com'],
+  nas: ['Network storage', 'https://nas.example.com'],
+}
 
-function preview() {
-  const [provider, ...words] = address.value.trim().split(/\s+/)
-  const query = words.join(' ')
-  const encoded = encodeURIComponent(query)
-  let url
-  switch (provider.toLowerCase()) {
-    case 'go':
-      if (['photos', 'pics'].includes(words[0]?.toLowerCase())) url = 'https://photos.example.com'
-      if (words[0]?.toLowerCase() === 'nas') url = 'https://nas.example.com'
-      break
-    case 'git': if (query) url = 'https://github.com/search?q=' + encoded; break
-    case 'yt': if (query) url = 'https://www.youtube.com/results?search_query=' + encoded; break
-    case 'repo': if (/^[a-z0-9][a-z0-9._-]*$/i.test(query)) url = 'https://github.com/bochlab/' + encoded
+function preview(provider, query) {
+  if (provider === 'go' && Object.hasOwn(shortcuts, query.toLowerCase())) {
+    const [name, url] = shortcuts[query.toLowerCase()]
+    const detail = query.toLowerCase() === 'pics' ? '“pics” is an alias of “photos”.' : 'The keyword “' + query + '” points directly to this address.'
+    return ['Open ' + name, detail, url]
   }
-  result.textContent = url || 'Try go photos, go nas, repo waystone, or a search with git or yt.'
+  if (provider === 'repo' && /^[a-z0-9][a-z0-9._-]*$/i.test(query)) {
+    return ['Open a repository', 'The repo template adds the project name to the Bochlab organization URL.', 'https://github.com/bochlab/' + query]
+  }
+  if (query && (provider === 'git' || provider === 'yt')) {
+    const site = provider === 'git' ? 'GitHub' : 'YouTube'
+    const base = provider === 'git' ? 'https://github.com/search?q=' : 'https://www.youtube.com/results?search_query='
+    return ['Search ' + site, 'Waystone inserts your search terms into the ' + site + ' search URL.', base + encodeURIComponent(query)]
+  }
+  return ['No example matched', 'Try go photos, go pics, go nas, repo waystone, or a search with git or yt.', '']
 }
 
 document.querySelector('#command').addEventListener('submit', event => {
   event.preventDefault()
-  preview()
+  const [provider, ...words] = address.value.trim().split(/\s+/)
+  const query = words.join(' ').toWellFormed()
+  const [title, detail, url] = preview(provider.toLowerCase(), query)
+  dialog.querySelector('#command-key').textContent = provider || '?'
+  dialog.querySelector('#command-query').textContent = query
+  dialog.querySelector('h2').textContent = title
+  dialog.querySelector('#explanation').textContent = detail
+  dialog.querySelector('output').textContent = url
+  dialog.querySelector('output').hidden = !url
+  dialog.showModal()
 })
-address.addEventListener('input', preview)
+
+dialog.querySelector('.close').addEventListener('click', () => dialog.close())
+dialog.querySelector('#again').addEventListener('click', () => {
+  dialog.close()
+  address.focus()
+  address.select()
+})
 document.querySelectorAll('.examples button').forEach(button => {
   button.addEventListener('click', () => {
     address.value = button.textContent
-    preview()
     address.focus()
   })
 })
-
-const palette = document.querySelector('#palette')
-function applyPalette() {
-  document.body.dataset.palette = palette.value
-}
-palette.addEventListener('change', applyPalette)
-applyPalette()
 
 const screenImage = document.querySelector('#screen')
 const options = document.querySelectorAll('[data-image]')
@@ -46,17 +58,4 @@ options.forEach(button => {
     screenImage.src = button.dataset.image + '.webp'
     screenImage.alt = 'Waystone in the ' + button.textContent + ' theme'
   })
-})
-
-document.querySelector('#copy').addEventListener('click', async event => {
-  const button = event.currentTarget
-  const code = document.querySelector('#docker')
-  try {
-    await navigator.clipboard.writeText(code.textContent)
-    button.textContent = 'Copied'
-  } catch {
-    window.getSelection().selectAllChildren(code)
-    button.textContent = 'Selected'
-  }
-  setTimeout(() => { button.textContent = 'Copy' }, 2000)
 })

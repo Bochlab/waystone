@@ -7,6 +7,7 @@
 <p align="center">
   <a href="https://bochlab.github.io/waystone/"><strong>Try the demo</strong></a> ·
   <a href="#quick-start">Quick start</a> ·
+  <a href="https://bochlab.github.io/waystone/docs/">Docs</a> ·
   <a href="https://github.com/Bochlab/waystone/releases/latest">Downloads</a> ·
   <a href="docs/browser.md">Browser setup</a> ·
   <a href="docs/api.md">API &amp; MCP</a>

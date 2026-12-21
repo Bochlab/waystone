@@ -14,7 +14,9 @@ WAYSTONE_ADDR=127.0.0.1:8080 WAYSTONE_DATA=./data ./waystone
 
 Open <http://127.0.0.1:8080> and complete setup. Use a clean shell with `WAYSTONE_DATABASE_URL` unset so the dev server uses local SQLite.
 
-For live UI changes, leave Go running and start `npm run dev --prefix web` in another terminal. Vite proxies API, sign-in and resolver requests to port 8080. For the public demo, run `site/build.sh` and serve `dist/pages` with a static HTTP server.
+For live UI changes, leave Go running and start `npm run dev --prefix web` in another terminal. Vite proxies API, sign-in and resolver requests to port 8080.
+
+The public demo and documentation are a separate static site. Edit the guides in `docs/` and the quick start in `README.md`. To preview them, run the site build below and serve `dist/pages` with a static HTTP server.
 
 ## Tests
 
@@ -24,7 +26,8 @@ Run checks that cover your change. [CI](.github/workflows/ci.yml) runs the full 
 | --- | --- |
 | Frontend | `npm test --prefix web && npm run build --prefix web` |
 | Go | `go vet ./... && go test -race ./...` |
-| Browser | Rebuild `waystone`, then `(cd e2e && npm ci && npx playwright install chromium && npm test)` |
+| Public site | `npm ci --prefix site --ignore-scripts && npm run build --prefix site` |
+| Browser | Build `waystone` and the public site, then `(cd e2e && npm ci && npx playwright install chromium && npm test)` |
 | Docker | `docker build -t waystone:ci . && scripts/test-docker.sh` |
 | Helm | `scripts/test-chart.sh` |
 

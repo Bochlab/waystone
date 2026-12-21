@@ -1,0 +1,26 @@
+# Downloads
+
+Waystone **v{{version}}** includes the web interface and SQLite. Pick the build for the machine running Waystone. Clients need only a browser.
+
+## Docker
+
+The [one-command install](../README.md#quick-start) works on both AMD64 and ARM64. Docker picks the matching image automatically.
+
+- [Download compose.yaml]({{release}}compose.yaml) · [Run with Compose](deployment.md#docker-compose)
+- [Download the Helm chart]({{release}}waystone-{{version}}.tgz) · [Install with Kubernetes](kubernetes.md)
+
+## Standalone
+
+| Platform | Intel or AMD (64-bit) | ARM (64-bit) |
+| --- | --- | --- |
+| Linux | [AMD64 · tar.gz]({{release}}waystone_linux_amd64.tar.gz) | [ARM64 · tar.gz]({{release}}waystone_linux_arm64.tar.gz) |
+| macOS | [Intel · tar.gz]({{release}}waystone_darwin_amd64.tar.gz) | [Apple silicon · tar.gz]({{release}}waystone_darwin_arm64.tar.gz) |
+| Windows | [AMD64 · zip]({{release}}waystone_windows_amd64.zip) | [ARM64 · zip]({{release}}waystone_windows_arm64.zip) |
+
+A typical Intel or AMD mini PC uses AMD64. A Raspberry Pi running a 64-bit OS uses ARM64.
+
+## Verify the files
+
+Download [checksums.txt]({{release}}checksums.txt) with your archive. [Verify the checksum and start Waystone](deployment.md#standalone) before connecting your browser.
+
+Already running Waystone? [Back up your data](backup.md) and follow the [upgrade guide](deployment.md#health-and-upgrades).

@@ -2,7 +2,18 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'docs/assets/**', 'web/public/**', 'web/src/scenery.webp', 'web/package*.json', '.github/workflows/pages.yml']
+    paths:
+      - 'site/**'
+      - 'docs/**'
+      - 'web/public/**'
+      - 'web/src/scenery.webp'
+      - 'deploy/**'
+      - 'compose.yaml'
+      - 'charts/waystone/Chart.yaml'
+      - 'go.mod'
+      - 'README.md'
+      - 'LICENSE'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -23,8 +34,8 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - run: npm ci --prefix web --ignore-scripts --omit=dev
-      - run: site/build.sh
+      - run: npm ci --prefix site --ignore-scripts
+      - run: npm run build --prefix site
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist/pages

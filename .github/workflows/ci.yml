@@ -37,6 +37,12 @@ jobs:
           cache-dependency-path: |
             web/package-lock.json
             e2e/package-lock.json
+            site/package-lock.json
+      - name: Check public demo and documentation
+        working-directory: site
+        run: |
+          npm ci --ignore-scripts
+          npm run build
       - name: Test and build the embedded UI
         working-directory: web
         run: |
@@ -75,7 +81,7 @@ jobs:
           args: check
       - name: Check installers and chart
         run: |
-          shellcheck deploy/*.sh scripts/*.sh site/build.sh
+          shellcheck deploy/*.sh scripts/*.sh
           shellcheck -e SC1090,SC1091,SC2034,SC2154 deploy/proxmox/*/*.sh
           # DevScripts requires the CT header immediately after its three bootstrap lines.
           sed -n '5p' deploy/proxmox/ct/waystone.sh | grep -q '^# Copyright (c)'

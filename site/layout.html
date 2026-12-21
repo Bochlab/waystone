@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-root="{{root}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="{{description}}">
+  <meta name="theme-color" content="#080e29">
+  <meta property="og:title" content="{{title}}">
+  <meta property="og:description" content="{{description}}">
+  <meta property="og:image" content="https://bochlab.github.io/waystone/banner.webp">
+  <title>{{title}}</title>
+  <link rel="icon" href="{{root}}waystone.svg">
+  <link rel="preload" href="{{root}}jersey.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{root}}style.css">
+  {{styles}}
+  <script src="{{root}}common.js" defer></script>
+  <script src="{{root}}{{script}}.js" defer></script>
+</head>
+<body class="site-{{script}}">
+  <a class="skip" href="#{{skip}}">Skip to content</a>
+  <header class="site-header">
+    <a class="logo" href="{{root}}"><img width="32" height="36" src="{{root}}waystone.svg" alt="">Waystone</a>
+    <nav aria-label="Main">
+      <a href="{{home}}#preview">Tour</a>
+      <a href="{{home}}#install">Install</a>
+      <a href="{{root}}docs/" {{current}}>Docs</a>
+      <a class="github" href="https://github.com/Bochlab/waystone" aria-label="Waystone on GitHub">{{icon:mark-github}}<span>GitHub</span></a>
+    </nav>
+  </header>
+  <main id="main">{{body}}</main>
+  <footer class="site-footer">
+    <div class="studio">
+      <img width="48" height="48" src="{{root}}bochlab.webp" alt="">
+      <span>Built by <strong>Bochlab</strong></span>
+    </div>
+    <a href="{{root}}">Home</a>
+    <a href="{{root}}docs/">Docs</a>
+    <a href="{{root}}docs/downloads/">Downloads</a>
+    <a href="{{root}}docs/license/">MIT</a>
+    <a href="{{root}}docs/license/#credits">Credits</a>
+  </footer>
+</body>
+</html>
