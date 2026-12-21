@@ -40,7 +40,7 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
   const [sound, setSound] = useState(initialSound)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  const [data, setData] = useState<{ providers: Provider[], shortcuts: Shortcut[], revision?: string }>()
+  const [data, setData] = useState<{ providers: Provider[], shortcuts: Shortcut[], revision?: string, usageRevision?: string }>()
   const [revision, setRevision] = useState(0)
   const refresh = (message: string) => {
     setRevision(n => n + 1)
@@ -51,31 +51,38 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
     const controller = new AbortController()
     const { signal } = controller
     async function load() {
-      const before = revision === 0 ? session : await api<Session>('session', 'GET', undefined, { signal })
+      let before = revision === 0 ? session : await api<Session>('session', 'GET', undefined, { signal })
       if (signal.aborted) return
       if (before.user?.id !== user.id) return onSession(before)
-      if (before.directoryRevision && before.directoryRevision === data?.revision) {
+      if (before.directoryRevision && before.directoryRevision === data?.revision && before.usageRevision === data.usageRevision) {
         onSession(before)
         setError('')
         return
       }
       const options = { signal, account: user.id }
-      const [providers, shortcuts] = await Promise.allSettled([
-        api<Provider[]>('providers', 'GET', undefined, options), loadShortcuts(options),
-      ])
-      if (signal.aborted) return
-      // Another tab can switch accounts while pages load. Even a failed
-      // refresh must discard the previous account's drafts.
-      const current = await api<Session>('session', 'GET', undefined, { signal })
-      if (signal.aborted) return
-      onSession(current)
-      if (current.user?.id !== user.id) return
-      if (providers.status === 'rejected') throw providers.reason
-      if (shortcuts.status === 'rejected') throw shortcuts.reason
-      // If anything changed mid-load, force the next refresh to fetch again.
-      setData({ providers: providers.value, shortcuts: shortcuts.value,
-        revision: before.directoryRevision === current.directoryRevision ? current.directoryRevision : undefined })
-      setError('')
+      for (let attempt = 0; ; attempt++) {
+        const [providers, shortcuts] = await Promise.allSettled([
+          api<Provider[]>('providers', 'GET', undefined, options), loadShortcuts(options),
+        ])
+        if (signal.aborted) return
+        // Even a failed refresh must discard the previous account's drafts.
+        const current = await api<Session>('session', 'GET', undefined, { signal })
+        if (signal.aborted) return
+        onSession(current)
+        if (current.user?.id !== user.id) return
+        if (before.directoryRevision !== current.directoryRevision) {
+          if (attempt) throw new Error('Directory changed again. Reload the page.')
+          before = current
+          continue
+        }
+        if (providers.status === 'rejected') throw providers.reason
+        if (shortcuts.status === 'rejected') throw shortcuts.reason
+        // Counts can change mid-walk. Recheck them on the next refresh.
+        setData({ providers: providers.value, shortcuts: shortcuts.value,
+          revision: before.directoryRevision, usageRevision: before.usageRevision })
+        setError('')
+        return
+      }
     }
     load().catch(err => { if (!signal.aborted) setError(err.message) })
     return () => controller.abort()

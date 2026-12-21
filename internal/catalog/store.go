@@ -35,21 +35,25 @@ func NewStore(db *Database) Store {
 type revisions struct {
 	mu     sync.Mutex
 	tokens map[string]string
+	usage  string
 }
 
-func (s Store) Revision(user string) string {
+type Revision struct{ Directory, Usage string }
+
+func (s Store) Revision(user string) Revision {
 	r := s.revisions
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if token := r.tokens[user]; token != "" {
-		return token
+	if r.tokens[user] == "" {
+		if len(r.tokens) >= 1024 {
+			clear(r.tokens)
+		}
+		r.tokens[user] = rand.Text()
 	}
-	if len(r.tokens) >= 1024 {
-		clear(r.tokens)
+	if r.usage == "" {
+		r.usage = rand.Text()
 	}
-	token := rand.Text()
-	r.tokens[user] = token
-	return token
+	return Revision{r.tokens[user], r.usage}
 }
 
 func (s Store) changed(scope string) {
@@ -68,6 +72,14 @@ type reader interface {
 }
 
 func (s Store) transaction(ctx context.Context, scope string, fn func(*sql.Tx) error) error {
+	if err := s.write(ctx, fn); err != nil {
+		return err
+	}
+	s.changed(scope)
+	return nil
+}
+
+func (s Store) write(ctx context.Context, fn func(*sql.Tx) error) error {
 	tx, err := s.DB.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -80,11 +92,7 @@ func (s Store) transaction(ctx context.Context, scope string, fn func(*sql.Tx) e
 		}
 		return err
 	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	s.changed(scope)
-	return nil
+	return tx.Commit()
 }
 
 func eachProvider(ctx context.Context, db reader, visit func(Provider) error) error {

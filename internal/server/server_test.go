@@ -127,7 +127,7 @@ func exercise(t *testing.T, dsn string) {
 		t.Fatal("SQLite needs a single writer separate from redirect reads")
 	}
 	var session auth.Session
-	if err := json.Unmarshal([]byte(get("/api/session", 200)), &session); err != nil || !session.MCP || session.DirectoryRevision == "" {
+	if err := json.Unmarshal([]byte(get("/api/session", 200)), &session); err != nil || !session.MCP || session.DirectoryRevision == "" || session.UsageRevision == "" {
 		t.Fatal("missing configured MCP or directory revision")
 	}
 	info := get("/api/diagnostics", 200)

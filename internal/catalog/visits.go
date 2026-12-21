@@ -74,7 +74,7 @@ func (s Store) writeVisits() {
 				slog.Warn("Could not persist default provider use. Check database availability and write load.")
 			}
 		}
-		err := s.transaction(ctx, "", func(tx *sql.Tx) error {
+		err := s.write(ctx, func(tx *sql.Tx) error {
 			for key, n := range batch {
 				// Lock the provider first, matching the order of cascading renames.
 				var uses int64
@@ -99,7 +99,12 @@ func (s Store) writeVisits() {
 			return nil
 		})
 		cancel()
-		if err != nil {
+		if err == nil {
+			// Counts affect rankings but never move a directory cursor.
+			s.revisions.mu.Lock()
+			s.revisions.usage = ""
+			s.revisions.mu.Unlock()
+		} else {
 			for _, n := range batch {
 				lost += n
 			}

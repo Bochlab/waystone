@@ -74,7 +74,8 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	accounts.Routes(r, func(session *auth.Session) {
 		session.MCP = cfg.MCP
 		if session.User != nil {
-			session.DirectoryRevision = store.Revision(session.User.ID)
+			rev := store.Revision(session.User.ID)
+			session.DirectoryRevision, session.UsageRevision = rev.Directory, rev.Usage
 		}
 	})
 	r.Get("/s/{provider}", s.resolve)

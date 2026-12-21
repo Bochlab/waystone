@@ -72,6 +72,7 @@ type Session struct {
 	MCP               bool   `json:"mcp"`
 	User              *User  `json:"user"`
 	DirectoryRevision string `json:"directoryRevision,omitempty"`
+	UsageRevision     string `json:"usageRevision,omitempty"`
 }
 
 type Service struct {

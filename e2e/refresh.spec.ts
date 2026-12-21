@@ -5,8 +5,10 @@ const admin = { id: 'admin', username: 'Jane', admin: true, local: true, owner: 
 const member = { id: 'member', username: 'Alex', admin: false, local: true, owner: false }
 
 async function directory(page: Page, revision?: string) {
-  const state = { user: admin as typeof admin | null, provider: 'lab', unavailable: false, revision }
-  await page.route('**/api/session', route => route.fulfill({ json: { user: state.user, directoryRevision: state.revision } }))
+  const state = { user: admin as typeof admin | null, provider: 'lab', unavailable: false, revision, usageRevision: '' }
+  await page.route('**/api/session', route => route.fulfill({
+    json: { user: state.user, directoryRevision: state.revision, usageRevision: state.usageRevision },
+  }))
   await page.route('**/api/providers', route => route.fulfill({ json: [
     { id: 'lab', key: state.provider, name: 'Lab', enabled: true },
   ] }))
@@ -42,6 +44,38 @@ test('an unchanged tab rechecks the account without downloading the directory', 
   await returnToTab(page)
   await expect(page.getByText('Alex', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Edit Photos' })).toHaveCount(0)
+})
+
+test('a moved cursor restarts once, while new visit counts never interrupt a walk', async ({ page }) => {
+  const state = await directory(page, 'initial')
+  await expect(page.getByText('1 shortcut', { exact: true })).toBeVisible()
+  const rows = Array.from({ length: 1200 }, (_, i) => ({
+    id: String(i), provider: 'lab', keyword: 'item' + i, name: 'Item ' + i, url: 'https://example.org/',
+    tags: [], aliases: [], category: '', personal: false, uses: 0,
+  }))
+  let starts = 0
+  let renames = 1
+  await page.route('**/api/shortcuts?*', route => {
+    const after = new URL(route.request().url()).searchParams.get('after')
+    state.usageRevision += 'v'
+    if (!after) starts++
+    if (after && renames > 0) {
+      state.revision = 'rename-' + starts
+      renames--
+      return route.fulfill({ json: [] }) // A rename moved the cursor to the very end.
+    }
+    const start = after ? Number(after) + 1 : 0
+    return route.fulfill({ json: rows.slice(start, start + 500) })
+  })
+  state.revision = 'new'
+  await returnToTab(page)
+  await expect(page.getByText('1200 shortcuts', { exact: true })).toBeVisible()
+  expect(starts).toBe(2)
+  renames = 2
+  await returnToTab(page)
+  await expect(page.getByRole('alert')).toContainText('Directory changed')
+  await expect(page.getByText('1200 shortcuts', { exact: true })).toBeVisible()
+  expect(starts).toBe(4)
 })
 
 test('changing accounts in another tab closes editors and drops administrator controls even during a directory outage', async ({ page }) => {

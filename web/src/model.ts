@@ -17,6 +17,7 @@ export interface Session {
   mcp: boolean
   user: User | null
   directoryRevision?: string
+  usageRevision?: string
 }
 
 export interface Provider {

@@ -357,7 +357,7 @@ func TestDirectoryRevision(t *testing.T) {
 	s := testStore(t, false)
 	ctx := t.Context()
 	a, b := s.Revision(admin.ID), s.Revision(guest.ID)
-	if a == b || a == "" || b == "" {
+	if a.Directory == b.Directory || a.Directory == "" || b.Directory == "" || a.Usage == "" {
 		t.Fatal("revisions must be account-specific")
 	}
 	item := Shortcut{Provider: "go", Keyword: "docs", Name: "Docs", URL: "https://docs.example.org", Personal: true}
@@ -394,8 +394,8 @@ func TestDirectoryRevision(t *testing.T) {
 	_, err = s.Resolve(ctx, guest, "go", item.Keyword, true)
 	check(t, err)
 	s.WaitForVisits()
-	if s.Revision(admin.ID) == a {
-		t.Fatal("usage change missed")
+	if after := s.Revision(admin.ID); after.Usage == a.Usage || after.Directory != a.Directory {
+		t.Fatal("visit should refresh counts without invalidating the page order")
 	}
 	for i := range 1100 {
 		s.Revision(strconv.Itoa(i))

@@ -58,6 +58,6 @@ The HTTP pass seeds 10, 100, 1,000, 10,000 and 50,000 entries. A real loopback c
 
 For initial loads alone including 50,000 entries, run `WAYSTONE_DASHBOARD_ONLY=true WAYSTONE_PROFILE=browser "$TMPDIR/profile" -test.run 'TestRedirectProfile/.*/^(1000|10000|50000)$' -test.v`. Each `body` line measures response bytes for one additional GET without following redirects.
 
-Waystone keeps up to 1,024 opaque directory revisions in memory, one per recently active account. A tab revalidates its session on return. If the account and revision still match, the client keeps the existing directory and filters. Changes including committed visit counts invalidate the affected revision. The next load uses ordered pages of up to 500 items. Keep one process per database. Redirects always use live database reads.
+Waystone keeps up to 1,024 opaque directory revisions in memory, one per recently active account. A tab revalidates its session on return. If the account, directory and visit counts still match, the client keeps the existing directory and filters. The next load uses ordered pages of up to 500 items. An edit during a load triggers one retry from the beginning. A second change produces a reload prompt. Count updates affect rankings only and are picked up on the next refresh. Keep one process per database. Redirects always use live database reads.
 
 Keep new tests small. Run these profiles when investigating performance or checking a release. Shared CI machines are unsuitable for hard latency thresholds.

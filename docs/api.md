@@ -82,7 +82,7 @@ For an unfiltered walk, use `?limit=500&after=LAST_ID` instead of an offset afte
 
 `GET /api/session` returns `setupRequired`, `setupKeyRequired`, `open`, `anonymous`, `oidc`, `mcp` and either a `user` or `null`. The user has `id`, `username`, `admin`, `owner`, `local` and `suspended` fields. Administrators also receive `oidcRedirectURI` when a public origin is configured. In open mode, visitors have owner access. Anonymous resolution grants access only to shared destinations and provider fallbacks, without suggestions.
 
-Signed-in sessions include an opaque `directoryRevision`. The dashboard compares this value and the account ID with its in-memory directory when the tab returns. It always checks the current session. A restart, eviction or relevant write requires a fresh fetch. The dashboard sends `X-Waystone-Account` with directory loads, edits and transfers to reject requests for a different account (409). This optional consistency check never grants access.
+Signed-in sessions include two opaque values. The account’s `directoryRevision` tracks edits and `usageRevision` tracks committed visit counts. A tab checks both values and the account ID before reusing its directory. A restart, eviction or relevant write requires a fresh fetch. If `directoryRevision` changes during pagination, discard the partial result and restart. Count changes alone do not move cursors. The dashboard sends `X-Waystone-Account` with directory loads, edits and transfers to reject requests for a different account (409). This optional consistency check never grants access.
 
 Use a same-origin browser session for account management. API tokens cannot change accounts or issue new tokens.
 
