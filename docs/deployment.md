@@ -111,7 +111,7 @@ From a checkout, run `docker build -t waystone:local .` and then `WAYSTONE_IMAGE
 To compile without Docker, install Node.js 26 LTS, npm and the Go toolchain from [go.mod](../go.mod). Build the web assets and collect third-party notices before compiling the executable.
 
 ```sh
-(cd web && npm ci && npm run build)
+(cd web && npm ci --ignore-scripts && npm run build)
 scripts/notices.sh
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o waystone .
 ```

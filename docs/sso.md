@@ -49,7 +49,7 @@ Save the client secret privately. Waystone uses one issuer per installation. Cho
 3. Set **Valid redirect URIs** to the callback above. Save and copy the client secret from **Credentials**.
 4. Open the OpenID endpoint configuration in **Realm settings**. Copy the issuer, typically `https://id.example.com/realms/homelab`. Replace `homelab` with your realm. Use a realm or authentication policy restricted to your intended users.
 
-See the [Keycloak client guide](https://www.keycloak.org/docs/latest/server_admin/index.html#_oidc_clients) or use the [Waystone Helm example](../deploy/examples/keycloak.values.yaml).
+See the [Keycloak client guide](https://www.keycloak.org/docs/latest/server_admin/index.html#oidc_clients) or use the [Waystone Helm example](../deploy/examples/keycloak.values.yaml).
 
 ### Authentik
 
@@ -69,7 +69,7 @@ Set these variables in the Waystone process, replacing the example issuer with t
 
 ```dotenv
 WAYSTONE_BASE_URL=https://go.example.com
-WAYSTONE_OIDC_ISSUER=https://id.example.com/realms/homelab
+WAYSTONE_OIDC_ISSUER=https://id.example.com
 WAYSTONE_OIDC_CLIENT_ID=waystone
 WAYSTONE_OIDC_CLIENT_SECRET=replace-with-client-secret
 ```

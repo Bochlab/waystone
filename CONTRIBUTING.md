@@ -7,7 +7,7 @@ A good first contribution is a reproducible bug, a clearer installation step or 
 Use Node.js 26 LTS, npm and the Go version in [go.mod](go.mod). From the repository root, build the UI first so Go can embed it.
 
 ```sh
-(cd web && npm ci && npm run build)
+(cd web && npm ci --ignore-scripts && npm run build)
 CGO_ENABLED=0 go build -o waystone .
 WAYSTONE_ADDR=127.0.0.1:8080 WAYSTONE_DATA=./data ./waystone
 ```
@@ -27,7 +27,7 @@ Run checks that cover your change. [CI](.github/workflows/ci.yml) runs the full 
 | Frontend | `npm test --prefix web && npm run build --prefix web` |
 | Go | `go vet ./... && go test -race ./...` |
 | Public site | `npm ci --prefix site --ignore-scripts && npm run build --prefix site` |
-| Browser | Build `waystone` and the public site, then `(cd e2e && npm ci && npx playwright install chromium && npm test)` |
+| Browser | Build `waystone` and the public site, then `(cd e2e && npm ci --ignore-scripts && npx playwright install chromium && npm test)` |
 | Docker | `docker build -t waystone:ci . && scripts/test-docker.sh` |
 | Helm | `scripts/test-chart.sh` |
 

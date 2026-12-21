@@ -46,7 +46,7 @@ jobs:
       - name: Test and build the embedded UI
         working-directory: web
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npm test
           npm run build
       - name: Test authentication on SQLite
@@ -55,13 +55,15 @@ jobs:
         env:
           WAYSTONE_TEST_DATABASE_URL: postgres://waystone:ci-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/waystone_test?sslmode=disable
         run: |
+          go mod verify
+          go mod tidy -diff
           go vet ./...
           go test -race ./...
           CGO_ENABLED=0 go build -o waystone .
       - name: Test the running application
         working-directory: e2e
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npx playwright install --with-deps chromium
           npm test
 
