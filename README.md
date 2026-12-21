@@ -77,7 +77,9 @@ Materia has six window colors and optional synthesized sounds, off by default. M
 <summary>Modern dark, mobile and browser setup screenshots</summary>
 
 ![Modern dark dashboard](docs/assets/dark.webp)
+
 <img src="docs/assets/mobile.webp" alt="Mobile Materia dashboard" width="320">
+<img src="docs/assets/mobile-modern.webp" alt="Modern shortcut directory on a phone" width="320">
 
 ![Browser setup with copyable search provider settings](docs/assets/browser.webp)
 

@@ -1,6 +1,6 @@
 # Artwork
 
-The app landscape and README banner were made for this repository using the built-in OpenAI image generator, converted to WebP and included under the project license to the extent rights exist. No third-party game art was supplied. The banner used the landscape as its reference.
+The [app landscape](../web/src/scenery.webp) and [README banner](assets/banner.webp) were made for this repository using the built-in OpenAI image generator, converted to WebP and included under the project license to the extent rights exist. No third-party game art was supplied. The banner used the landscape as its reference.
 
 ## Landscape prompt
 

@@ -1,14 +1,13 @@
 # Progress
 
-- Reviewed references and established the initial API in CONTRACT.md. Initialized a Go module and Git repository. Implementation underway.
+The [public source](https://github.com/Bochlab/waystone) and [interactive preview](https://bochlab.github.io/waystone/) are live. The first publication includes source and Pages only. The Docker quick start builds from Git.
 
 ## Implementation and first integration pass
 
 - Embedded application, catalog, migration, API, local accounts, native OIDC and stateless MCP implemented. Database tests passed against SQLite and PostgreSQL 18 with the Go race detector.
 - Initial Playwright flows passed Chromium and Firefox. Verified both through a disposable Authentik server with local HTTPS proxies. Added screenshots from an isolated directory of example data.
 - Tested Docker AMD64 and emulated ARM64, Compose, Helm 3/4, kind and an unprivileged Debian 13 LXC. Tested a two-node Docker-provisioned Talos 1.14.8 cluster on Kubernetes 1.37.1 with restricted pods and local-path storage. Verified setup key, alias resolution, Helm upgrade and SQLite persistence. The disposable worker used a 5 GiB free-space threshold because its host reports low percentage capacity.
-- Built and browser-tested the static Pages preview. Source and GitHub Pages approved for publication. No tags, release uploads or public images authorized.
-- Next checks include native browser activation, backup restoration, the source-only install command and live CI.
+- Built and browser-tested the static Pages preview. Cross-compiled six targets, verified checksums and tested the Helm chart and release packaging locally.
 
 ## Verification before publication
 
@@ -17,4 +16,23 @@
 - Verified a Docker SQLite volume backup into an empty volume and a PostgreSQL 18 dump into a new database. Both retained the original session and shortcut.
 - CloudNativePG 1.31 with PostgreSQL 19 passed on kind and Talos. The Docker Talos network required kube-proxy masquerading for service DNS. Rechecked setup and resolution after a Helm upgrade on PostgreSQL. Removed the test clusters.
 - Confirmed the Debian installer, non-root systemd service, reinstall, and updater in an unprivileged Proxmox guest. The update used a local archive and checksum fixture. Removed the guest. The guest's baseline systemd reported failures for three unrelated mounts without nesting. Waystone itself was active and healthy.
-- External checks still needed for managed Google Workspace, native Edge, production certificates, Cilium routing, Longhorn, Infisical, Argo CD reconciliation, Community Scripts submission and native Windows/macOS execution. Release binaries and registry images remain unpublished by design.
+
+## Publication and follow-up checks
+
+- [CI](https://github.com/Bochlab/waystone/actions/workflows/ci.yml) and [Pages](https://github.com/Bochlab/waystone/actions/workflows/pages.yml) ran on GitHub Actions. Inspected the public README and deployed site. The interactive example, theme selector and preview images worked in Chromium and Firefox at desktop and phone widths.
+- Built the public repository with the README Docker command. The container reached healthy state and passed the setup, shortcut, search, browser configuration, import and settings flow. Build time varies with the network and Docker cache.
+- Added the engine through the native settings dialogs in Firefox ESR 153.9 and Edge 155 on isolated Linux desktops. Verified `go nas` and a newly added `go photos` in each address bar. Each destination recorded one visit.
+- Checked that MCP creation and editing changed the REST directory and browser destination, and verified provider deletion. Reran Go race tests against both databases, frontend tests and Playwright in Chromium and Firefox.
+- External checks remain for managed Google Workspace sign-in and Chrome policy rollout, production certificates, Cilium routing, Longhorn, Infisical, Argo CD reconciliation, Community Scripts submission and native Windows/macOS execution. Authentik enforces its own upstream access rules. Waystone needs a stable issuer and subject from Authentik.
+
+## Standards
+
+The final review found three issues against the contributor guidelines. Editing a name could split or deduplicate imported tags. The editor now preserves repeated tags and uses one tag per line when a tag contains a comma. Startup logs could include a private bind address, which has been removed. The README also lacked a Modern phone screenshot, now included alongside Materia.
+
+Two consistency improvements came from the same review. Browser examples now exclude shared shortcuts overridden by personal commands. REST and MCP searches match all words across fields, just like directory search.
+
+## Spec
+
+The Kubernetes example for Cilium and Longhorn needed explicit image overrides before the first release and a warning about switching storage classes on an existing claim. Both are now in the guide. A template such as `{3}/{1}` could report too few missing arguments. It now reports the highest required position. Browser setup could suggest a static shortcut whose personal override required input. It now uses the same eligibility check as the dashboard.
+
+All five standards findings and three spec findings were addressed. The main risks were accidental tag changes and an unusable deployment example.

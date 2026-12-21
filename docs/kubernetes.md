@@ -50,9 +50,12 @@ For a new namespace on Talos, start with `kubectl apply -f deploy/examples/talos
 
 For the [Cilium Gateway API](https://docs.cilium.io/en/stable/network/servicemesh/gateway-api/gateway-api/) example, install compatible Gateway API CRDs, enable the controller and provide an address for the gateway. Create a TLS certificate Secret called `waystone-tls` and the setup Secret above. Point DNS at the gateway address.
 
+Set `IMAGE_REPOSITORY` and `IMAGE_TAG` to the source-built image available to your nodes. Use the Longhorn example for a new claim. An existing claim cannot switch StorageClass in place. To move data, [restore into a new PVC](backup.md#standalone-systemd-and-kubernetes) and use `persistence.existingClaim` instead.
+
 ```sh
 kubectl apply -f deploy/examples/cilium.yaml
 helm upgrade --install waystone ./charts/waystone -n waystone --wait \
+  --set-string image.repository="${IMAGE_REPOSITORY:?}",image.tag="${IMAGE_TAG:?}" \
   -f deploy/examples/longhorn.values.yaml -f deploy/examples/cilium.values.yaml
 kubectl -n waystone describe httproute waystone
 ```
