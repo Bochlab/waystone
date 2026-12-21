@@ -20,9 +20,9 @@ Keep browser registrations and automation working through upgrades. Check the re
 - For large unfiltered REST lists, keep the first `?limit=500` request. On versions with [cursor pagination](api.md#limits-and-pagination), replace `?limit=500&offset=500` with `?limit=500&after=LAST_ID` using the last ID returned. Restart on 409. Offset pagination remains available, including for search.
 - Keep `GET /api/export?format=json` for one document. To migrate to split files, add `&parts=true` and parse the outer JSON array. Save each string as its own version 1 file. Never import the array itself.
 
-## Proposed deprecation policy
+## Deprecation policy
 
-**Maintainer approval is pending** for the patch policy, notice period and emergency exception below. See also [release support](support.md).
+The [maintenance policy](support.md#maintenance-policy) explains which releases receive fixes.
 
 Avoid intentional breaks in patch releases. For a breaking change in a later 0.x minor, ship a replacement and retain the old behavior for at least one stable release where safe. Keep saved browser URLs working through a server-side alias if paths change. Introduce a new file version for incompatible exports and retain a version 1 reader or provide a converter.
 

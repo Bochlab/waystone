@@ -19,7 +19,7 @@ The [readiness tracker](https://github.com/Bochlab/waystone/issues/17) records s
 - **Administration** — provide [owner recovery](https://github.com/Bochlab/waystone/issues/3), [account suspension](https://github.com/Bochlab/waystone/issues/7), [large transfers](https://github.com/Bochlab/waystone/issues/6), [optional metrics](https://github.com/Bochlab/waystone/issues/8) and [safe diagnostics](https://github.com/Bochlab/waystone/issues/16).
 - **Everyday use** — explain [search privacy](https://github.com/Bochlab/waystone/issues/9), exercise [browser compatibility](https://github.com/Bochlab/waystone/issues/10), test [accessibility](https://github.com/Bochlab/waystone/issues/13) and [publish these principles](https://github.com/Bochlab/waystone/issues/14).
 
-Before 1.0, maintainers still need to review the [support](support.md) and [compatibility](compatibility.md) proposals, arrange an independent security review and watch first-time users set up their own browser and launch a shortcut.
+Follow the [release support](support.md) and [compatibility](compatibility.md) policies when planning changes. Before 1.0, maintainers still need to arrange an independent security review and watch first-time users set up their own browser and launch a shortcut.
 
 ## Ideas under consideration
 

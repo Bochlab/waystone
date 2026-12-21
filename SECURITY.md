@@ -8,7 +8,7 @@ Include the Waystone version, installation method, affected feature and the impa
 
 ## Supported releases
 
-See the [proposed support scope](docs/support.md). Plan to upgrade to the latest stable version. Older 0.x releases have no guaranteed backports. [Upgrade carefully](docs/deployment.md#health-and-upgrades) and keep a [tested rollback](docs/backup.md#upgrades-and-changing-engines).
+Waystone supports the latest stable 0.x release. Older releases receive no routine backports. See the [maintenance policy](docs/support.md#maintenance-policy) for exceptions. [Upgrade carefully](docs/deployment.md#health-and-upgrades) and keep a [tested rollback](docs/backup.md#upgrades-and-changing-engines).
 
 ## Verify a release
 

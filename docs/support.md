@@ -8,13 +8,13 @@ Sign in as an administrator, open **Settings → Diagnostics** and choose **Show
 
 This view requires a working authenticated session and is unavailable in open mode. If the database cannot authenticate you, use `waystone version` on the host and check `/readyz`. For a browser issue include the browser version and installation method separately. For slow lookups, collect [timings with a synthetic shortcut](performance.md#investigate-a-slow-lookup). Leave out addresses, credentials, account names, real queries, raw configuration and logs.
 
-## Proposed maintenance scope
+## Maintenance policy
 
-Maintainers still need to approve the supported window, backport criteria and retirement process below. There is no promised response time or long-term support period.
+Waystone supports the latest stable 0.x release until the next stable release replaces it. There is no promised response time or long-term support period.
 
-| Installation | Recommended action | Proposed maintenance |
+| Installation | Recommended action | Maintenance |
 | --- | --- | --- |
-| Latest stable 0.x | Follow release notes and apply updates | Test fixes here and ship them in the next stable release. Support lasts until the next stable release replaces it. |
+| Latest stable 0.x | Follow release notes and apply updates | Test fixes here and ship them in the next stable release. |
 | Earlier 0.x | Reproduce on an upgraded copy | No routine backports. Consider an exceptional patch for a serious issue when an immediate upgrade is unsafe. Announce any exception in the advisory or release notes. |
 | Branches, snapshots and prereleases | Use isolated test data | Development builds may change without notice. Rebuild from current source or return to a stable backup. |
 | Deprecated installation methods | Follow the published migration path | Announce the replacement, last tested version and removal conditions in the guide and release notes. No maintenance after removal. |
