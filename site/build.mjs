@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { pin, publishedVersion } from './stable.mjs'
 import { hash } from 'node:crypto'
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
@@ -11,8 +13,10 @@ import { Marked } from 'marked'
 process.chdir(import.meta.dirname)
 const read = path => readFileSync(path, 'utf8')
 const out = '../dist/pages'
-const readme = read('../README.md')
-const version = read('../charts/waystone/Chart.yaml').match(/^appVersion: "([\d.]+)"$/m)[1]
+const stable = process.argv.includes('--stable')
+const version = stable ? publishedVersion() : read('../charts/waystone/Chart.yaml').match(/^appVersion: "([\d.]+)"$/m)[1]
+const guide = path => stable ? pin(read(path), version) : read(path)
+const readme = guide('../README.md')
 const release = `https://github.com/Bochlab/waystone/releases/download/v${version}/`
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -91,7 +95,7 @@ writeFileSync(out + '/licenses.txt', read('../web/public/licenses.txt') +
   '\nProxmox Community Scripts\n' + read('../deploy/proxmox/LICENSE'))
 
 const proxmox = readme.match(/^bash -c .+proxmox\.sh.+$/m)[0]
-assert.ok(read('../docs/proxmox.md').includes(proxmox), 'Keep the Proxmox command consistent with the README')
+assert.ok(guide('../docs/proxmox.md').includes(proxmox), 'Keep the Proxmox command consistent with the README')
 const home = template('home.html', {
   palette, docker: highlight(readme.match(/^docker run .+$/m)[0], 'sh'), proxmox: highlight(proxmox, 'sh'),
 })
@@ -135,7 +139,10 @@ const files = [
 ]
 const helperFiles = ['ct/waystone.sh', 'install/waystone-install.sh', 'json/waystone.json']
 for (const file of [...files, ...helperFiles.map(path => 'deploy/proxmox/' + path)]) {
-  copyFileSync('../' + file, out + '/files/' + basename(file))
+  const content = stable
+    ? execFileSync('git', ['show', `refs/tags/v${version}:${file}`])
+    : read('../' + file)
+  writeFileSync(out + '/files/' + basename(file), content)
 }
 
 const pages = {
@@ -164,7 +171,7 @@ ${files.map(file => `## ${basename(file)}
 [Download ${basename(file)}](../../files/${basename(file)})
 
 ~~~${file.split('.').pop()}
-${read('../' + file).trimEnd()}
+${read(out + '/files/' + basename(file)).trimEnd()}
 ~~~`).join('\n\n')}
 
 ## Community Scripts
@@ -195,7 +202,7 @@ for (const [index, [key, label]] of guides.entries()) {
   const root = key ? '../../' : '../'
   const url = route(key)
   const group = Object.keys(groups).find(name => groups[name].includes(guides[index]))
-  const source = pages[key] ?? read(`../docs/${key}.md`)
+  const source = pages[key] ?? guide(`../docs/${key}.md`)
   const heading = source.match(/^# (.+)$/m)[1]
   const contents = []
   const markdown = new Marked({

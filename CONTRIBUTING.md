@@ -50,3 +50,9 @@ Before tagging, run `go list -m -u all` and `npm outdated --prefix web`, repeati
 With the frontend built, Helm and GoReleaser installed, run `goreleaser release --snapshot --clean` to package locally. Inspect the archives in `dist/release` and the chart in `dist`. Running the Release workflow manually tests the archives on all six native platforms without publishing.
 
 After checks pass, merge the release pull request and tag the merged commit on `main`. The [release workflow](.github/workflows/release.yml) publishes from an annotated `vX.Y.Z` tag. Use `git tag -a --cleanup=whitespace -F notes.md vX.Y.Z` to preserve Markdown headings in the release notes. Keep the chart version, default image, examples, Proxmox launcher and install instructions aligned. Verify the published checksums, attestations and an anonymous container pull.
+
+### Publishing the guides
+
+Pages builds current guides on documentation changes. Install commands and example files use the latest published stable tag. A successful tag run of Release triggers another Pages build. Pending or failed candidates leave the stable pins alone. If a download, digest or image platform is missing, publication stops and the previous site stays live.
+
+Dry-run with `npm run build:stable --prefix site` in a checkout with all release tags, GitHub CLI, curl and Docker Buildx. It checks the published checksum file against GitHub asset digests and checks both Linux architectures in the image index. It writes only local site files. Use `npm run build --prefix site` for offline candidate and fixture checks. Keep version pins in the documented command formats and extend the fixture for new ones.

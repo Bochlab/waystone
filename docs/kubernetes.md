@@ -12,7 +12,7 @@ Download the packaged chart and verify its checksum. The chart selects the match
 base=https://github.com/Bochlab/waystone/releases/download/v0.2.2
 curl -fSLO "$base/waystone-0.2.2.tgz"
 curl -fSLO "$base/checksums.txt"
-grep '  waystone-0\.2\.2\.tgz$' checksums.txt | sha256sum --check --strict -
+awk '$2 == "waystone-0.2.2.tgz"' checksums.txt | sha256sum --check --strict -
 ```
 
 ```sh
