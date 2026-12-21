@@ -1,0 +1,89 @@
+# Backup, restore and migration
+
+A **database backup** preserves users, password hashes, token digests, sessions, settings, favorites and usage counts. A **JSON or YAML export** moves directory entries between installations. Keep backups private and encrypted. Store a copy of the running version or commit, environment configuration and OIDC secrets separately. Theme and sound settings live in the browser.
+
+## SQLite
+
+Stop Waystone before taking a file copy. Save the entire data directory, including any write-ahead log and shared-memory files. Keep SQLite on storage with local filesystem locking. See [SQLite’s guidance on safe copies](https://www.sqlite.org/howtocorrupt.html).
+
+### Docker
+
+The README’s plain Docker command uses container `waystone` and volume `waystone-data`. With Compose, obtain the actual names first from the project directory.
+
+```sh
+container=$(docker compose ps -q waystone)
+volume=$(docker inspect "$container" --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}')
+```
+
+For the plain Docker command set `container=waystone` and `volume=waystone-data`. Confirm the names with `docker volume inspect "$volume"` before proceeding. Run from a private backup directory outside the checkout.
+
+```sh
+umask 077
+archive="waystone-$(date +%Y%m%d-%H%M%S).tgz"
+docker pull alpine:3.23
+docker stop "$container"
+docker run --rm -v "$volume:/data:ro" alpine:3.23 tar -C /data -czf - . > "$archive"
+docker start "$container"
+tar -tzf "$archive"
+```
+
+Verify the archive contains `waystone.db`. If the backup fails, restart the original container and troubleshoot before upgrading. Use a **new** volume for a restore test. The following uses a locally built `waystone:local` image. For the README’s one-line build, set `image=$(docker inspect "$container" --format '{{.Image}}')` instead.
+
+```sh
+image=waystone:local
+restored=$(docker volume create)
+docker run --rm -i -v "$restored:/data" alpine:3.23 tar -C /data -xzf - < "$archive"
+docker run -d --name waystone-restore -p 127.0.0.1:8081:8080 -v "$restored:/data" "$image"
+```
+
+Open <http://127.0.0.1:8081>, sign in with a local account and check a known redirect. A setup wizard means the expected data did not load. Stop the test and check volume selection and ownership. For cutover, stop the original instance, restore the environment and select the verified volume. Compose can use an [external named volume](https://docs.docker.com/engine/storage/volumes/). Retain the old volume until you have verified the new instance.
+
+### Standalone, systemd and Kubernetes
+
+Stop the process or service. Copy `WAYSTONE_DATA` (default `./data`, or `/var/lib/waystone` for the installer) with permissions preserved. Restore into an empty directory owned by the service user. The installer’s configuration lives in `/etc/waystone/waystone.env`. Restart the service and run the health check.
+
+On Kubernetes, pause any GitOps reconciliation, scale the Deployment to zero and wait for its pod to terminate before a volume snapshot or file copy. Restore to a new PVC and set `persistence.existingClaim`. The chart uses the `waystone` subdirectory on the claim. Keep one replica.
+
+## PostgreSQL
+
+Use [PostgreSQL’s dump and restore tools](https://www.postgresql.org/docs/current/backup-dump.html) or your operator’s managed backups. Configure libpq connection settings and a private password file. The example assumes the database is called `waystone`, the connecting role owns its schema and it can create a new database. Use a client compatible with your server version.
+
+```sh
+umask 077
+pg_dump -Fc -f waystone.dump waystone
+createdb waystone_restored
+pg_restore --exit-on-error --no-owner --no-acl -d waystone_restored waystone.dump
+```
+
+Test a separate process with `WAYSTONE_DATABASE_URL` pointing at the restored database. Stop writes before the final dump and cutover. For CloudNativePG, create a separate recovered cluster, wait for readiness, then change the Secret reference in Helm. Restoring an old backup may make old sessions and tokens valid again. Revoke credentials as needed.
+
+## Upgrades and changing engines
+
+At startup Waystone checks `schema_versions` and runs pending schema changes in a transaction. A newer schema stops an older executable from starting. Back up before upgrades. To roll back, restore the matching database and previous executable together.
+
+To change from SQLite to PostgreSQL or back, export the administrator’s directory, stop writes, configure a separate empty database, complete setup there and import the reviewed file. Recreate accounts and have users export and import their personal shortcuts separately. Reissue tokens and verify access settings. Keep the old database for rollback. Changing the connection URL alone does not migrate data.
+
+## Portable directory files
+
+Use **Import & export**. An administrator exports providers, shared shortcuts and their own personal shortcuts. A regular user exports personal entries only. Favorite flags reflect the exporting account. Personal entries belong to the importing account. IDs are regenerated and counters start at zero for new entries. File contents may expose internal URLs, so review them before sharing.
+
+```yaml
+version: 1
+providers:
+  - key: git
+    name: GitHub
+    template: "https://github.com/search?q={q}"
+    enabled: true
+shortcuts:
+  - provider: go
+    keyword: docs
+    name: Internal docs
+    url: "https://docs.example.com/search?q={q}"
+    aliases: [manual]
+    category: Work
+    tags: [reference]
+    personal: false
+    favorite: true
+```
+
+A single JSON object with the same fields also works. Providers must already exist or be included in the same administrator import. Conflicting provider keys, shortcut keywords or aliases roll back the entire file. The seeded `go` provider can be configured during import if it is still unused and unchanged. A matching configured default is reused. Review conflicts manually. Up to 10,000 combined entries and a 16 MiB JSON request are supported per import.
