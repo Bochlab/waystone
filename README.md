@@ -29,7 +29,7 @@ Waystone uses the site search built into Chrome, Edge and Firefox. Add each prov
 ### Docker
 
 ```sh
-docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.2.1
+docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.2.2
 ```
 
 Open **[localhost:8080](http://localhost:8080)** on the Docker host. The named volume keeps your data across upgrades. For a shared server, [protect setup and configure HTTPS](docs/deployment.md#network-access).
@@ -39,7 +39,7 @@ Open **[localhost:8080](http://localhost:8080)** on the Docker host. The named v
 [Review the Bochlab helper](docs/proxmox.md#quick-install), then run this in the **Proxmox node shell as root**.
 
 ```sh
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.2.1/deploy/proxmox.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.2.2/deploy/proxmox.sh)"
 ```
 
 Confirm `Bochlab/waystone` in the Community Scripts wizard. Choose **Default Install** for an unprivileged Debian 13 LXC or **Advanced Install** to customize it. Open the URL at the end and run the displayed command to read your setup key.
@@ -51,7 +51,7 @@ Other options include [Docker Compose](docs/deployment.md#docker-compose), a [st
 1. Create an administrator and choose **New shortcut**.
 2. Keep provider `go`. Enter keyword `photos`, name `Immich` and your photo server’s URL. For a public example, use `https://immich.app`.
 3. In **Browser setup**, copy the name, shortcut and URL into [your browser’s site search settings](docs/browser.md).
-4. Type `go` in the address bar, press Space or Tab, type `photos` and press Enter.
+4. Type `go` in the address bar, press Space, type `photos` and press Enter. Chrome and Edge also support Tab.
 
 ## What can I type?
 
@@ -64,7 +64,7 @@ Other options include [Docker Compose](docs/deployment.md#docker-compose), a [st
 | `yt home automation` | Enable the YouTube provider template | Search YouTube |
 | `wiki backups` | Provider `wiki` → `https://wiki.example.net/search?q={q}` | Search your wiki |
 
-The first word selects a [provider](docs/shortcuts.md). Your personal keywords take precedence over shared ones. Unknown keywords show suggestions or go to a fallback search URL you choose. The default `go` provider keeps misses local.
+The first word selects a [provider](docs/shortcuts.md). Pick from 50 optional templates or add your own. Your personal keywords take precedence over shared ones. The default `go` provider keeps misses local. Other providers can send unmatched searches to a URL you choose.
 
 Search your directory by name, tag or alias. Star favorites, group links by category and see usage counts without storing a search history. Use local accounts, allow anonymous shared redirects or sign in with [your OIDC provider](docs/sso.md).
 
@@ -83,7 +83,7 @@ labels:
 
 ## Add links from scripts or AI clients
 
-The [REST API](docs/api.md#rest-quick-start) lets scripts create and update shortcuts. Enable the optional [MCP server](docs/api.md#optional-mcp-server), connect Codex or Claude Code with a Waystone token and try a request like this.
+The [REST API](docs/api.md#rest-quick-start) lets scripts create and update shortcuts. For AI clients, [enable MCP](docs/api.md#optional-mcp-server), then open **API tokens & MCP** in Waystone. Create a token and copy the configuration for Codex, Claude Code or Copilot. Try a request like this.
 
 > Add a personal shortcut for `go photos` pointing to `https://photos.example.com/`. Preview the destination before I use it.
 
@@ -96,7 +96,7 @@ Materia offers six window colors and optional sound effects. Modern has light an
 ![Modern light shortcut directory showing search, categories, favorites and usage counts](docs/assets/modern.webp)
 
 <details>
-<summary>Modern dark, mobile and browser setup screenshots</summary>
+<summary>Modern dark, mobile, browser setup and MCP screenshots</summary>
 
 ![Modern dark dashboard](docs/assets/dark.webp)
 
@@ -104,6 +104,10 @@ Materia offers six window colors and optional sound effects. Modern has light an
 <img src="docs/assets/mobile-modern.webp" alt="Modern shortcut directory on a phone" width="320">
 
 ![Browser setup with copyable search provider settings](docs/assets/browser.webp)
+
+![Popular search providers with category filters and template search](docs/assets/providers.webp)
+
+![API tokens and copyable Claude Code configuration in Modern light](docs/assets/mcp.webp)
 
 </details>
 
@@ -120,7 +124,7 @@ Materia offers six window colors and optional sound effects. Modern has light an
 | [Automatic discovery](docs/discovery.md) | Docker labels, Kubernetes annotations, Homepage and Traefik |
 | [Single sign-on](docs/sso.md) | OpenID Connect with Keycloak, Authentik and other providers |
 | [Backup and migration](docs/backup.md) | SQLite, PostgreSQL, JSON and YAML |
-| [REST API and MCP](docs/api.md) | Tokens, curl examples, Codex and Claude Code |
+| [REST API and MCP](docs/api.md) | Tokens, curl examples, Codex, Claude Code and Copilot |
 
 ## Community
 

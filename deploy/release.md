@@ -18,7 +18,7 @@ $env:WAYSTONE_DATA = Join-Path $env:LOCALAPPDATA 'Waystone'
 .\waystone.exe
 ```
 
-Open <http://127.0.0.1:8080>, create an administrator and add a shortcut. Under **Browser setup**, copy the `go` provider into your browser's site search settings. Enter `go`, press Space or Tab, enter the shortcut keyword and press Enter.
+Open <http://127.0.0.1:8080>, create an administrator and add a shortcut. Under **Browser setup**, copy the `go` provider into your browser's site search settings. Enter `go`, press Space, enter the shortcut keyword and press Enter. Chrome and Edge also support Tab.
 
 For a Debian systemd installation, review and run `bash deploy/install.sh` as root. Read the setup key in `/etc/waystone/waystone.env`. The service uses a separate data directory at `/var/lib/waystone`.
 

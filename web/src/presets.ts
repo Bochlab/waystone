@@ -1,0 +1,70 @@
+import type { Provider } from './model'
+
+export type Preset = Pick<Provider, 'key' | 'name' | 'template'>
+
+export const presets: Record<string, Preset[]> = {
+  Web: [
+    { key: 'g', name: 'Google', template: 'https://www.google.com/search?q={q}' },
+    { key: 'ddg', name: 'DuckDuckGo', template: 'https://duckduckgo.com/?q={q}' },
+    { key: 'bing', name: 'Bing', template: 'https://www.bing.com/search?q={q}' },
+    { key: 'brave', name: 'Brave Search', template: 'https://search.brave.com/search?q={q}' },
+    { key: 'images', name: 'Google Images', template: 'https://www.google.com/search?udm=2&q={q}' },
+    { key: 'ddi', name: 'DuckDuckGo Images', template: 'https://duckduckgo.com/?ia=images&iax=images&q={q}' },
+    { key: 'yahoo', name: 'Yahoo', template: 'https://search.yahoo.com/search?p={q}' },
+    { key: 'ecosia', name: 'Ecosia', template: 'https://www.ecosia.org/search?q={q}' },
+    { key: 'sp', name: 'Startpage', template: 'https://www.startpage.com/sp/search?query={q}' },
+    { key: 'kagi', name: 'Kagi', template: 'https://kagi.com/search?q={q}' },
+    { key: 'baidu', name: 'Baidu', template: 'https://www.baidu.com/s?wd={q}' },
+    { key: 'yandex', name: 'Yandex', template: 'https://yandex.com/search/?text={q}' },
+  ],
+  Reference: [
+    { key: 'wiki', name: 'Wikipedia', template: 'https://en.wikipedia.org/w/index.php?search={q}' },
+    { key: 'maps', name: 'Google Maps', template: 'https://www.google.com/maps/search/?api=1&query={q}' },
+    { key: 'osm', name: 'OpenStreetMap', template: 'https://www.openstreetmap.org/search?query={q}' },
+    { key: 'wikt', name: 'Wiktionary', template: 'https://en.wiktionary.org/w/index.php?search={q}' },
+    { key: 'wa', name: 'Wolfram Alpha', template: 'https://www.wolframalpha.com/input?i={q}' },
+    { key: 'books', name: 'Goodreads', template: 'https://www.goodreads.com/search?q={q}' },
+  ],
+  Media: [
+    { key: 'yt', name: 'YouTube', template: 'https://www.youtube.com/results?search_query={q}' },
+    { key: 'ytm', name: 'YouTube Music', template: 'https://music.youtube.com/search?q={q}' },
+    { key: 'spotify', name: 'Spotify', template: 'https://open.spotify.com/search/{q}' },
+    { key: 'imdb', name: 'IMDb', template: 'https://www.imdb.com/find/?q={q}' },
+    { key: 'netflix', name: 'Netflix', template: 'https://www.netflix.com/search?q={q}' },
+    { key: 'steam', name: 'Steam', template: 'https://store.steampowered.com/search/?term={q}' },
+    { key: 'twitch', name: 'Twitch', template: 'https://www.twitch.tv/search?term={q}' },
+    { key: 'sc', name: 'SoundCloud', template: 'https://soundcloud.com/search?q={q}' },
+  ],
+  Social: [
+    { key: 'reddit', name: 'Reddit', template: 'https://www.reddit.com/search/?q={q}' },
+    { key: 'x', name: 'X', template: 'https://x.com/search?q={q}' },
+    { key: 'fb', name: 'Facebook', template: 'https://www.facebook.com/search/top/?q={q}' },
+    { key: 'pin', name: 'Pinterest', template: 'https://www.pinterest.com/search/pins/?q={q}' },
+    { key: 'hn', name: 'Hacker News', template: 'https://hn.algolia.com/?q={q}' },
+    { key: 'news', name: 'Google News', template: 'https://news.google.com/search?q={q}' },
+  ],
+  Shopping: [
+    { key: 'amazon', name: 'Amazon', template: 'https://www.amazon.com/s?k={q}' },
+    { key: 'ebay', name: 'eBay', template: 'https://www.ebay.com/sch/i.html?_nkw={q}' },
+    { key: 'etsy', name: 'Etsy', template: 'https://www.etsy.com/search?q={q}' },
+    { key: 'walmart', name: 'Walmart', template: 'https://www.walmart.com/search?q={q}' },
+    { key: 'ali', name: 'AliExpress', template: 'https://www.aliexpress.com/wholesale?SearchText={q}' },
+  ],
+  Work: [
+    { key: 'gmail', name: 'Gmail', template: 'https://mail.google.com/mail/#search/{q}' },
+    { key: 'drive', name: 'Google Drive', template: 'https://drive.google.com/drive/search?q={q}' },
+    { key: 'li', name: 'LinkedIn', template: 'https://www.linkedin.com/search/results/all/?keywords={q}' },
+    { key: 'scholar', name: 'Google Scholar', template: 'https://scholar.google.com/scholar?q={q}' },
+    { key: 'translate', name: 'Google Translate', template: 'https://translate.google.com/?sl=auto&tl=en&op=translate&text={q}' },
+  ],
+  Developer: [
+    { key: 'git', name: 'GitHub', template: 'https://github.com/search?q={q}' },
+    { key: 'gl', name: 'GitLab', template: 'https://gitlab.com/search?search={q}' },
+    { key: 'so', name: 'Stack Overflow', template: 'https://stackoverflow.com/search?q={q}' },
+    { key: 'docker', name: 'Docker Hub', template: 'https://hub.docker.com/search?q={q}' },
+    { key: 'mdn', name: 'MDN Web Docs', template: 'https://developer.mozilla.org/en-US/search?q={q}' },
+    { key: 'npm', name: 'npm', template: 'https://www.npmjs.com/search?q={q}' },
+    { key: 'pypi', name: 'PyPI', template: 'https://pypi.org/search/?q={q}' },
+    { key: 'helm', name: 'Artifact Hub', template: 'https://artifacthub.io/packages/search?ts_query_web={q}' },
+  ],
+}

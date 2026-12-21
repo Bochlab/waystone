@@ -64,11 +64,22 @@ function template(name, values) {
   })
 }
 
+// Keep the pointer in the margin, aligned with the native button at any width.
+const browserShots = {
+  'chrome-search.png': [1300, 1024, 'left', 20.7],
+  'chrome-add.png': [1300, 1024, 'up', 81.8],
+  'edge-search.png': [1488, 808, 'left', 69.1],
+  'edge-add.png': [1488, 808, 'up', 74.8],
+  'firefox-search.png': [1206, 756, 'up', 36.8],
+  'firefox-add.png': [1206, 832, 'up', 85.9],
+}
+
 rmSync(out, { recursive: true, force: true })
 mkdirSync(out + '/files', { recursive: true })
 for (const file of [
   'style.css', 'common.js', 'demo.js', 'docs.js', 'docs.css', 'bochlab.webp',
   '../web/public/waystone.svg', '../web/src/scenery.webp',
+  ...Object.keys(browserShots).map(name => `../docs/assets/${name}`),
   ...['banner', 'browser', 'dashboard', 'discovery', 'modern', 'providers', 'proxmox', 'shortcut', 'token'].map(name => `../docs/assets/${name}.webp`),
 ]) copyFileSync(file, out + '/' + basename(file))
 copyFileSync('node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2', out + '/jersey.woff2')
@@ -86,7 +97,7 @@ const home = template('home.html', {
 })
 writeFileSync(out + '/index.html', template('layout.html', {
   title: 'Waystone · Self-hosted browser shortcuts',
-  description: 'Open your homelab and search your favorite sites from the address bar. Waystone is a self-hosted shortcut manager in a single Go binary.',
+  description: 'Open your apps and search your favorite sites from the address bar. Waystone is a self-hosted shortcut manager in a single Go binary.',
   root: './', home: '', current: '', script: 'demo', styles: '', skip: 'main', body: home,
 }))
 
@@ -139,6 +150,8 @@ ${read('../LICENSE').replaceAll(/([^\n])\n(?=[^\n])/g, '$1 ')}
 ## Credits
 
 Waystone uses window styling adapted from Materia UI and a button adapted from shadcn/ui. The interface uses Jersey 10 and Inter. The documentation site uses GitHub Octicons, Highlight.js and Beautiful Mermaid.
+
+The [browser guide](browser.md) includes instructional screenshots of Google Chrome, Microsoft Edge and Mozilla Firefox. These belong to their respective owners.
 
 [Download the full license notices](../../licenses.txt) for these projects, bundled dependencies and the Proxmox VE helper.`,
   examples: `# Example files
@@ -204,6 +217,12 @@ for (const [index, [key, label]] of guides.entries()) {
         return `<a href="${escape(dest)}"${download ? ' download' : ''}>${this.parser.parseInline(tokens)}</a>`
       },
       image({ href, text }) {
+        const shot = browserShots[basename(href)]
+        if (shot) {
+          const [width, height, direction, position] = shot
+          const src = root + basename(href)
+          return `<a class="browser-shot point-${direction}" style="--target:${position}%" href="${src}" target="_blank" rel="noreferrer" title="Open full-size screenshot in a new tab"><img loading="lazy" width="${width}" height="${height}" src="${src}" alt="${escape(text)}"><span aria-hidden="true">${icon('arrow-' + direction)}</span></a>`
+        }
         assert.match(href, /^assets\/[\w-]+\.webp$/)
         return `<img loading="lazy" src="${root}${basename(href)}" alt="${escape(text)}">`
       },

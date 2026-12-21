@@ -79,13 +79,25 @@ func TestOIDC(t *testing.T) {
 		t.Fatal("SSO available before local setup")
 	}
 	owner.call("POST", "/api/setup", ownerLogin, 204)
-	b := owner.fresh()
-	if !b.session().OIDC {
-		t.Fatal("SSO not offered after setup")
+	if owner.session().OIDCRedirectURI != "https://go.example.com/auth/callback" {
+		t.Fatal("administrator does not see the configured callback URI")
 	}
-	start := func(next, code string) string {
+	b := owner.fresh()
+	if s := b.session(); !s.OIDC || s.OIDCRedirectURI != "" {
+		t.Fatal("sign-in should offer SSO without administrator settings")
+	}
+	const path = "/s/go?q=repo+waystone"
+	alias := b.call("GET", "https://links.example.com/auth/oidc?next="+url.QueryEscape(path)+"&extra=drop", "", 302)
+	location, err := alias.Result().Location()
+	if err != nil || location.Scheme != "https" || location.Host != "go.example.com" ||
+		location.Path != "/auth/oidc" || location.Query().Get("next") != path || location.Query().Has("extra") ||
+		len(alias.Result().Cookies()) != 0 {
+		t.Fatal("expected a redirect to the public host before setting cookies")
+	}
+	b.call("GET", "https://links.example.com"+location.RequestURI(), "", 303)
+	begin := func(target, code string) string {
 		t.Helper()
-		res := b.call("GET", "/auth/oidc?next="+url.QueryEscape(next), "", 302)
+		res := b.call("GET", target, "", 302)
 		redirect, err := url.Parse(res.Header().Get("Location"))
 		if err != nil {
 			t.Fatal(err)
@@ -98,6 +110,10 @@ func TestOIDC(t *testing.T) {
 		}
 		requests.Store(code, q)
 		return "/auth/callback?code=" + code + "&state=" + q.Get("state")
+	}
+	start := func(next, code string) string {
+		// The reverse proxy terminates TLS and may include the default port.
+		return begin("http://GO.EXAMPLE.COM:443/auth/oidc?next="+url.QueryEscape(next), code)
 	}
 	check := func(callback, want string) {
 		t.Helper()
@@ -113,8 +129,7 @@ func TestOIDC(t *testing.T) {
 			t.Fatal("invalid ID token accepted")
 		}
 	}
-	const path = "/s/go?q=repo+waystone"
-	cb := start(path, "ok")
+	cb := begin(location.String(), "ok")
 	flow := b.cookies["__Host-waystone_oidc"]
 	check(cb, path)
 	user := b.session().User
@@ -137,8 +152,8 @@ func TestOIDC(t *testing.T) {
 	b.service.oidc.starts.allow("192.0.2.2", time.Time{})
 	limited := b.fresh()
 	limited.remoteAddr = "192.0.2.2:1234"
-	limited.call("GET", "/auth/oidc", "", 303)
-	b.call("GET", "/auth/oidc", "", 302)
+	limited.call("GET", "https://go.example.com/auth/oidc", "", 303)
+	b.call("GET", "https://go.example.com/auth/oidc", "", 302)
 
 	cleanEnv(t)
 	local := newBrowser(t, db)

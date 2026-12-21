@@ -135,7 +135,11 @@ func exercise(t *testing.T, dsn string) {
 	}
 	request("POST", "/api/login", member, 204)
 	get("/api/discovery", 403)
-	request("POST", "/api/logout", "{}", 204)
+	request("POST", "/api/logout", "{}"+strings.Repeat(" ", 128<<10), 413)
+	request("POST", "/api/logout", `{"unexpected":true}`, 400)
+	get("/api/shortcuts", 200)
+	request("POST", "/api/logout", "{}"+strings.Repeat(" ", (128<<10)-2), 204)
+	get("/api/shortcuts", 401)
 	token = out.Token
 	get("/api/shortcuts", 200)
 	request("POST", "/api/users", "{}", 403)

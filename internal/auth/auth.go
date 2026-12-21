@@ -43,6 +43,13 @@ var Schema = []string{
 	)`,
 }
 
+// Local usernames are ASCII. Fold I first because Turkish and Azeri locales
+// lowercase it to a dotless ı. Keep the login lookup identical to the index.
+const localUsernameKey = `LOWER(REPLACE(username, 'I', 'i'))`
+const LocalUsernameIndex = `CREATE UNIQUE INDEX local_username ON users (` + localUsernameKey + `) WHERE password_hash IS NOT NULL`
+
+var UsernameMigration = []string{`DROP INDEX local_username`, LocalUsernameIndex}
+
 type User struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
@@ -52,13 +59,14 @@ type User struct {
 }
 
 type Session struct {
-	SetupRequired    bool  `json:"setupRequired"`
-	SetupKeyRequired bool  `json:"setupKeyRequired"`
-	Open             bool  `json:"open"`
-	Anonymous        bool  `json:"anonymous"`
-	OIDC             bool  `json:"oidc"`
-	MCP              bool  `json:"mcp"`
-	User             *User `json:"user"`
+	SetupRequired    bool   `json:"setupRequired"`
+	SetupKeyRequired bool   `json:"setupKeyRequired"`
+	Open             bool   `json:"open"`
+	Anonymous        bool   `json:"anonymous"`
+	OIDC             bool   `json:"oidc"`
+	OIDCRedirectURI  string `json:"oidcRedirectURI,omitempty"`
+	MCP              bool   `json:"mcp"`
+	User             *User  `json:"user"`
 }
 
 type Service struct {
@@ -216,6 +224,9 @@ func (s *Service) session(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
+	if session.User != nil && session.User.Admin {
+		session.OIDCRedirectURI = s.oidc.client.RedirectURL
+	}
 	httpjson.Write(w, 200, session)
 }
 
@@ -254,6 +265,9 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request, tx *sql.Tx, id 
 }
 
 func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
+	if !httpjson.Read(w, r, &struct{}{}) {
+		return
+	}
 	if c, err := r.Cookie(s.cookieName(r, "waystone")); err == nil {
 		if _, err := s.db.ExecContext(r.Context(), "DELETE FROM sessions WHERE digest = $1", digest(c.Value)); err != nil {
 			failure(w, err)

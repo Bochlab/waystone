@@ -14,9 +14,9 @@ WAYSTONE_ADDR=127.0.0.1:8080 WAYSTONE_DATA=./data ./waystone
 
 Open <http://127.0.0.1:8080> and complete setup. Use a clean shell with `WAYSTONE_DATABASE_URL` unset so the dev server uses local SQLite.
 
-For live UI changes, leave Go running and start `npm run dev --prefix web` in another terminal. Vite proxies API, sign-in and resolver requests to port 8080.
+For live UI changes, leave Go running and start `npm run dev --prefix web` in another terminal. Vite proxies API, sign-in and resolver requests to port 8080. A resolver miss loads Go’s embedded UI and assets. Rebuild the UI and binary and restart Go to test changes on that page.
 
-The public demo and documentation are a separate static site. Edit the guides in `docs/` and the quick start in `README.md`. To preview them, run the site build below and serve `dist/pages` with a static HTTP server.
+The public address-bar preview and documentation are a separate static site. Edit the guides in `docs/` and the quick start in `README.md`. To preview them, run the site build below and serve `dist/pages` with a static HTTP server.
 
 ## Tests
 
@@ -35,7 +35,7 @@ Go tests use temporary SQLite databases. To include PostgreSQL, point `WAYSTONE_
 
 ## Pull requests
 
-Keep each change focused. Include a regression test for a bug, run `gofmt` on edited Go files and commit any changed lockfiles. For visible changes, include screenshots of both themes with sample data. Call out changes to stored data, configuration or public endpoints. Include license notices for any new assets.
+Start a branch from the latest `main` and open a pull request against `main`. Keep each change focused. Include a regression test for a bug, run `gofmt` on edited Go files and commit any changed lockfiles. For visible changes, include screenshots of both themes with sample data. Call out changes to stored data, configuration or public endpoints. Include license notices for any new assets.
 
 CodeRabbit reviews are optional and run on request. Choose a local CLI review or a pull request review for the same change. Check any existing feedback before requesting another pass.
 
@@ -47,4 +47,4 @@ Before tagging, run `go list -m -u all` and `npm outdated --prefix web`, repeati
 
 With the frontend built, Helm and GoReleaser installed, run `goreleaser release --snapshot --clean` to package locally. Inspect the archives in `dist/release` and the chart in `dist`. Running the Release workflow manually tests the archives on all six native platforms without publishing.
 
-Maintainers publish through the [release workflow](.github/workflows/release.yml) using an annotated `vX.Y.Z` tag. Use `git tag -a --cleanup=whitespace -F notes.md vX.Y.Z` to preserve Markdown headings in the release notes. Keep the chart version, default image, examples, Proxmox launcher and install instructions aligned. Verify the published checksums, attestations and an anonymous container pull.
+After checks pass, merge the release pull request and tag the merged commit on `main`. The [release workflow](.github/workflows/release.yml) publishes from an annotated `vX.Y.Z` tag. Use `git tag -a --cleanup=whitespace -F notes.md vX.Y.Z` to preserve Markdown headings in the release notes. Keep the chart version, default image, examples, Proxmox launcher and install instructions aligned. Verify the published checksums, attestations and an anonymous container pull.

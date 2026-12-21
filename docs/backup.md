@@ -70,11 +70,29 @@ To switch between SQLite and PostgreSQL, use directory exports. A connection URL
 4. Recreate accounts and let each user import their own file. Each additional administrator’s export also includes the shared directory. In a copy, set `providers` to `[]` and keep only shortcuts with `personal: true` so shared entries do not conflict.
 5. Reissue tokens, review access settings and verify redirects before resuming writes. Keep the old database for rollback. Reapply per-user favorites on shared entries as needed.
 
+### Local username conflicts
+
+Starting with v0.2.2, local usernames match the same way on SQLite and PostgreSQL. Earlier PostgreSQL installations using a Turkish or Azerbaijani locale could accept both `INDIGO` and `indigo`. If two local names would now match, Waystone stops the upgrade and rolls back the migration. SSO accounts are unaffected.
+
+To check for conflicts in PostgreSQL, run this read-only query before upgrading.
+
+```sql
+SELECT lower(replace(username, 'I', 'i')) AS login,
+       array_agg(username ORDER BY username) AS accounts
+FROM users
+WHERE password_hash IS NOT NULL
+GROUP BY 1 HAVING count(*) > 1;
+```
+
+If it returns rows, stop Waystone and back up the database. Have the database administrator rename the conflicting local accounts to distinct usernames in `users`. Keep their IDs and password hashes intact so each person retains their shortcuts and access. Repeat the check before restarting.
+
 ## Portable directory files
 
 Exports omit [discovered entries](discovery.md), including unavailable ones. Restore manual links first, then re-enable discovery with the same annotations or labels. Keep a database backup to preserve favorites and usage counts for discovered links.
 
-Use **Import & export**. An administrator exports providers, shared shortcuts and their own personal shortcuts. A regular user exports personal entries only. Favorite flags reflect the exporting account. Personal entries belong to the importing account. IDs are regenerated and counters start at zero for new entries. File contents may expose internal URLs, so review them before sharing.
+Open **Import & export → Example import files** to copy a working YAML or JSON file for one personal shortcut.
+
+An administrator exports providers, shared shortcuts and their own personal shortcuts. A regular user exports personal entries only. Favorite flags reflect the exporting account. Personal entries belong to the importing account. IDs are regenerated and counters start at zero for new entries. File contents may expose internal URLs, so review them before sharing.
 
 ```yaml
 version: 1
@@ -95,7 +113,7 @@ shortcuts:
     favorite: true
 ```
 
-A single JSON object with the same fields also works. Providers must already exist or be included in the same administrator import. Conflicting provider keys, shortcut keywords or aliases roll back the entire file. The seeded `go` provider can be configured during import if it is still unused and unchanged. A matching configured default is reused.
+A single JSON object with the same fields also works. Use one document and only recognized fields. Providers must already exist or be included in the same administrator import. Each provider key can appear only once, even with different capitalization. Conflicting keys, keywords or aliases roll back the entire file. The seeded `go` provider can be configured during import if it is still unused and unchanged. A matching configured default is reused.
 
 Each import accepts up to 10,000 combined entries and **1 MiB after JSON encoding**, including the `data` wrapper. Each account can have 1,000 personal shortcuts. If another import is running, wait for it to finish and try again.
 

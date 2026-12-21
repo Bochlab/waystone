@@ -39,6 +39,15 @@ article li{padding-left:5px;margin-bottom:9px}
 article li::marker{color:var(--aqua);font-weight:bold}
 article b,article strong{color:white}
 article img{display:block;width:100%;height:auto;border:1px solid var(--rule);border-radius:10px}
+.browser-shot{display:block;position:relative;max-width:590px;cursor:zoom-in;--gutter:38px}
+.browser-shot img{border:0;border-radius:0}
+.browser-shot span{position:absolute;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#ffdf83;color:#161b38}
+.browser-shot svg{width:22px;height:22px}
+.browser-shot:hover span,.browser-shot:focus-visible span{background:var(--aqua)}
+.point-left{width:calc(100% - var(--gutter))}
+.point-left span{right:calc(-1 * var(--gutter));top:var(--target);transform:translateY(-50%)}
+.point-up{margin-bottom:calc(20px + var(--gutter))}
+.point-up span{bottom:calc(-1 * var(--gutter));left:var(--target);transform:translateX(-50%)}
 article .diagram{max-width:540px;margin:24px auto}
 article blockquote{margin-inline:0;padding:14px 20px;border-radius:0 6px 6px 0;border-left:3px solid var(--aqua);background:var(--bottom)}
 article blockquote p:last-child{margin:0}

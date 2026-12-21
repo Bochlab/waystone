@@ -144,7 +144,7 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if name != "" && len(c.Password) <= 1024 {
 		err := s.db.QueryRowContext(r.Context(), `SELECT id, password_hash FROM users
-			WHERE LOWER(username) = $1 AND password_hash IS NOT NULL`, name).Scan(&id, &hash)
+			WHERE `+localUsernameKey+` = $1 AND password_hash IS NOT NULL`, name).Scan(&id, &hash)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			failure(w, err)
 			return

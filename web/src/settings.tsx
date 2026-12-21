@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Download, Globe, KeyRound, LockKeyhole, Palette, Plus, Radar, Shield, Trash2, Upload, Users } from 'lucide-react'
 import { AccountFields } from './access'
 import { api } from './api'
+import { DiscoveryExamples, ImportExamples, MCPSetup, OIDCExample, RestExamples } from './examples'
 import { sourceNames, type Session, type User } from './model'
 import { palettes, themes, type Theme } from './preferences'
 import { Alert, Button, Confirm, CopyField, Dialog, Form } from './ui'
@@ -65,7 +66,7 @@ export function Settings({ user, theme, onTheme, palette, onPalette, sound, onSo
 }
 
 function useRows<T>(path: string) {
-  const [rows, setRows] = useState<T[]>([])
+  const [rows, setRows] = useState<T[]>()
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   useEffect(() => {
@@ -87,15 +88,14 @@ interface DiscoveryStatus {
 
 function Discovery({ refresh }: { refresh: (notice: string) => void }) {
   const { rows, error, reload } = useRows<DiscoveryStatus>('discovery')
-  if (error) return <Alert>Could not load discovery status. <button onClick={reload}>Retry</button></Alert>
-  if (!rows.length) return null
-  return <section className="panel">
-    <div className="section-top">
+  return <section className="panel stack">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <h2><Radar />Discovery</h2>
-      <Button variant="outline" onClick={() => { reload(); refresh('') }}>Refresh status</Button>
+      {!!rows?.length && <Button variant="outline" onClick={() => { reload(); refresh('') }}>Refresh status</Button>}
     </div>
-    <p>These shared shortcuts are managed in your deployment. <a href="https://bochlab.github.io/waystone/docs/discovery/" target="_blank" rel="noreferrer">Discovery guide ↗</a></p>
-    <ul aria-live="polite" className="mt-3">{rows.map(row => <li className="line" key={row.source}>
+    {error ? <Alert>Could not load discovery status. <button onClick={reload}>Retry</button></Alert> :
+      rows?.length === 0 && <p>Discovery is off. Enable it on the server to publish shared shortcuts from Docker or Kubernetes.</p>}
+    {!!rows?.length && <ul aria-live="polite">{rows.map(row => <li className="line" key={row.source}>
       <div className="flex-1">
         <div className="flex items-center justify-between gap-2">
           <strong>{sourceNames[row.source]}</strong>
@@ -109,7 +109,8 @@ function Discovery({ refresh }: { refresh: (notice: string) => void }) {
           </time></span>}
         </small>
       </div>
-    </li>)}</ul>
+    </li>)}</ul>}
+    <DiscoveryExamples />
   </section>
 }
 
@@ -123,7 +124,7 @@ function UserList({ current }: { current: User }) {
       <Button variant="outline" onClick={() => setCreating(true)}><Plus />Add user</Button>
     </div>
     {error && <Alert>{error}</Alert>}
-    <ul>{rows.map(user => <li className="line" key={user.id}>
+    <ul>{rows?.map(user => <li className="line" key={user.id}>
       <div className="flex-1">
         <strong>{user.username}</strong> {user.id === current.id && <small>(you)</small>}
         <small className="block">{user.local ? 'Local' : 'OpenID Connect'} · {user.admin ? 'Administrator' : 'User'}</small>
@@ -155,6 +156,7 @@ function UserList({ current }: { current: User }) {
 
 export function Authentication({ session, onSession }: { session: Session, onSession: (next: Session) => void }) {
   const [saved, setSaved] = useState(false)
+  const callback = session.oidcRedirectURI ?? location.origin + '/auth/callback'
   return <>
     <section className="panel stack">
       <h2><Shield />{session.open ? 'Require sign-in' : 'Shared shortcuts'}</h2>
@@ -187,12 +189,9 @@ export function Authentication({ session, onSession }: { session: Session, onSes
       <h2><KeyRound />OpenID Connect</h2>
       <p>{session.oidc ? 'Single sign-on is enabled. New users receive a standard account.' :
         'Single sign-on is disabled. Configure your identity provider using the server environment variables.'}</p>
+      <CopyField label="Redirect URI" value={callback} />
+      <OIDCExample callback={callback} />
       <a href="https://bochlab.github.io/waystone/docs/sso/" target="_blank" rel="noreferrer">Single sign-on setup ↗</a>
-      <CopyField label="Redirect URI" value={location.origin + '/auth/callback'} />
-      <details>
-        <summary>Server configuration</summary>
-        <p>Set <code>WAYSTONE_BASE_URL</code> to the public HTTPS origin and supply <code>WAYSTONE_OIDC_ISSUER</code>, <code>WAYSTONE_OIDC_CLIENT_ID</code> and <code>WAYSTONE_OIDC_CLIENT_SECRET</code> on the server. Restart Waystone after changes. Sign-in must be enabled.</p>
-      </details>
     </section>
   </>
 }
@@ -207,10 +206,10 @@ export function Tokens({ mcp }: { mcp: boolean }) {
   const { rows, error, reload } = useRows<Token>('tokens')
   const [revoke, setRevoke] = useState<Token | null>(null)
   const [secret, setSecret] = useState<string>()
-  return <>
+  return <div className="api-grid">
     <section className="panel stack">
       <h2><KeyRound />Create API token</h2>
-      <p>Use one token per integration. Tokens inherit your shortcut and provider permissions and work until revoked.</p>
+      <p>Use one token per integration. Each token has your shortcut and provider permissions until you revoke it.</p>
       <Form className="token-form" onSave={async data => {
         const result = await api<{ token: string }>('tokens', 'POST', { name: data.get('name') })
         setSecret(result.token)
@@ -226,10 +225,8 @@ export function Tokens({ mcp }: { mcp: boolean }) {
           <div className="actions"><Button onClick={() => setSecret(undefined)}>Done</Button></div>
         </div>
       </Dialog>}
-    </section>
-    <section className="panel stack">
-      <h2>Active tokens</h2>
-      {error ? <Alert>{error}</Alert> : !rows.length ? <p>No tokens yet.</p> :
+      <h3 className="token-list-title">Active tokens</h3>
+      {error ? <Alert>{error}</Alert> : !rows ? null : !rows.length ? <p>No tokens yet.</p> :
         <ul>{rows.map(token => <li key={token.id} className="line">
           <div className="flex-1">
             <strong>{token.name}</strong>
@@ -245,15 +242,13 @@ export function Tokens({ mcp }: { mcp: boolean }) {
           reload()
         }} />}
     </section>
+    <MCPSetup enabled={mcp} />
     <section className="panel stack">
-      <h2><Globe />Connect a client</h2>
-      <p>Send <code>Authorization: Bearer YOUR_TOKEN</code> with requests.</p>
-      <CopyField label="REST API" value={location.origin + '/api'} />
-      {mcp ? <CopyField label="MCP server" value={location.origin + '/mcp'} /> :
-        <p>To enable MCP, set <code>WAYSTONE_MCP=true</code> on the server and restart Waystone.</p>}
-      <a href="https://bochlab.github.io/waystone/docs/api/" target="_blank" rel="noreferrer">REST examples and MCP setup for Codex and Claude Code ↗</a>
+      <h2><Globe />REST API</h2>
+      <CopyField label="Base URL" value={location.origin + '/api'} />
+      <RestExamples />
     </section>
-  </>
+  </div>
 }
 
 export function Transfer({ admin, discovered, refresh }: { admin: boolean, discovered: boolean, refresh: (notice: string) => void }) {
@@ -270,6 +265,7 @@ export function Transfer({ admin, discovered, refresh }: { admin: boolean, disco
     <section className="panel stack">
       <h2><Upload />Import</h2>
       <p>Add entries from a Waystone export. Conflicts cancel the whole import. Each request can contain up to 1 MiB after JSON encoding.</p>
+      <ImportExamples />
       <Form onSave={async data => {
         setImported('')
         const file = data.get('file') as File

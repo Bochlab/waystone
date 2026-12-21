@@ -26,6 +26,10 @@ func (s Store) transaction(ctx context.Context, fn func(*sql.Tx) error) error {
 	}
 	defer tx.Rollback()
 	if err = fn(tx); err != nil {
+		// A concurrent rename can invalidate a provider after the existence check.
+		if providerKeyConflict(err) {
+			return &Problem{409, "The provider changed. Refresh the provider list and try again."}
+		}
 		return err
 	}
 	return tx.Commit()

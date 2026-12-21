@@ -4,7 +4,7 @@ Give your photo service the keyword `photos`. Waystone adds `go photos` to the s
 
 ![Waystone directory with three Docker shortcuts and Immich marked as a favorite](assets/discovery.webp)
 
-Discovery is off by default. Choose [Kubernetes](#kubernetes) or [Docker Compose](#docker-compose). Each service needs an explicit Waystone keyword. The first sync runs at startup, then once a minute.
+Discovery is off by default. Administrators can copy annotations or labels from **Settings → Discovery** before enabling [Kubernetes](#kubernetes) or [Docker Compose](#docker-compose). Each service needs an explicit Waystone keyword. The first sync runs at startup, then once a minute.
 
 **Choose trusted sources.** Anyone who can change the selected routes or container labels can publish shared destinations. These links also work for anonymous visitors if you allow anonymous resolution. Keep credentials out of labels, annotations and URLs.
 
@@ -55,7 +55,7 @@ Use the [Compose installation](deployment.md#docker-compose) on a Linux Docker h
 Run these commands in the directory with Waystone’s `compose.yaml`. Keep using both files on upgrades.
 
 ```sh
-curl -fSLO https://raw.githubusercontent.com/Bochlab/waystone/v0.2.1/deploy/examples/docker-discovery.yaml
+curl -fSLO https://raw.githubusercontent.com/Bochlab/waystone/v0.2.2/deploy/examples/docker-discovery.yaml
 export DOCKER_GID="$(stat -c '%g' /var/run/docker.sock)"
 docker compose -f compose.yaml -f docker-discovery.yaml up -d --wait
 ```

@@ -29,6 +29,8 @@ Your provider handles passwords, passkeys and multi-factor authentication. Wayst
 
 ## Register a client
 
+In **Authentication → OpenID Connect**, copy your redirect URI. Expand **Server configuration** for the grant, scopes and example environment variables.
+
 Use one **confidential web client** in your provider. Limit access to the intended group. **Anyone your provider admits to this client can create a Waystone account.**
 
 | Client setting | Value |
@@ -79,6 +81,8 @@ WAYSTONE_OIDC_CLIENT_SECRET=replace-with-client-secret
 - **Systemd** reads `/etc/waystone/waystone.env`. Run `systemctl restart waystone` after editing.
 
 Use the HTTPS origin visible to browsers even when a proxy terminates TLS. This sets the Secure flag on the session cookie. HTTP is supported on loopback for local testing.
+
+In **Authentication → OpenID Connect**, copy the redirect URI and check it against your provider’s registration. When someone opens Waystone through another allowed hostname, sign-in moves to the host in `WAYSTONE_BASE_URL` before contacting the provider. Their session belongs to that host. Use the same origin in **Browser setup**.
 
 ## Verify sign-in
 

@@ -21,7 +21,7 @@ const pages = [
   ['providers', 'Providers', Globe],
   ['browser', 'Browser setup', Monitor],
   ['transfer', 'Import & export', ArrowLeftRight],
-  ['api', 'API tokens', KeyRound],
+  ['api', 'API tokens & MCP', KeyRound],
   ['auth', 'Authentication', Shield],
   ['settings', 'Settings', Settings2],
 ] as const
@@ -50,14 +50,25 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    Promise.all([api<Provider[]>('providers', 'GET', undefined, signal), loadShortcuts(signal)])
-      .then(([providers, shortcuts]) => {
-        if (signal.aborted) return
-        setData({ providers, shortcuts })
-        setError('')
-      }).catch(err => { if (!signal.aborted) setError(err.message) })
+    async function load() {
+      const [providers, shortcuts] = await Promise.allSettled([
+        api<Provider[]>('providers', 'GET', undefined, signal), loadShortcuts(signal),
+      ])
+      if (signal.aborted) return
+      // Another tab can switch accounts while pages load. Even a failed
+      // refresh must discard the previous account's drafts.
+      const current = await api<Session>('session', 'GET', undefined, signal)
+      if (signal.aborted) return
+      onSession(current)
+      if (current.user?.id !== user.id) return
+      if (providers.status === 'rejected') throw providers.reason
+      if (shortcuts.status === 'rejected') throw shortcuts.reason
+      setData({ providers: providers.value, shortcuts: shortcuts.value })
+      setError('')
+    }
+    load().catch(err => { if (!signal.aborted) setError(err.message) })
     return () => controller.abort()
-  }, [revision])
+  }, [revision, onSession, user.id])
 
   useEffect(() => {
     function revalidate() {
@@ -186,7 +197,7 @@ function App() {
   if (session.setupRequired) return <Setup needsKey={session.setupKeyRequired} />
   if (location.pathname.startsWith('/s/')) return <Missing loggedIn={!!session.user} />
   if (!session.user) return <Login session={session} />
-  return <Workspace session={session} onSession={setSession} />
+  return <Workspace key={session.user.id} session={session} onSession={setSession} />
 }
 
 createRoot(document.getElementById('root')!).render(<App />)

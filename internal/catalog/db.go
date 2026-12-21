@@ -51,6 +51,8 @@ var migrations = [][]string{
 		`ALTER TABLE shortcuts ADD COLUMN stale BOOLEAN NOT NULL DEFAULT FALSE`,
 		`CREATE UNIQUE INDEX shortcuts_source ON shortcuts(source,source_key)`,
 	},
+	{`CREATE INDEX shortcuts_owner ON shortcuts(owner)`},
+	auth.UsernameMigration,
 }
 
 func Open(ctx context.Context, dir, dsn string) (*sql.DB, error) {
@@ -115,6 +117,9 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	for i := version; i < len(migrations); i++ {
 		for _, stmt := range migrations[i] {
 			if _, err = tx.ExecContext(ctx, stmt); err != nil {
+				if stmt == auth.LocalUsernameIndex && uniqueViolation(err) {
+					return errors.New("conflicting local usernames differ only by case. Rename one of each pair before upgrading")
+				}
 				return err
 			}
 		}
@@ -131,4 +136,9 @@ func uniqueViolation(err error) bool {
 	}
 	sq, ok := errors.AsType[*sqlite.Error](err)
 	return ok && sq.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
+}
+
+func providerKeyConflict(err error) bool {
+	pg, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pg.Code == "23503" && (pg.ConstraintName == "shortcuts_provider_fkey" || pg.ConstraintName == "keywords_provider_fkey")
 }

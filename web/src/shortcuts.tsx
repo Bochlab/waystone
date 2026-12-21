@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight, ArrowUpRight, BookOpen, Box, ChartNoAxesColumn, Clapperboard, Cloud, CodeXml,
-  Database, Globe, HardDrive, Image, KeyRound, Link2, LockKeyhole, Monitor, Music2, Pencil,
-  Plus, Radar, Search, Server, Shield, Star, Trash2, Users,
+  Database, Gamepad2, Globe, HardDrive, Image, KeyRound, Link2, LockKeyhole, Mail, MapPin, MessageSquare,
+  Monitor, Music2, Pencil, Plus, Radar, Search, Server, Shield, ShoppingCart, Star, Trash2, Users,
 } from 'lucide-react'
 import { api } from './api'
 import { commaList, commandPath, exampleShortcut, launchBlock, keywordPattern, matches, needsInput, searchPath, shortcutAction, sourceNames,
@@ -12,15 +12,20 @@ import { Welcome } from './access'
 
 export function SiteIcon({ name }: { name: string }) {
   const icon = [
-    [/github|gitlab|code|npm|source/i, CodeXml, 'violet'],
+    [/github|gitlab|code|npm|source|stack overflow|pypi/i, CodeXml, 'violet'],
     [/photo|immich|image|gallery/i, Image, 'pink'],
     [/grafana|metric|monitor|status/i, ChartNoAxesColumn, 'orange'],
-    [/video|media|youtube|plex|jellyfin/i, Clapperboard, 'pink'],
-    [/docker|kube|argo|container/i, Box, 'blue'],
-    [/wiki|doc|book|manual/i, BookOpen, 'green'],
+    [/music|audio|spotify|soundcloud/i, Music2, 'violet'],
+    [/video|media|youtube|plex|jellyfin|imdb|netflix|twitch/i, Clapperboard, 'pink'],
+    [/docker|kube|argo|container|artifact hub/i, Box, 'blue'],
+    [/maps|openstreetmap/i, MapPin, 'green'],
+    [/reddit|news|facebook|linkedin|pinterest|^x$/i, MessageSquare, 'orange'],
+    [/wiki|doc|book|manual|goodreads|scholar/i, BookOpen, 'green'],
+    [/amazon|ebay|etsy|walmart|aliexpress/i, ShoppingCart, 'orange'],
+    [/steam|games/i, Gamepad2, 'violet'],
+    [/mail/i, Mail, 'pink'],
     [/nas|storage|synology|drive|file/i, HardDrive, 'blue'],
     [/cloud/i, Cloud, 'blue'],
-    [/music|audio/i, Music2, 'violet'],
     [/auth|login|vault|password/i, KeyRound, 'orange'],
     [/firewall|security|shield/i, Shield, 'green'],
     [/database|sql/i, Database, 'violet'],
@@ -301,8 +306,9 @@ function Directory({ catalog, favorites, edit }: Omit<ListProps, 'items'> & { fa
   const [limit, setLimit] = useState(50)
   const list = catalog.shortcuts.filter(s => !favorites || s.favorite)
   const categories = [...new Set(list.map(s => s.category).filter(Boolean))].sort()
+  const selectedProvider = catalog.providers.some(p => p.key === provider) ? provider : ''
   const selectedCategory = categories.includes(category) ? category : ''
-  const visible = list.filter(s => (!provider || provider === s.provider) &&
+  const visible = list.filter(s => (!selectedProvider || selectedProvider === s.provider) &&
     (!selectedCategory || selectedCategory === s.category) && (!query || matches(s, query)))
   visible.sort((a, b) => order === 'uses' ? b.uses - a.uses :
     order === 'name' ? a.name.localeCompare(b.name) : a.keyword.localeCompare(b.keyword))
@@ -312,7 +318,7 @@ function Directory({ catalog, favorites, edit }: Omit<ListProps, 'items'> & { fa
         <Search />
         <input aria-label="Search shortcuts" type="search" placeholder="Search shortcuts, tags, aliases…" value={query} onChange={e => setQuery(e.target.value)} />
       </div>
-      <select aria-label="Filter by provider" value={provider} onChange={e => setProvider(e.target.value)}>
+      <select aria-label="Filter by provider" value={selectedProvider} onChange={e => setProvider(e.target.value)}>
         <option value="">All providers</option>
         {catalog.providers.map(p => <option value={p.key} key={p.id}>{p.name}</option>)}
       </select>

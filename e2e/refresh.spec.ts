@@ -1,0 +1,86 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const admin = { id: 'admin', username: 'Jane', admin: true, local: true, owner: true }
+const member = { id: 'member', username: 'Alex', admin: false, local: true, owner: false }
+
+async function directory(page: Page) {
+  const state = { user: admin as typeof admin | null, provider: 'lab', unavailable: false }
+  await page.route('**/api/session', route => route.fulfill({ json: { user: state.user } }))
+  await page.route('**/api/providers', route => route.fulfill({ json: [
+    { id: 'lab', key: state.provider, name: 'Lab', enabled: true },
+  ] }))
+  await page.route('**/api/shortcuts?*', route => {
+    if (state.unavailable) return route.fulfill({ status: 503, json: { error: 'Directory offline' } })
+    return route.fulfill({ json: [{
+      id: 'photos', provider: state.provider, name: 'Photos', keyword: 'photos', url: 'https://photos.example.com',
+      tags: [], aliases: [], category: '', personal: false, uses: 0,
+    }] })
+  })
+  await page.goto('/#shortcuts')
+  return state
+}
+
+function returnToTab(page: Page) {
+  return page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+}
+
+test('changing accounts in another tab closes editors and drops administrator controls even during a directory outage', async ({ page }) => {
+  const state = await directory(page)
+  const edit = page.getByRole('button', { name: 'Edit Photos' })
+  await edit.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  state.user = member
+  state.unavailable = true
+  await returnToTab(page)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByText('Alex', { exact: true })).toBeVisible()
+  await expect(page.getByText('Directory offline')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Authentication' })).toHaveCount(0)
+  state.unavailable = false
+  await returnToTab(page)
+  await expect(page.getByRole('button', { name: 'Favorite Photos' })).toBeVisible()
+  await expect(edit).toHaveCount(0)
+})
+
+test('a refresh keeps a draft for its author and discards it on sign-out', async ({ page }) => {
+  const state = await directory(page)
+  await page.getByRole('button', { name: 'Edit Photos' }).click()
+  const name = page.getByRole('dialog').getByLabel('Name', { exact: true })
+  await name.fill('Draft name')
+  const refreshed = page.waitForResponse(response => response.url().includes('/api/shortcuts?'))
+  await returnToTab(page)
+  await refreshed
+  await expect(name).toHaveValue('Draft name')
+  state.user = null
+  await returnToTab(page)
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+for (const change of ['return to tab', 'page reload']) {
+  test(`an account switch during ${change} cannot show the directory under the old name`, async ({ page }) => {
+    const state = await directory(page)
+    await page.getByRole('button', { name: 'Edit Photos' }).click()
+    await page.route('**/api/shortcuts?*', route => {
+      state.user = member
+      return route.fallback()
+    }, { times: 1 })
+    if (change === 'page reload') await page.reload()
+    else await returnToTab(page)
+    await expect(page.getByText('Alex', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Favorite Photos' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Edit Photos' })).toHaveCount(0)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+}
+
+test('a provider rename clears the obsolete filter when the tab refreshes', async ({ page }) => {
+  const state = await directory(page)
+  const provider = page.getByLabel('Filter by provider')
+  await provider.selectOption('lab')
+  await expect(page.getByText('lab photos')).toBeVisible()
+  state.provider = 'home'
+  await returnToTab(page)
+  await expect(provider).toHaveValue('')
+  await expect(page.getByText('home photos')).toBeVisible()
+})
