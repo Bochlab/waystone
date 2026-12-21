@@ -246,7 +246,9 @@ func exerciseMigration(t *testing.T, postgres bool) {
 		existing.Close()
 		t.Fatal("recovery opened an incompatible schema")
 	}
-	check(t, migrate(ctx, db))
+	upgraded, err := Open(ctx, dir, pgURL)
+	check(t, err)
+	check(t, upgraded.Close())
 	existing, err := OpenExisting(ctx, dir, pgURL)
 	check(t, err)
 	defer existing.Close()

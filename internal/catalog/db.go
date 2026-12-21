@@ -157,17 +157,16 @@ func open(ctx context.Context, dir, dsn string, existing bool) (*Database, error
 		}
 		return nil, err
 	}
+	pools := &Database{Read: db, Write: db}
 	if existing {
 		var version int
 		if err = db.QueryRowContext(connect, "SELECT MAX(version) FROM schema_versions").Scan(&version); err != nil || version != len(migrations) {
 			db.Close()
 			return nil, errors.New("recovery requires an existing database matching this Waystone version")
 		}
-	} else if err = migrate(ctx, db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("migrate database: %w", err)
+		return pools, nil
 	}
-	pools := &Database{Read: db, Write: db}
+	// Open both pools before a large index build can outlast the connection timeout.
 	if reader != "" {
 		pools.Read, err = sql.Open(driver, reader)
 		if err != nil {
@@ -180,6 +179,10 @@ func open(ctx context.Context, dir, dsn string, existing bool) (*Database, error
 			pools.Close()
 			return nil, err
 		}
+	}
+	if err = migrate(ctx, db); err != nil {
+		pools.Close()
+		return nil, fmt.Errorf("migrate database: %w", err)
 	}
 	return pools, nil
 }
