@@ -1,0 +1,15 @@
+/waystone
+/waystone.exe
+/data/
+/dist/
+node_modules/
+web/dist/
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+*.sqlite*
+.DS_Store
