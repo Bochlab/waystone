@@ -23,4 +23,24 @@ A typical Intel or AMD mini PC uses AMD64. A Raspberry Pi running a 64-bit OS us
 
 Download [checksums.txt]({{release}}checksums.txt) with your archive. [Verify the checksum and start Waystone](deployment.md#standalone) before connecting your browser.
 
+### Verify release provenance
+
+For releases after v0.2.0, use the GitHub CLI to verify that Waystone’s release workflow built your download from the expected tag. Sign in with `gh auth login`.
+
+Run this command in your downloads folder. Replace the Linux AMD64 filename to verify another archive, the Helm chart, `compose.yaml` or `checksums.txt`.
+
+```bash
+gh attestation verify waystone_linux_amd64.tar.gz \
+  --repo Bochlab/waystone --source-ref refs/tags/v{{version}} \
+  --signer-workflow Bochlab/waystone/.github/workflows/release.yml
+```
+
+For Docker, sign in to `ghcr.io` and verify the multi-architecture image before pulling it.
+
+```bash
+gh attestation verify oci://ghcr.io/bochlab/waystone:{{version}} \
+  --repo Bochlab/waystone --source-ref refs/tags/v{{version}} \
+  --signer-workflow Bochlab/waystone/.github/workflows/release.yml
+```
+
 Already running Waystone? [Back up your data](backup.md) and follow the [upgrade guide](deployment.md#health-and-upgrades).
