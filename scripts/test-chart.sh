@@ -13,7 +13,13 @@ grep -q 'kind: Ingress' <<<"$sqlite"
 grep -q 'storageClassName: "longhorn"' <<<"$sqlite"
 grep -q 'helm.sh/resource-policy: keep' <<<"$sqlite"
 grep -q 'automountServiceAccountToken: false' <<<"$sqlite"
+grep -q 'serviceAccountName: default' <<<"$sqlite"
 [[ "$sqlite" != *"kind: Role"* && "$sqlite" != *"kind: ServiceAccount"* && "$sqlite" != *"WAYSTONE_KUBERNETES_"* ]]
+
+# Older releases can omit the block entirely on helm upgrade --reuse-values.
+legacy=$(render --set discovery=null)
+grep -q 'serviceAccountName: default' <<<"$legacy"
+grep -q 'automountServiceAccountToken: false' <<<"$legacy"
 
 discovery=$(render -n shortcuts -f deploy/examples/discovery.values.yaml)
 grep -q 'serviceAccountName: waystone-discovery' <<<"$discovery"
@@ -40,7 +46,7 @@ for invalid in oidc.enabled=true httpRoute.enabled=true,httpRoute.host=go.exampl
   'discovery.namespaces={*}' 'discovery.namespaces={media,media}' 'discovery.namespaces=foo' \
   'discovery.namespaces={media},discovery.resources={secrets}' \
   'discovery.namespaces={media},discovery.resources={httproutes,httproutes}' \
-  'discovery.namespaces={media},discovery.resources=null'; do
+  'discovery.namespaces={media},discovery.resources={}'; do
   if render --set "$invalid" >/dev/null 2>&1; then
     echo "Unexpected success for $invalid" >&2
     exit 1

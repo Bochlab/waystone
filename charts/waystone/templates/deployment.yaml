@@ -1,3 +1,4 @@
+{{- $discovery := default dict .Values.discovery -}}
 {{- if and .Values.oidc.enabled (not .Values.baseURL) }}
 {{- fail "Set baseURL to Waystone's public origin for OIDC" }}
 {{- end }}
@@ -19,9 +20,12 @@ spec:
       labels:
         {{- include "waystone.labels" . | nindent 8 }}
     spec:
-      automountServiceAccountToken: {{ not (empty .Values.discovery.namespaces) }}
-      {{- if .Values.discovery.namespaces }}
+      automountServiceAccountToken: {{ not (empty $discovery.namespaces) }}
+      {{- if $discovery.namespaces }}
       serviceAccountName: {{ .Release.Name }}-discovery
+      {{- else }}
+      # Explicitly reset the account on upgrades that remove discovery.
+      serviceAccountName: default
       {{- end }}
       securityContext:
         runAsNonRoot: true
@@ -47,11 +51,13 @@ spec:
               value: /data/waystone
             - name: WAYSTONE_MCP
               value: {{ .Values.mcp | quote }}
-            {{- if .Values.discovery.namespaces }}
+            {{- if $discovery.namespaces }}
             - name: WAYSTONE_KUBERNETES_NAMESPACES
-              value: {{ join "," .Values.discovery.namespaces | quote }}
+              value: {{ join "," $discovery.namespaces | quote }}
+            {{- with $discovery.resources }}
             - name: WAYSTONE_KUBERNETES_RESOURCES
-              value: {{ join "," .Values.discovery.resources | quote }}
+              value: {{ join "," . | quote }}
+            {{- end }}
             {{- end }}
             {{- with .Values.baseURL }}
             - name: WAYSTONE_BASE_URL

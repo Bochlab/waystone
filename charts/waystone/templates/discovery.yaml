@@ -1,5 +1,6 @@
-{{- $namespaces := .Values.discovery.namespaces -}}
-{{- $resources := .Values.discovery.resources -}}
+{{- $discovery := default dict .Values.discovery -}}
+{{- $namespaces := $discovery.namespaces -}}
+{{- $resources := dig "resources" (list "ingresses") $discovery -}}
 {{- if $namespaces -}}
 {{- $groups := dict "ingresses" "networking.k8s.io" "httproutes" "gateway.networking.k8s.io" "ingressroutes" "traefik.io" -}}
 {{- if or (not (kindIs "slice" $namespaces)) (ne (len (uniq $namespaces)) (len $namespaces)) -}}
