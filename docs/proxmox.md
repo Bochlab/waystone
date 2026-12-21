@@ -11,7 +11,7 @@ On a build machine with Docker and a Waystone checkout, build for the guest's ar
 ```sh
 docker build --platform linux/amd64 -t waystone:lxc .
 container=$(docker create --platform linux/amd64 waystone:lxc)
-docker cp "$container:/waystone" ./waystone
+docker cp "${container}:/waystone" ./waystone
 docker rm "$container"
 tar -czf waystone-install.tar.gz waystone deploy/install.sh deploy/update.sh deploy/systemd/waystone.service
 ```

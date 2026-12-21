@@ -1,6 +1,6 @@
 # Install with Helm
 
-Use this path if Kubernetes already runs in your lab. Waystone needs one pod, a Service and a writable volume. There are no bundled database or ingress controllers.
+Use this path if Kubernetes already runs in your lab. Waystone needs one pod and a Service. SQLite also needs a writable volume. There are no bundled database or ingress controllers.
 
 ## Try it privately
 
@@ -42,7 +42,7 @@ kubectl -n waystone create secret generic waystone-secrets \
 
 For Infisical, use the [current v1beta1 operator](https://infisical.com/docs/integrations/platforms/kubernetes/infisical-static-secret-crd) with an existing `InfisicalAuth` named `waystone-auth`. Limit its identity to the configured project and path. Put the same keys in that path, apply the example and wait for the native Secret. Restart the deployment after rotating environment-based credentials.
 
-Set `baseURL` to the browser-visible HTTPS origin. Register `https://go.example.com/auth/callback` with the identity provider. Set `oidc.issuer` to the provider's exact issuer and `oidc.clientID` to your client ID. Add `-f deploy/examples/authentik.values.yaml` to the ingress or gateway install. Keep a local administrator for recovery.
+Set `baseURL` to the browser-visible HTTPS origin. Register `https://go.example.com/auth/callback` with the identity provider. Set `oidc.issuer` to the provider's exact issuer and `oidc.clientID` to your client ID. Add `-f deploy/examples/authentik.values.yaml` to the ingress or gateway install. See the [Authentik guide](authentik.md) for app settings and recovery.
 
 ### Talos, Longhorn and Cilium
 
@@ -77,4 +77,9 @@ To check a change locally, run `deploy/test-chart.sh` and inspect `helm template
 
 ## Verification scope
 
-Local testing used Helm 3 and 4 for rendering and a disposable Kubernetes 1.37 kind cluster for installation. The restricted namespace, SQLite upgrade and retained claim reinstall, external PostgreSQL 18, CloudNativePG 1.31 with PostgreSQL 19, and HTTPS traffic through Traefik Ingress and HTTPRoute were exercised. The Cilium Gateway manifest was admitted by the Kubernetes API. The Traefik routing test used Traefik's own Gateway class and listener port. Verify your Talos nodes, Cilium, Longhorn, Argo CD and Infisical controllers separately.
+Local testing used Helm 3 and 4 for rendering, plus two disposable Kubernetes clusters.
+
+- On kind with Kubernetes 1.37, checks covered the restricted namespace, SQLite upgrade and retained claim reinstall, external PostgreSQL 18, CloudNativePG 1.31 with PostgreSQL 19, and HTTPS traffic through Traefik Ingress and HTTPRoute. The Kubernetes API admitted the Cilium Gateway manifest. The routing test used Traefik's own Gateway class and listener port.
+- On two Docker-provisioned Talos 1.14.8 nodes with Kubernetes 1.37.1 and local-path storage, checks covered setup, alias resolution, upgrade and SQLite persistence.
+
+Verify the Cilium, Longhorn, Argo CD and Infisical controllers separately in your environment.
