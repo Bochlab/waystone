@@ -1,0 +1,40 @@
+version: 2
+project_name: waystone
+dist: dist/release
+
+before:
+  hooks:
+    - deploy/notices.sh
+    - helm package charts/waystone --version {{ .Version }} --app-version {{ .Version }} --destination dist
+
+builds:
+  - env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+archives:
+  - formats: [tar.gz]
+    name_template: "waystone_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - README.md
+      - src: web/dist/licenses.txt
+        dst: THIRD_PARTY_NOTICES.txt
+      - deploy/install.sh
+      - deploy/update.sh
+      - deploy/systemd/waystone.service
+
+checksum:
+  name_template: checksums.txt
+  extra_files:
+    - glob: "dist/waystone-{{ .Version }}.tgz"
+
+release:
+  extra_files:
+    - glob: "dist/waystone-{{ .Version }}.tgz"

@@ -1,0 +1,83 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: waystone
+          POSTGRES_DB: waystone_test
+          POSTGRES_PASSWORD: ci-only
+        ports: [5432/tcp]
+        options: >-
+          --health-cmd "pg_isready -U waystone -d waystone_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            e2e/package-lock.json
+      - name: Test and build the embedded UI
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Test SQLite and PostgreSQL
+        env:
+          WAYSTONE_TEST_DATABASE_URL: postgres://waystone:ci-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/waystone_test?sslmode=disable
+        run: |
+          go vet ./...
+          go test -race ./...
+          CGO_ENABLED=0 go build -o waystone .
+      - name: Test the running application
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
+
+  packaging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.6
+          args: check
+      - name: Check installers and chart
+        run: |
+          shellcheck deploy/*.sh
+          shellcheck -e SC1090,SC1091,SC2034,SC2154 deploy/proxmox/*/*.sh
+          deploy/test-chart.sh
+      - name: Test Docker startup and persistence
+        run: |
+          docker compose config --quiet
+          docker build -t waystone:ci .
+          deploy/test-docker.sh
