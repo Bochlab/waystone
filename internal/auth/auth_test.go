@@ -91,7 +91,7 @@ func testDB(t *testing.T) *sql.DB {
 	if driver == "sqlite" {
 		db.SetMaxOpenConns(1)
 	}
-	for _, q := range Schema {
+	for _, q := range append(Schema, UsernameMigration...) {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -181,6 +181,23 @@ func TestSetupAndPassword(t *testing.T) {
 	if owner.session().User != nil {
 		t.Fatal("expired session accepted")
 	}
+}
+
+func TestLocalUsernameCase(t *testing.T) {
+	cleanEnv(t)
+	b := newBrowser(t, testDB(t))
+	const upper = `{"username":"INDIGO","password":"waystone test pass"}`
+	const lower = `{"username":"indigo","password":"waystone test pass"}`
+	b.call("POST", "/api/setup", upper, 204)
+	owner := b.session().User
+	for _, credentials := range []string{upper, lower} {
+		b.call("POST", "/api/logout", "{}", 204)
+		b.call("POST", "/api/login", credentials, 204)
+		if user := b.session().User; user == nil || user.ID != owner.ID || user.Username != "INDIGO" {
+			t.Fatal("case-insensitive login must preserve the original owner and display name")
+		}
+	}
+	b.call("POST", "/api/users", lower, 409)
 }
 
 func TestUsersAndTokens(t *testing.T) {

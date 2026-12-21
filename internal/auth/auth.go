@@ -43,6 +43,13 @@ var Schema = []string{
 	)`,
 }
 
+// Local usernames are ASCII. Fold I first because Turkish and Azeri locales
+// lowercase it to a dotless ı. Keep the login lookup identical to the index.
+const localUsernameKey = `LOWER(REPLACE(username, 'I', 'i'))`
+const LocalUsernameIndex = `CREATE UNIQUE INDEX local_username ON users (` + localUsernameKey + `) WHERE password_hash IS NOT NULL`
+
+var UsernameMigration = []string{`DROP INDEX local_username`, LocalUsernameIndex}
+
 type User struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
