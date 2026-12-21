@@ -126,6 +126,7 @@ const groups = {
   Reference: [
     ['api', 'API and MCP', 'terminal'],
     ['compatibility', 'Compatibility', 'versions'],
+    ['roadmap', 'Principles and roadmap', 'milestone'],
     ['authentik', 'Authentik setup', 'key'],
     ['examples', 'Example files', 'file-code'],
     ['license', 'License and credits', 'law'],

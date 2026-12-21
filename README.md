@@ -128,6 +128,6 @@ Materia offers six window colors and optional sound effects. Modern has light an
 
 ## Community
 
-[Contribute](CONTRIBUTING.md) · [Report a bug or request a feature](https://github.com/Bochlab/waystone/issues/new/choose) · [Release support](docs/support.md) · [Report a security issue privately](SECURITY.md)
+[Contribute](CONTRIBUTING.md) · [Principles and roadmap](docs/roadmap.md) · [Report a bug or request a feature](https://github.com/Bochlab/waystone/issues/new/choose) · [Release support](docs/support.md) · [Report a security issue privately](SECURITY.md)
 
 Waystone is a [Bochlab](https://github.com/Bochlab) project released under the [MIT license](LICENSE). Thanks to [Materia UI](https://github.com/bruceblay/materia-ui) and [shadcn/ui](https://ui.shadcn.com/). [Third-party notices](web/public/licenses.txt).

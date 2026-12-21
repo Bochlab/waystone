@@ -2,6 +2,12 @@
 
 A good first contribution is a reproducible bug, a clearer installation step or a small fix. For a larger change, [open an issue](https://github.com/Bochlab/waystone/issues/new/choose) with the workflow you want to improve. Use [private reporting](SECURITY.md) for security concerns.
 
+## What belongs here
+
+Start with the [principles and roadmap](docs/roadmap.md). Keep one executable and SQLite as the default. A successful lookup takes one Waystone request without JavaScript. Preserve private personal shortcuts and side-effect-free previews. Keep external integrations optional and require explicit opt-in for discovery.
+
+Treat fast tests and delivery as a product requirement. Cover each behavior once at the cheapest layer that can catch the regression. Reserve cross-engine checks for real compatibility risks. Reuse existing fixtures, builds and CI jobs. Measure added wall time for new checks. Keep profiling and bulk tests on demand and upgrade rehearsals in the release workflow.
+
 ## Local development
 
 Use Node.js 26 LTS, npm and the Go version in [go.mod](go.mod). From the repository root, build the UI first so Go can embed it.
@@ -20,7 +26,7 @@ The public address-bar preview and documentation are a separate static site. Edi
 
 ## Tests
 
-Run checks that cover your change. [CI](.github/workflows/ci.yml) runs the full suite on pull requests.
+Run checks that cover your change. [CI](.github/workflows/ci.yml) runs the regression suite on pull requests.
 
 | Area | From the repository root |
 | --- | --- |
