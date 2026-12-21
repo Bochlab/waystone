@@ -5,10 +5,10 @@
 Open **Node → Shell** in Proxmox VE. Run the command as root on the **host** to create a new container. For an existing Debian guest, use the [manual installer](#install-waystone).
 
 ```sh
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/main/deploy/proxmox.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.2.1/deploy/proxmox.sh)"
 ```
 
-Bochlab maintains this helper independently of the Community Scripts catalog. The **Unofficial Source** prompt should name `Bochlab/waystone`. Review the [launcher](../deploy/proxmox.sh) and [installation scripts](../deploy/proxmox/) before choosing **Continue**. The launcher runs a pinned version of the Community Scripts engine.
+Bochlab maintains this helper independently of the Community Scripts catalog. The **Unofficial Source** prompt should name `Bochlab/waystone`. Review the [launcher](../deploy/proxmox.sh) and [installation scripts](../deploy/proxmox/) before choosing **Continue**. The command pins the helper scripts to a Waystone release and the Community Scripts engine to a commit. The installer downloads the latest stable Waystone binary.
 
 ![Community Scripts menu with Default Install selected and Advanced Install, User Defaults and Settings below it](assets/proxmox.webp)
 
@@ -21,15 +21,19 @@ Bochlab maintains this helper independently of the Community Scripts catalog. Th
 2. Run that command on the host. You can also open the **container console** and run `grep '^WAYSTONE_SETUP_KEY=' /etc/waystone/waystone.env`.
 3. Open the displayed URL on a trusted network, enter the key and create an administrator. Follow [Browser setup](browser.md).
 
-Use a DHCP reservation or a stable hostname so browser shortcuts survive address changes. For shared access, [configure HTTPS](deployment.md#network-access) and set `WAYSTONE_BASE_URL` in `/etc/waystone/waystone.env`. Restart the service with `systemctl restart waystone`.
+Use a DHCP reservation or a stable hostname so browser shortcuts survive address changes. To use a DNS name, set `WAYSTONE_BASE_URL` in `/etc/waystone/waystone.env`. For shared access, [configure HTTPS](deployment.md#network-access). Restart the service with `systemctl restart waystone`.
 
 ### Update a helper installation
+
+If your helper was installed before v0.2.1, check `grep '^export COMMUNITY_SCRIPTS_URL=' /usr/bin/update` inside the guest. To pin an older Bochlab helper, change only `/Bochlab/waystone/main/deploy/proxmox` in that file to `/Bochlab/waystone/v0.2.1/deploy/proxmox`. Leave the Community Scripts engine URL intact.
 
 [Back up the data](#updates-and-data), then run this inside the **container console** as root. Choose an update mode in the menu.
 
 ```sh
 update
 ```
+
+The command checks the latest Waystone release when you run it. It does not schedule unattended updates.
 
 ## Install Waystone
 
@@ -42,7 +46,7 @@ set -e
 apt-get update
 apt-get install -y ca-certificates curl
 cd "$(mktemp -d)"
-base=https://github.com/Bochlab/waystone/releases/download/v0.2.0
+base=https://github.com/Bochlab/waystone/releases/download/v0.2.1
 archive=waystone_linux_amd64.tar.gz
 curl -fSLO "$base/$archive"
 curl -fSLO "$base/checksums.txt"
@@ -65,6 +69,6 @@ Use the key to create your administrator. To reach the setup page through the Pr
 
 [Back up](backup.md#standalone-systemd-and-kubernetes) the SQLite directory `/var/lib/waystone` and the root-only environment file `/etc/waystone/waystone.env` before updating.
 
-For manual installations, run `/usr/local/sbin/waystone-update` to fetch the latest release or pass a tag such as `v0.2.0`. The updater checks the archive against the release’s SHA-256 checksum, installs the executable and restarts the service. Use a systemd drop-in for custom settings. Each update replaces the unit file.
+For manual installations, run `/usr/local/sbin/waystone-update` to fetch the latest release or pass a tag such as `v0.2.1`. The updater checks the archive against the release’s SHA-256 checksum, installs the executable and restarts the service. Use a systemd drop-in for custom settings. Each update replaces the unit file.
 
 Run `journalctl -u waystone -n 50 --no-pager` to troubleshoot. Restore the matching backup when rolling back a database migration.

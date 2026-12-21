@@ -9,14 +9,14 @@ Confirm that `kubectl` points at the intended cluster and that a default Storage
 Download the packaged chart and verify its checksum. The chart selects the matching Waystone image.
 
 ```sh
-base=https://github.com/Bochlab/waystone/releases/download/v0.2.0
-curl -fSLO "$base/waystone-0.2.0.tgz"
+base=https://github.com/Bochlab/waystone/releases/download/v0.2.1
+curl -fSLO "$base/waystone-0.2.1.tgz"
 curl -fSLO "$base/checksums.txt"
-grep '  waystone-0\.2\.0\.tgz$' checksums.txt | sha256sum --check --strict -
+grep '  waystone-0\.2\.1\.tgz$' checksums.txt | sha256sum --check --strict -
 ```
 
 ```sh
-helm upgrade --install waystone ./waystone-0.2.0.tgz \
+helm upgrade --install waystone ./waystone-0.2.1.tgz \
   --namespace waystone --create-namespace --wait
 kubectl -n waystone port-forward service/waystone 8080:80
 ```
@@ -28,7 +28,7 @@ Open [localhost:8080](http://localhost:8080) to create an administrator. Press C
 Save your choices in `values.yaml`. Use the same file for installation and upgrades. Keep credentials in Secrets.
 
 ```sh
-helm upgrade --install waystone ./waystone-0.2.0.tgz \
+helm upgrade --install waystone ./waystone-0.2.1.tgz \
   --namespace waystone --create-namespace --wait -f values.yaml
 ```
 
@@ -49,16 +49,20 @@ setup:
   existingSecret: waystone-secrets
 ```
 
-For [OIDC](authentik.md), set `baseURL` to your HTTPS origin and set `oidc.enabled`, `oidc.issuer`, `oidc.clientID` and `oidc.existingSecret`. The default client secret key is `WAYSTONE_OIDC_CLIENT_SECRET`. Restart the pod when you rotate a Secret.
+For [OIDC](sso.md), set `baseURL` to your HTTPS origin and set `oidc.enabled`, `oidc.issuer`, `oidc.clientID` and `oidc.existingSecret`. The default client secret key is `WAYSTONE_OIDC_CLIENT_SECRET`. Restart the pod when you rotate a Secret. Use the [Keycloak](../deploy/examples/keycloak.values.yaml) or [Authentik](../deploy/examples/authentik.values.yaml) values as examples for your issuer. The [optional Authentik blueprint](authentik.md#use-a-helm-blueprint) can register a client on the provider side.
 
 ### Ingress or Gateway API
 
-Pick the option your cluster already supports. Point DNS at your controller and replace the domain, certificate and listener names below.
+The chart requires `setup.existingSecret` when enabling Ingress, HTTPRoute, NodePort or LoadBalancer, including on upgrades. Create the [setup Secret](#secrets-and-sso) first. The key protects first-run setup if the database is empty. Existing accounts keep working.
+
+Pick the option your cluster already supports. Point DNS at your controller and replace the domain, certificate and listener names below. The chart adds the configured Ingress and HTTPRoute hostnames to Waystone's accepted names. List extra names in `allowedHosts` and, if needed, [proxy CIDRs](deployment.md#sign-in-limits-behind-a-proxy) in `trustedProxies`.
 
 For an **Ingress**, supply a TLS Secret in the Waystone namespace. Set `ingress.className` if your cluster has no default class.
 
 ```yaml
 baseURL: https://go.example.com
+setup:
+  existingSecret: waystone-secrets
 ingress:
   enabled: true
   host: go.example.com
@@ -69,6 +73,8 @@ For **Gateway API**, attach an HTTPRoute to an existing HTTPS listener. A Gatewa
 
 ```yaml
 baseURL: https://go.example.com
+setup:
+  existingSecret: waystone-secrets
 httpRoute:
   enabled: true
   host: go.example.com
@@ -120,6 +126,7 @@ Choose only the [examples](../deploy/examples) that fit your cluster. Apply mani
 | Shortcut discovery | [Select namespaces and route types](../deploy/examples/discovery.values.yaml) |
 | Argo CD | [Application pinned to a release](../deploy/examples/argocd.yaml) |
 | Authentik | [OIDC settings](../deploy/examples/authentik.values.yaml) |
+| Keycloak | [OIDC settings](../deploy/examples/keycloak.values.yaml) |
 | Cilium | [Gateway](../deploy/examples/cilium.yaml) and [HTTPRoute](../deploy/examples/cilium.values.yaml) |
 | CloudNativePG | [Database cluster](../deploy/examples/cloudnativepg.yaml) and [generated Secret](../deploy/examples/cloudnativepg.values.yaml) |
 | Infisical | [Managed Secret](../deploy/examples/infisical.yaml) |

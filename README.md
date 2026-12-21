@@ -29,7 +29,7 @@ Waystone uses the site search built into Chrome, Edge and Firefox. Add each prov
 ### Docker
 
 ```sh
-docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.2.0
+docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.2.1
 ```
 
 Open **[localhost:8080](http://localhost:8080)** on the Docker host. The named volume keeps your data across upgrades. For a shared server, [protect setup and configure HTTPS](docs/deployment.md#network-access).
@@ -39,7 +39,7 @@ Open **[localhost:8080](http://localhost:8080)** on the Docker host. The named v
 [Review the Bochlab helper](docs/proxmox.md#quick-install), then run this in the **Proxmox node shell as root**.
 
 ```sh
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/main/deploy/proxmox.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.2.1/deploy/proxmox.sh)"
 ```
 
 Confirm `Bochlab/waystone` in the Community Scripts wizard. Choose **Default Install** for an unprivileged Debian 13 LXC or **Advanced Install** to customize it. Open the URL at the end and run the displayed command to read your setup key.

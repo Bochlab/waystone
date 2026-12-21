@@ -53,7 +53,7 @@ Send JSON with `Content-Type: application/json` on POST and PUT. Collections are
 | GET `/api/providers` | List providers, including disabled entries |
 | POST `/api/providers` | Create a provider as administrator |
 | PUT or DELETE `/api/providers/{id}` | Replace or delete as administrator. Move shortcuts before deletion. The default go key is permanent. |
-| GET `/api/shortcuts?q=term` | List visible shortcuts. Each search word must occur somewhere in the metadata, aliases or URL. Matching ignores case and word order. |
+| GET `/api/shortcuts?q=term&limit=50&offset=0` | List a page of visible shortcuts. Each search word must occur somewhere in the metadata, aliases or URL. Matching ignores case and word order. All parameters are optional. |
 | POST `/api/shortcuts` | Create a shortcut. Defaults to provider go, personal for regular users and shared for administrators. |
 | PUT or DELETE `/api/shortcuts/{id}` | Replace or delete your personal entry or, as administrator, a shared entry |
 | PUT `/api/shortcuts/{id}/favorite` | Set `{"favorite":true}` or false for the current account |
@@ -63,7 +63,13 @@ Send JSON with `Content-Type: application/json` on POST and PUT. Collections are
 | POST `/api/import` | Send `{"data":"...file contents..."}`. Returns counts. See [transfer rules](backup.md). |
 | GET `/healthz` and `/readyz` | Unauthenticated liveness and database readiness |
 
-The server enforces same-origin browser writes. The encoded JSON body is limited to 128 KiB, or 16 MiB for imports. Larger requests return 413.
+### Limits and pagination
+
+Shortcut lists and searches return up to 500 items by default. Set `limit` from 1 to 500 and `offset` to the number of matching items to skip. For example, request `/api/shortcuts?limit=100&offset=100` for the second page. Continue until a page contains fewer than `limit` entries. Results are ordered by provider and keyword, with personal entries first for equal keys. Use an export for a consistent snapshot while others are editing.
+
+An account can have 1,000 personal shortcuts. Existing entries above the limit remain editable. New personal shortcuts and moves into the personal directory return 409 at the limit. Shared and discovered shortcuts are separate.
+
+The server enforces same-origin browser writes. The encoded JSON body is limited to 128 KiB, or 1 MiB for imports. Larger requests return 413. Only one import runs at a time. A busy import or a sign-in rate limit returns 429 with `Retry-After` in seconds. An unrecognized hostname returns 421. See [network access](deployment.md#network-access).
 
 Provider fields are `key`, `name`, `enabled` and `template`. Leave the template empty for suggestions or use an HTTP(S) search URL containing `{q}`. A shortcut takes `provider` (key), `keyword`, `name`, `url`, optional `category`, string arrays `aliases` and `tags`, and booleans `personal` and `favorite`. The server assigns `id` and `uses`. Keywords, aliases and provider keys use 1–64 ASCII letters, digits, dots, underscores and hyphens, starting with a letter or digit. They are saved lowercase. Use at most 20 tags and 20 aliases. Names are at most 120 bytes, categories and tags 64 bytes, URLs and queries 4096 bytes. URL placeholders can only appear after the host. [Template examples](shortcuts.md#url-parameters).
 
@@ -77,7 +83,7 @@ Use a same-origin browser session for account management. API tokens cannot chan
 | --- | --- |
 | POST `/api/setup` | Set `username`, `password`, `open` and `anonymous`. Include `setupKey` if required. Only available on first run. |
 | POST `/api/login` or `/api/logout` | Send `username` and `password` to sign in or `{}` to sign out. |
-| GET `/auth/oidc` and `/auth/callback` | Start and finish [OIDC sign-in](authentik.md). The optional `next` on sign-in accepts a local `/s/` URL. |
+| GET `/auth/oidc` and `/auth/callback` | Start and finish [OIDC sign-in](sso.md). The optional `next` on sign-in accepts a local `/s/` URL. |
 | PUT `/api/password` | Send `currentPassword` and the new `password` for a local account. |
 | PUT `/api/settings` | Administrators set `anonymous`. On an open instance, adding `username` and `password` enables authentication and revokes existing tokens. |
 | GET or POST `/api/users` | Administrators list users or create a local user with `username`, `password` and `admin`. |
@@ -131,8 +137,9 @@ The [Claude Code MCP configuration](https://code.claude.com/docs/en/mcp) support
 
 | Tool | Arguments |
 | --- | --- |
-| `list_shortcuts`, `list_providers` | Empty object |
-| `search_shortcuts` | `{"query":"photos"}` |
+| `list_providers` | Empty object |
+| `list_shortcuts` | `{}` or optional [pagination](#limits-and-pagination) such as `{"limit":50,"offset":0}` |
+| `search_shortcuts` | `{"query":"photos"}` with the same optional `limit` and `offset` |
 | `resolve_shortcut` | `{"provider":"go","query":"repo bochlab waystone"}` |
 | `create_shortcut`, `update_shortcut` | Complete shortcut fields including `personal`. Supply `id` for update only. Omit `uses`. |
 | `save_provider` | All provider fields. Supply an existing `id` to update. Administrator only. |

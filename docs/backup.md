@@ -94,4 +94,8 @@ shortcuts:
     favorite: true
 ```
 
-A single JSON object with the same fields also works. Providers must already exist or be included in the same administrator import. Conflicting provider keys, shortcut keywords or aliases roll back the entire file. The seeded `go` provider can be configured during import if it is still unused and unchanged. A matching configured default is reused. Review conflicts manually. Up to 10,000 combined entries and a 16 MiB JSON request are supported per import.
+A single JSON object with the same fields also works. Providers must already exist or be included in the same administrator import. Conflicting provider keys, shortcut keywords or aliases roll back the entire file. The seeded `go` provider can be configured during import if it is still unused and unchanged. A matching configured default is reused.
+
+Each import accepts up to 10,000 combined entries and **1 MiB after JSON encoding**, including the `data` wrapper. Each account can have 1,000 personal shortcuts. If another import is running, wait for it to finish and try again.
+
+For a larger transfer, make a backup first. Split the directory into several complete `version: 1` files. Import providers once, then use `providers: []` and a different subset of shortcuts in each remaining file. Each file commits separately. For a complete restore, including accounts above the personal limit, use a database backup.

@@ -41,6 +41,8 @@ CodeRabbit reviews are optional and run on request. Choose a local CLI review or
 
 ## Release checks
 
+Check stable dependencies before tagging. Run `go list -m -u all` and `npm outdated --prefix web`, repeating the npm check for `site` and `e2e`. Refresh compatible versions and lockfiles together. Keep `modernc.org/libc` at the [exact version the SQLite driver requires](https://pkg.go.dev/modernc.org/sqlite#hdr-Fragile_modernc_org_libc_dependency). Match the Go version in `go.mod` and the Docker builder. Use the same supported Node.js LTS in Docker and CI. Refresh image index digests and action commit pins when updating them.
+
 With the frontend built, Helm and GoReleaser installed, run `goreleaser release --snapshot --clean` to package locally. Inspect the archives in `dist/release` and the chart in `dist`. Running the Release workflow manually tests the archives on all six native platforms without publishing.
 
-Maintainers publish through the [release workflow](.github/workflows/release.yml) using an annotated `vX.Y.Z` tag. The tag message becomes the release notes. Keep the chart version, default image, examples and install instructions aligned. Verify the published checksums and an anonymous container pull.
+Maintainers publish through the [release workflow](.github/workflows/release.yml) using an annotated `vX.Y.Z` tag. Use `git tag -a --cleanup=whitespace -F notes.md vX.Y.Z` to preserve Markdown headings in the release notes. Keep the chart version, default image, examples, Proxmox launcher and install instructions aligned. Verify the published checksums, attestations and an anonymous container pull.

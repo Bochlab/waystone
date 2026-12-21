@@ -40,6 +40,8 @@ jobs:
           test "$(docker compose config --images)" = "ghcr.io/bochlab/waystone:$version"
           grep -Fx "version: $version" charts/waystone/Chart.yaml
           grep -Fx "appVersion: \"$version\"" charts/waystone/Chart.yaml
+          grep -F "Bochlab/waystone/$GITHUB_REF_NAME/deploy/proxmox.sh" README.md
+          grep -F "Bochlab/waystone/$GITHUB_REF_NAME/deploy/proxmox\"" deploy/proxmox.sh
           test "$(git cat-file -t "$GITHUB_REF")" = tag
       - name: Package binaries, Compose, Helm chart and checksums
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0

@@ -10,7 +10,7 @@ Choose **Shortcuts → New shortcut**. Keep `go`, enter `photos` as the keyword,
 
 Choose **Create shortcut**. If `go` is already in your [browser settings](browser.md), try `go photos` right away. You can also test it from **Quick launch** on the dashboard.
 
-Administrators can share a shortcut with everyone or check **Personal** to keep it private. Regular users create personal shortcuts. **Favorite** pins the shortcut to your own dashboard.
+Administrators can share a shortcut with everyone or check **Personal** to keep it private. Regular users create personal shortcuts. Each account can store 1,000 personal shortcuts. Shared and discovered entries do not count toward this limit. **Favorite** pins the shortcut to your own dashboard.
 
 ## Search another site
 
