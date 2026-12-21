@@ -37,6 +37,8 @@ test('preview commands and search the public docs under a project path', async (
   await expect(page).toHaveURL(root + 'docs/api/#codex')
   await expect(page.locator('#codex')).toBeInViewport()
   await page.setViewportSize({ width: 360, height: 740 })
+  const blocks = page.locator('article pre')
+  expect(await blocks.evaluateAll(items => items.every(el => el.scrollHeight <= el.clientHeight + 1))).toBe(true)
   await page.getByText('Guides', { exact: true }).click()
   await page.getByRole('navigation', { name: 'Documentation' }).getByText('Browser setup').click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Connect the address bar')
