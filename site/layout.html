@@ -11,10 +11,10 @@
   <title>{{title}}</title>
   <link rel="icon" href="{{root}}waystone.svg">
   <link rel="preload" href="{{root}}jersey.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="{{root}}style.css">
+  <link rel="stylesheet" href="{{root}}{{stylesheet}}">
   {{styles}}
-  <script src="{{root}}common.js" defer></script>
-  <script src="{{root}}{{script}}.js" defer></script>
+  <script src="{{root}}{{common}}" defer></script>
+  <script src="{{root}}{{scriptFile}}" defer></script>
 </head>
 <body class="site-{{script}}">
   <a class="skip" href="#{{skip}}">Skip to content</a>

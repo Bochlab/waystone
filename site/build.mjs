@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import { hash } from 'node:crypto'
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import icons from '@primer/octicons'
+import hljs from 'highlight.js'
+import bash from 'highlight.js/lib/languages/bash'
 import { Marked } from 'marked'
 
 process.chdir(import.meta.dirname)
@@ -13,6 +16,22 @@ const release = `https://github.com/Bochlab/waystone/releases/download/v${versio
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 const icon = name => icons[name].toSVG({ width: name === 'mark-github' ? 21 : 18 })
+const asset = file => file + '?v=' + hash('sha256', read(file)).slice(0, 10)
+
+hljs.registerLanguage('bash', instance => {
+  const shell = bash(instance)
+  shell.keywords.built_in.push('bash', 'curl', 'docker', 'helm', 'kubectl', 'systemctl', 'git', 'ssh')
+  return shell
+})
+const languages = {
+  sh: 'Shell', powershell: 'PowerShell', service: 'systemd', dotenv: 'Environment',
+  yaml: 'YAML', toml: 'TOML', json: 'JSON', mod: 'go.mod', text: 'Text',
+}
+function highlight(text, lang) {
+  const language = { dotenv: 'ini', service: 'ini', mod: 'go' }[lang] || lang
+  return hljs.getLanguage(language) ? hljs.highlight(text, { language }).value : escape(text)
+}
+
 const palette = `<label class="palette">Window color
   <select id="palette">
     <option>Classic</option><option>Mako</option><option>Crimson</option>
@@ -23,6 +42,9 @@ const palette = `<label class="palette">Window color
 function template(name, values) {
   return read(name).replace(/\{\{([\w:-]+)\}\}/g, (_, key) => {
     if (key.startsWith('icon:')) return icon(key.slice(5))
+    if (key === 'scriptFile') return asset(values.script + '.js')
+    if (key === 'stylesheet') return asset('style.css')
+    if (key === 'common') return asset('common.js')
     assert.ok(Object.hasOwn(values, key), `Unknown placeholder ${key} in ${name}`)
     return values[key]
   })
@@ -33,15 +55,20 @@ mkdirSync(out + '/files', { recursive: true })
 for (const file of [
   'style.css', 'common.js', 'demo.js', 'docs.js', 'docs.css', 'bochlab.webp',
   '../web/public/waystone.svg', '../web/src/scenery.webp',
-  ...['banner', 'browser', 'dashboard', 'modern'].map(name => `../docs/assets/${name}.webp`),
+  ...['banner', 'browser', 'dashboard', 'modern', 'providers', 'proxmox', 'shortcut', 'token'].map(name => `../docs/assets/${name}.webp`),
 ]) copyFileSync(file, out + '/' + basename(file))
 copyFileSync('node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2', out + '/jersey.woff2')
 copyFileSync('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2', out + '/inter.woff2')
 writeFileSync(out + '/licenses.txt', read('../web/public/licenses.txt') +
   '\nGitHub Octicons\n' + read('node_modules/@primer/octicons/LICENSE') +
+  '\nHighlight.js\n' + read('node_modules/highlight.js/LICENSE') +
   '\nProxmox Community Scripts\n' + read('../deploy/proxmox/LICENSE'))
 
-const home = template('home.html', { palette, docker: escape(readme.match(/^docker run .+$/m)[0]) })
+const proxmox = readme.match(/^bash -c .+proxmox\.sh.+$/m)[0]
+assert.ok(read('../docs/proxmox.md').includes(proxmox), 'Keep the Proxmox command consistent with the README')
+const home = template('home.html', {
+  palette, docker: highlight(readme.match(/^docker run .+$/m)[0], 'sh'), proxmox: highlight(proxmox, 'sh'),
+})
 writeFileSync(out + '/index.html', template('layout.html', {
   title: 'Waystone · Self-hosted browser shortcuts',
   description: 'Open your homelab and search your favorite sites from the address bar. Waystone is a self-hosted shortcut manager in a single Go binary.',
@@ -53,6 +80,7 @@ const groups = {
   'Getting started': [
     ['', 'Quick start', 'rocket'],
     ['browser', 'Browser setup', 'browser'],
+    ['shortcuts', 'Shortcuts & providers', 'link'],
     ['downloads', 'Downloads', 'download'],
   ],
   Hosting: [
@@ -70,13 +98,13 @@ const groups = {
 }
 const guides = Object.values(groups).flat()
 const files = [
-  'compose.yaml',
-  ...['talos', 'longhorn.values', 'ingress.values', 'cilium', 'cilium.values', 'cloudnativepg',
-    'cloudnativepg.values', 'authentik.values', 'infisical', 'argocd'].map(name => `deploy/examples/${name}.yaml`),
-  'deploy/install.sh', 'deploy/update.sh', 'deploy/systemd/waystone.service', 'go.mod',
+  'compose.yaml', 'deploy/proxmox.sh', 'deploy/install.sh', 'deploy/update.sh', 'deploy/systemd/waystone.service',
+  ...['ingress.values', 'authentik.values', 'argocd', 'cilium', 'cilium.values', 'cloudnativepg',
+    'cloudnativepg.values', 'infisical', 'longhorn.values', 'talos'].map(name => `deploy/examples/${name}.yaml`),
+  'go.mod',
 ]
-const drafts = ['ct/waystone.sh', 'install/waystone-install.sh', 'json/waystone.json']
-for (const file of [...files, ...drafts.map(path => 'deploy/proxmox/' + path)]) {
+const helperFiles = ['ct/waystone.sh', 'install/waystone-install.sh', 'json/waystone.json']
+for (const file of [...files, ...helperFiles.map(path => 'deploy/proxmox/' + path)]) {
   copyFileSync('../' + file, out + '/files/' + basename(file))
 }
 
@@ -92,9 +120,9 @@ ${read('../LICENSE').replaceAll(/([^\n])\n(?=[^\n])/g, '$1 ')}
 
 ## Credits
 
-Waystone uses window styling adapted from Materia UI and a button adapted from shadcn/ui. The interface uses Jersey 10 and Inter. The documentation site uses GitHub Octicons.
+Waystone uses window styling adapted from Materia UI and a button adapted from shadcn/ui. The interface uses Jersey 10 and Inter. The documentation site uses GitHub Octicons and Highlight.js.
 
-[Download the full license notices](../../licenses.txt) for these projects, bundled dependencies and the Proxmox Community Scripts draft.`,
+[Download the full license notices](../../licenses.txt) for these projects, bundled dependencies and the Proxmox VE helper.`,
   examples: `# Example files
 
 Copy a sample or save it with its original filename. Replace the example domains, identifiers and Secret names before use. See the [installation guide](deployment.md), [Kubernetes examples](kubernetes.md) and [Debian instructions](proxmox.md).
@@ -109,9 +137,9 @@ ${read('../' + file).trimEnd()}
 
 ## Community Scripts
 
-The Proxmox helper is a submission draft. Its upstream installer is unavailable. Use the [Debian LXC installer](proxmox.md#install-waystone) for a working installation.
+The [Proxmox launcher](#proxmox-sh) runs the Community Scripts wizard using these files from Bochlab. Start with the [host command](proxmox.md#quick-install).
 
-Draft files for review · ${drafts.map(file => `[${file}](../../files/${basename(file)})`).join(' · ')} · [License](license.md#credits)`,
+${helperFiles.map(file => `[${file}](../../files/${basename(file)})`).join(' · ')} · [License](license.md#credits)`,
 }
 
 const route = key => key ? `docs/${key}/` : 'docs/'
@@ -147,8 +175,9 @@ for (const [index, [key, label]] of guides.entries()) {
         contents.push(`<a href="#${id}" class="depth-${depth}">${escape(text)}</a>`)
         return `<h${depth} id="${id}"><a href="#${id}">${this.parser.parseInline(tokens)}</a></h${depth}>`
       },
-      code({ text, lang }) {
-        return `<div class="code"><div><span>${escape(lang || 'text')}</span><button data-copy>Copy</button></div><pre><code>${escape(text)}</code></pre></div>`
+      code({ text, lang = 'text' }) {
+        const glyph = lang === 'sh' || lang === 'powershell' ? 'terminal' : 'file-code'
+        return `<div class="code"><div><span>${icon(glyph)}${escape(languages[lang] || lang)}</span><button data-copy>Copy</button></div><pre><code>${highlight(text, lang)}</code></pre></div>`
       },
       link({ href, tokens }) {
         const dest = link(href, root)
@@ -157,7 +186,7 @@ for (const [index, [key, label]] of guides.entries()) {
       },
       image({ href, text }) {
         assert.match(href, /^assets\/[\w-]+\.webp$/)
-        return `<img src="${root}${basename(href)}" alt="${escape(text)}">`
+        return `<img loading="lazy" src="${root}${basename(href)}" alt="${escape(text)}">`
       },
     },
   })
@@ -173,7 +202,7 @@ for (const [index, [key, label]] of guides.entries()) {
     .replaceAll('<table>', '<div class="table"><table>').replaceAll('</table>', '</table></div>')
   const links = Object.entries(groups).map(([name, entries]) => `<p class="kicker">${name}</p>` +
     entries.map(([id, text, glyph]) =>
-      `<a href="${root}${route(id)}"${id === key ? ' aria-current="page"' : ''}>${icon(glyph)}${text}</a>`).join('')).join('')
+      `<a href="${root}${route(id)}"${id === key ? ' aria-current="page"' : ''}>${icon(glyph)}${escape(text)}</a>`).join('')).join('')
   const pager = [-1, 1].map(direction => {
     const other = guides[index + direction]
     if (!other) return ''
@@ -189,7 +218,7 @@ for (const [index, [key, label]] of guides.entries()) {
   mkdirSync(out + '/' + url, { recursive: true })
   writeFileSync(out + '/' + url + 'index.html', template('layout.html', {
     root, home: root, body, current: 'aria-current="page"', script: 'docs', skip: 'article',
-    styles: `<link rel="stylesheet" href="${root}docs.css">`,
+    styles: `<link rel="stylesheet" href="${root}${asset('docs.css')}">`,
     title: escape(heading) + ' · Waystone', description: escape(heading + ' · ' + label + ' for Waystone, a self-hosted browser shortcut manager.'),
   }))
 }

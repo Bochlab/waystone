@@ -2,7 +2,7 @@
   <div>
     <p class="kicker">Self-hosted browser shortcuts</p>
     <h1>Your homelab,<br>one keyword away.</h1>
-    <p>Type <kbd>go photos</kbd> to open Immich or <kbd>git talos</kbd> to search GitHub. Set up your browser once, then manage every shortcut in Waystone.</p>
+    <p>Type <kbd>go photos</kbd> to open Immich or <kbd>git kubernetes</kbd> to search GitHub. Set up your browser once, then manage every shortcut in Waystone.</p>
     <div class="actions">
       <a class="primary" href="#install">Get started <span aria-hidden="true">↓</span></a>
       <a href="docs/browser/">Browser guide →</a>
@@ -17,8 +17,8 @@
   <div class="examples" role="group" aria-label="Example shortcuts">
     <button type="button">go photos</button>
     <button type="button">go nas</button>
-    <button type="button">git talos</button>
-    <button type="button">yt kubernetes</button>
+    <button type="button">git kubernetes</button>
+    <button type="button">yt homelab</button>
     <button type="button">repo waystone</button>
   </div>
   <div class="command">
@@ -50,15 +50,30 @@
   </div>
 </section>
 <section class="window" id="install">
-  <h2>Start with Docker</h2>
-  <p>Run the prebuilt image or <a href="docs/deployment/#build-the-docker-image">build from source</a>. Both support Linux on AMD64 and ARM64.</p>
-  <div class="snippet"><code id="docker">{{docker}}</code>
-    <button type="button" data-copy>Copy</button>
+  <div class="row">
+    <h2>Quick install</h2>
+    <div class="switch" role="group" aria-label="Installation method">
+      <button aria-pressed="true" aria-controls="install-docker">Docker</button>
+      <button aria-pressed="false" aria-controls="install-proxmox">Proxmox VE</button>
+    </div>
   </div>
-  <p>Open <a href="http://localhost:8080">localhost:8080</a>, create an administrator, then follow <a href="docs/browser/">Browser setup</a> to add <kbd>go</kbd>.</p>
+  <div id="install-docker">
+    <p>Run the prebuilt image on Linux AMD64 or ARM64, or <a href="docs/deployment/#build-the-docker-image">build from source</a>.</p>
+    <div class="snippet"><code id="docker">{{docker}}</code>
+      <button type="button" data-copy>Copy</button>
+    </div>
+    <p>Open <a href="http://localhost:8080">localhost:8080</a>, create an administrator, then follow <a href="docs/browser/">Browser setup</a> to add <kbd>go</kbd>.</p>
+  </div>
+  <div id="install-proxmox" hidden>
+    <p><a href="docs/proxmox/#quick-install">Review the helper</a>, then run this as root in the Proxmox node shell.</p>
+    <div class="snippet"><code>{{proxmox}}</code>
+      <button type="button" data-copy>Copy</button>
+    </div>
+    <p>Confirm <strong>Bochlab/waystone</strong> in the Community Scripts wizard. Choose <strong>Default Install</strong> for an unprivileged Debian LXC or <strong>Advanced Install</strong> to customize it. Follow the printed <a href="docs/proxmox/#finish-setup">setup instructions</a>.</p>
+  </div>
   <div class="actions">
     <a href="docs/downloads/">Downloads →</a>
-    <a href="docs/proxmox/">Proxmox →</a>
+    <a href="docs/deployment/#docker-compose">Compose →</a>
     <a href="docs/kubernetes/">Kubernetes →</a>
     <a href="docs/api/">API &amp; MCP →</a>
   </div>

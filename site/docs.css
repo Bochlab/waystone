@@ -51,7 +51,8 @@ td{border-top:1px solid var(--rule)}
 td:first-child{width:32%}
 article :not(pre)>code{font-size:.92em;padding:.08em .28em;border-radius:4px;background:#90abff22}
 .code>div{display:flex;align-items:center;justify-content:space-between;padding:6px 10px 6px 18px;border-bottom:1px solid var(--rule);background:var(--bottom)}
-.code span{color:#dce8ff;text-transform:uppercase;font:600 .75rem/1.4 ui-monospace,monospace;letter-spacing:.07em}
+.code>div>span{display:flex;align-items:center;gap:9px;color:#dce8ff;font:600 .8rem/1.4 ui-monospace,monospace}
+.code .octicon{color:var(--aqua)}
 .code button{padding:5px 12px;font-size:.8rem}
 pre{margin:0;padding:17px 18px;white-space:pre-wrap;line-height:1.6}
 pre code{font-size:.89rem}

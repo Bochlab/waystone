@@ -1,10 +1,19 @@
 # Install with Helm
 
-Use this path if Kubernetes already runs in your lab. Waystone needs one pod and a Service. SQLite also needs a writable volume. There are no bundled database or ingress controllers.
+Waystone runs as one pod behind a Service. The default install uses SQLite and a 1 GiB persistent volume. Use Helm 3 or 4 and `kubectl` with your existing cluster. You can use any Kubernetes distribution, storage provider and ingress controller.
 
 ## Try it privately
 
-Use Helm 3 or 4 with a default StorageClass. Download the chart and `checksums.txt` from the [same release](https://github.com/Bochlab/waystone/releases/latest) and [verify the archive](deployment.md#standalone). The chart pins the matching container image.
+Confirm that `kubectl` points at the intended cluster and that a default StorageClass is available. If your cluster has other users, [protect first-run setup](#secrets-and-sso) **before installing**. The default ClusterIP Service can be reached by other pods.
+
+Download the packaged chart and verify its checksum. The chart selects the matching Waystone image.
+
+```sh
+base=https://github.com/Bochlab/waystone/releases/download/v0.1.0
+curl -fSLO "$base/waystone-0.1.0.tgz"
+curl -fSLO "$base/checksums.txt"
+grep '  waystone-0\.1\.0\.tgz$' checksums.txt | sha256sum --check --strict -
+```
 
 ```sh
 helm upgrade --install waystone ./waystone-0.1.0.tgz \
@@ -12,68 +21,102 @@ helm upgrade --install waystone ./waystone-0.1.0.tgz \
 kubectl -n waystone port-forward service/waystone 8080:80
 ```
 
-Open <http://localhost:8080> and create an administrator. The default Service is ClusterIP. Other pods may be able to reach the setup page first. In a shared cluster, [create a setup Secret](#secrets-and-sso) before installing and pass `--set setup.existingSecret=waystone-secrets`.
-
-If your nodes cannot pull from `ghcr.io`, [build the image](deployment.md#build-the-docker-image) for their architecture, push it to a registry they can reach with the same version tag and pass `--set image.repository=registry.example.com/waystone` to Helm.
-
-The chart runs as UID and GID 65532, drops all capabilities, uses a read-only root filesystem and requests no Kubernetes API token. A filesystem volume must honor `fsGroup` or already allow writes by that user. The pod serves liveness on `/healthz` and readiness on `/readyz`. Adjust `resources` for your workload. Keep enough memory for password hashing.
+Open [localhost:8080](http://localhost:8080) to create an administrator. Press Ctrl+C to stop forwarding. For permanent browser shortcuts, configure a stable HTTPS address.
 
 ## Compose a configuration
 
-Run the following [examples](../deploy/examples) from a checkout of the matching release tag. They use the chart in `charts/waystone`. Apply plain manifests with `kubectl`. Pass files ending in `.values.yaml` to Helm with `-f`. Replace example domains, IDs and Secret names. Repeat your selected values files on each upgrade.
+Save your choices in `values.yaml`. Use the same file for installation and upgrades. Keep credentials in Secrets.
 
-| Goal | Manifest to apply first | Helm values |
-| --- | --- | --- |
-| Talos with Longhorn | [Restricted namespace](../deploy/examples/talos.yaml) | [Longhorn](../deploy/examples/longhorn.values.yaml) |
-| Ingress with TLS | Provision `waystone-tls` | [Ingress](../deploy/examples/ingress.values.yaml) |
-| Cilium Gateway API | [Gateway](../deploy/examples/cilium.yaml) | [HTTPRoute](../deploy/examples/cilium.values.yaml) |
-| External PostgreSQL | [CloudNativePG cluster](../deploy/examples/cloudnativepg.yaml) | [Database secret](../deploy/examples/cloudnativepg.values.yaml) |
-| Single sign-on | Provision the client secret | [Authentik](../deploy/examples/authentik.values.yaml) |
-| Managed secrets | [InfisicalStaticSecret](../deploy/examples/infisical.yaml) | Use matching Secret names and keys |
-| GitOps | [Argo CD Application](../deploy/examples/argocd.yaml) | Values are inline |
+```sh
+helm upgrade --install waystone ./waystone-0.1.0.tgz \
+  --namespace waystone --create-namespace --wait -f values.yaml
+```
 
 ### Secrets and SSO
 
-If the namespace does not exist yet, run `kubectl create namespace waystone` or apply the [Talos namespace](../deploy/examples/talos.yaml). Create the Secrets there before installing the chart.
-
-Keep secret values out of Helm values and Git. A private environment file outside your checkout can contain one `KEY=value` line per credential. For the ingress or gateway example include `WAYSTONE_SETUP_KEY` with a random value. For SSO add `WAYSTONE_OIDC_CLIENT_SECRET`.
+On a shared cluster, create the namespace and a Secret with a random `WAYSTONE_SETUP_KEY`. Use your secret manager or a private file with one `KEY=value` line per credential. Keep the file outside source control. Skip the first command if the namespace already exists.
 
 ```sh
+kubectl create namespace waystone
 kubectl -n waystone create secret generic waystone-secrets \
   --from-env-file="$HOME/waystone.env"
 ```
 
-For Infisical, use the [current v1beta1 operator](https://infisical.com/docs/integrations/platforms/kubernetes/infisical-static-secret-crd) with an existing `InfisicalAuth` named `waystone-auth`. Limit its identity to the configured project and path. Put the same keys in that path, apply the example and wait for the native Secret. Restart the deployment after rotating environment-based credentials.
+Reference it from `values.yaml` before the first install.
 
-Set `baseURL` to the browser-visible HTTPS origin. Register `https://go.example.com/auth/callback` with the identity provider. Set `oidc.issuer` to the provider's exact issuer and `oidc.clientID` to your client ID. Add `-f deploy/examples/authentik.values.yaml` to the ingress or gateway install. See the [Authentik guide](authentik.md) for app settings and recovery.
-
-### Talos, Longhorn and Cilium
-
-For a new namespace on Talos, start with `kubectl apply -f deploy/examples/talos.yaml`. Waystone runs under the [restricted pod standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/). Install your storage driver separately and check [Longhorn's Talos prerequisites](https://longhorn.io/docs/latest/advanced-resources/os-distro-specific/talos-linux-support/) for your engine and node images. Use the `longhorn` StorageClass for a single-writer volume.
-
-For the [Cilium Gateway API](https://docs.cilium.io/en/stable/network/servicemesh/gateway-api/gateway-api/) example, install compatible Gateway API CRDs, enable the controller and provide an address for the gateway. Create a TLS certificate Secret called `waystone-tls` and the setup Secret above. Point DNS at the gateway address.
-
-Use the Longhorn example for a new claim. An existing claim cannot switch StorageClass in place. To move data, [restore into a new PVC](backup.md#standalone-systemd-and-kubernetes) and use `persistence.existingClaim` instead.
-
-```sh
-kubectl apply -f deploy/examples/cilium.yaml
-helm upgrade --install waystone ./charts/waystone -n waystone --wait \
-  -f deploy/examples/longhorn.values.yaml -f deploy/examples/cilium.values.yaml
-kubectl -n waystone describe httproute waystone
+```yaml
+setup:
+  existingSecret: waystone-secrets
 ```
 
-To attach to a shared gateway, omit the Gateway manifest and change `httpRoute.parentRefs` to the listener name, gateway name and namespace. Ensure the listener allows routes from Waystone's namespace. For an Ingress controller, select the matching class and use the ingress values instead.
+For [OIDC](authentik.md), set `baseURL` to your HTTPS origin and set `oidc.enabled`, `oidc.issuer`, `oidc.clientID` and `oidc.existingSecret`. The default client secret key is `WAYSTONE_OIDC_CLIENT_SECRET`. Restart the pod when you rotate a Secret.
 
-### PostgreSQL and CloudNativePG
+### Ingress or Gateway API
 
-Set `postgres.existingSecret` to the name of a Secret with a valid, nonempty PostgreSQL URL in `WAYSTONE_DATABASE_URL`. Set `postgres.key` to use a different key. This selects PostgreSQL and skips SQLite storage. Use a dedicated database and a role that can migrate its schema.
+Pick the option your cluster already supports. Point DNS at your controller and replace the domain, certificate and listener names below.
 
-For [CloudNativePG](https://cloudnative-pg.io/docs/), apply the example Cluster after installing the operator and wait until it is ready. It has one instance for a small lab. The chart reads `uri` from the generated `waystone-db-app` Secret. Review transport security for your network. Use a separately managed connection string with verified TLS for untrusted networks.
+For an **Ingress**, supply a TLS Secret in the Waystone namespace. Set `ingress.className` if your cluster has no default class.
 
-Changing the database setting does not copy data. Back up the old database first. Switching to an empty database opens first-run setup again.
+```yaml
+baseURL: https://go.example.com
+ingress:
+  enabled: true
+  host: go.example.com
+  tlsSecret: waystone-tls
+```
 
-### Argo CD and lifecycle
+For **Gateway API**, attach an HTTPRoute to an existing HTTPS listener. A Gateway in another namespace must allow routes from Waystone’s namespace. Include its namespace in the parent reference.
 
-The Argo CD example pins a release tag. Review `targetRevision` before syncing. Create the Secret before syncing. The example leaves sync and pruning under your control.
+```yaml
+baseURL: https://go.example.com
+httpRoute:
+  enabled: true
+  host: go.example.com
+  parentRefs:
+    - name: shared-gateway
+      namespace: networking
+      sectionName: https
+```
 
-SQLite data lives at `/data/waystone` on the PVC. Keep one replica and the `Recreate` strategy. Take a backup before upgrading. The [Helm keep annotation](https://helm.sh/docs/howto/charts_tips_and_tricks/#tell-helm-not-to-uninstall-a-resource) preserves a chart-created claim on Helm uninstall. Reuse a retained claim with `--set persistence.existingClaim=waystone`. Namespace deletion and external GitOps pruning can still remove storage. For independent lifecycle management, supply an existing claim from the start.
+### Storage and PostgreSQL
+
+For **SQLite**, use the cluster default or set `persistence.storageClass` and `persistence.size` before installation. To reuse an existing writable volume, set `persistence.existingClaim`. The container runs as UID and GID 65532 and stores data in `/data/waystone`. The volume must support `fsGroup` or allow writes by that user.
+
+For **PostgreSQL**, create a database and a role with permission to run schema migrations. Put the connection URL in a Secret. Setting `postgres.existingSecret` skips the SQLite claim. For untrusted networks, use verified TLS.
+
+```yaml
+postgres:
+  existingSecret: waystone-database
+  key: WAYSTONE_DATABASE_URL
+```
+
+Changing databases does not transfer data. [Back up and migrate first](backup.md). An empty database starts first-run setup again.
+
+## Check and upgrade
+
+```sh
+helm status waystone -n waystone
+kubectl -n waystone get pods,svc,pvc
+kubectl -n waystone logs deployment/waystone --tail=50
+```
+
+For a pending claim, check the StorageClass. For image pull failures, check registry access or override `image.repository` with a mirror of the same image. The pod uses `/healthz` and `/readyz` for health checks. Tune `resources` to fit your workload.
+
+Before upgrading, [back up the database](backup.md#standalone-systemd-and-kubernetes). Verify the new chart archive and rerun the Helm command with the new filename and your values file. The single replica uses `Recreate`, so expect a brief interruption.
+
+Helm keeps a chart-created claim on uninstall. On reinstall, set `persistence.existingClaim` to the retained claim name. Deleting the namespace or pruning resources through GitOps can still remove the volume.
+
+## Optional integrations
+
+Choose only the [examples](../deploy/examples) that fit your cluster. Apply manifests with `kubectl`. Pass `.values.yaml` files to Helm with `-f` after replacing example names and domains.
+
+| Integration | Example |
+| --- | --- |
+| Ingress controller | [Ingress with TLS](../deploy/examples/ingress.values.yaml) |
+| Argo CD | [Application pinned to a release](../deploy/examples/argocd.yaml) |
+| Authentik | [OIDC settings](../deploy/examples/authentik.values.yaml) |
+| Cilium | [Gateway](../deploy/examples/cilium.yaml) and [HTTPRoute](../deploy/examples/cilium.values.yaml) |
+| CloudNativePG | [Database cluster](../deploy/examples/cloudnativepg.yaml) and [generated Secret](../deploy/examples/cloudnativepg.values.yaml) |
+| Infisical | [Managed Secret](../deploy/examples/infisical.yaml) |
+| Longhorn | [StorageClass](../deploy/examples/longhorn.values.yaml) |
+| Talos | [Namespace with restricted pod security](../deploy/examples/talos.yaml) |

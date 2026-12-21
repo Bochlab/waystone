@@ -1,8 +1,39 @@
-# Run Waystone in a Proxmox LXC
+# Proxmox VE
 
-Create a fresh **unprivileged Debian 13** container with 1 vCPU, 512 MiB RAM and 2 GiB disk. Leave nesting off. The native systemd service runs as a dedicated user. The same installer works on a Debian host.
+## Quick install
+
+Open **Node → Shell** in Proxmox VE. Run the command as root on the **host** to create a new container. For an existing Debian guest, use the [manual installer](#install-waystone).
+
+```sh
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/main/deploy/proxmox.sh)"
+```
+
+Bochlab maintains this helper independently of the Community Scripts catalog. The **Unofficial Source** prompt should name `Bochlab/waystone`. Review the [launcher](../deploy/proxmox.sh) and [installation scripts](../deploy/proxmox/) before choosing **Continue**. The launcher runs a pinned version of the Community Scripts engine.
+
+![Community Scripts menu with Default Install selected and Advanced Install, User Defaults and Settings below it](assets/proxmox.webp)
+
+- **Default Install** creates an unprivileged Debian 13 container with 1 vCPU, 512 MiB RAM and a 2 GiB disk. It uses DHCP on `vmbr0` and adds the `community-script`, `search` and `shortcuts` tags. Choose storage when prompted.
+- **Advanced Install** lets you change the container ID, hostname, storage, resources, bridge, IP address, VLAN and tags. Choose this for a static IP or a network without DHCP. On an IPv4-only network, choose **None** for IPv6. Keep the container unprivileged.
+
+### Finish setup
+
+1. Wait for the wizard to print the Waystone URL and a command to read the setup key.
+2. Run that command on the host. You can also open the **container console** and run `grep '^WAYSTONE_SETUP_KEY=' /etc/waystone/waystone.env`.
+3. Open the displayed URL on a trusted network, enter the key and create an administrator. Follow [Browser setup](browser.md).
+
+Use a DHCP reservation or a stable hostname so browser shortcuts survive address changes. For shared access, [configure HTTPS](deployment.md#network-access) and set `WAYSTONE_BASE_URL` in `/etc/waystone/waystone.env`. Restart the service with `systemctl restart waystone`.
+
+### Update a helper installation
+
+[Back up the data](#updates-and-data), then run this inside the **container console** as root. Choose an update mode in the menu.
+
+```sh
+update
+```
 
 ## Install Waystone
+
+For a manual installation, use a fresh unprivileged Debian 13 container or a Debian host. The installer creates a dedicated systemd user. Allow 1 vCPU, 512 MiB RAM and 2 GiB disk space.
 
 Run these commands as root **inside the guest**. Keep access private until setup is complete. The example uses the Linux AMD64 archive. On a 64-bit ARM machine, change `amd64` to `arm64`.
 
@@ -30,16 +61,10 @@ grep '^WAYSTONE_SETUP_KEY=' /etc/waystone/waystone.env
 
 Use the key to create your administrator. To reach the setup page through the Proxmox host, run `ssh -N -L 8080:GUEST_IP:8080 USER@PROXMOX_HOST` on your workstation and open <http://127.0.0.1:8080>. Restrict direct access to port 8080 with your firewall.
 
-For a shared service, configure [HTTPS and the public origin](deployment.md#network-access). Set `WAYSTONE_BASE_URL` in `/etc/waystone/waystone.env` and run `systemctl restart waystone`.
-
 ## Updates and data
 
 [Back up](backup.md#standalone-systemd-and-kubernetes) the SQLite directory `/var/lib/waystone` and the root-only environment file `/etc/waystone/waystone.env` before updating.
 
-Run `/usr/local/sbin/waystone-update` to fetch the latest release or pass a tag such as `v0.1.0`. The updater checks the archive against the release’s SHA-256 checksum, installs the executable and restarts the service. Use a systemd drop-in for custom settings. Each update replaces the unit file.
+For manual installations, run `/usr/local/sbin/waystone-update` to fetch the latest release or pass a tag such as `v0.1.0`. The updater checks the archive against the release’s SHA-256 checksum, installs the executable and restarts the service. Use a systemd drop-in for custom settings. Each update replaces the unit file.
 
 Run `journalctl -u waystone -n 50 --no-pager` to troubleshoot. Restore the matching backup when rolling back a database migration.
-
-## Community Scripts
-
-The [Community Scripts helper](../deploy/proxmox/) is a submission draft. Use the installer above until the helper is available upstream.

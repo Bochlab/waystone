@@ -27,20 +27,32 @@ Waystone uses the site search built into Chrome, Edge and Firefox. Add each prov
 
 ## Quick start
 
-Run the prebuilt Docker image or [build from source](docs/deployment.md#build-the-docker-image). The named volume keeps your data across restarts and upgrades.
+### Docker
 
 ```sh
 docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.1.0
 ```
 
-1. Open **[localhost:8080](http://localhost:8080)** and create an administrator.
-2. Choose **New shortcut**. Keep provider `go`, enter keyword `photos`, name `Immich` and the address of your photo server. Try `https://immich.app` for a public example.
+Open **[localhost:8080](http://localhost:8080)** on the Docker host. The named volume keeps your data across upgrades. For a shared server, [protect setup and configure HTTPS](docs/deployment.md#network-access).
+
+### Proxmox VE
+
+[Review the Bochlab helper](docs/proxmox.md#quick-install), then run this in the **Proxmox node shell as root**.
+
+```sh
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/main/deploy/proxmox.sh)"
+```
+
+Confirm `Bochlab/waystone` in the Community Scripts wizard. Choose **Default Install** for an unprivileged Debian 13 LXC or **Advanced Install** to customize it. Open the URL at the end and run the displayed command to read your setup key.
+
+Other options include [Docker Compose](docs/deployment.md#docker-compose), a [standalone binary](docs/deployment.md#standalone) and [Kubernetes with Helm](docs/kubernetes.md).
+
+### Open your first shortcut
+
+1. Create an administrator and choose **New shortcut**.
+2. Keep provider `go`. Enter keyword `photos`, name `Immich` and your photo server’s URL. For a public example, use `https://immich.app`.
 3. In **Browser setup**, copy the name, shortcut and URL into [your browser’s site search settings](docs/browser.md).
-4. In a new tab, type `go`, press Space or Tab, then type `photos` and press Enter.
-
-This command listens on the Docker host’s loopback interface. For a shared server, [protect first-run setup and configure HTTPS](docs/deployment.md#network-access).
-
-Prefer [Docker Compose](docs/deployment.md#docker-compose), a [standalone binary](docs/deployment.md#standalone), [Proxmox](docs/proxmox.md) or [Helm](docs/kubernetes.md)?
+4. Type `go` in the address bar, press Space or Tab, type `photos` and press Enter.
 
 ## What can I type?
 
@@ -50,10 +62,10 @@ Prefer [Docker Compose](docs/deployment.md#docker-compose), a [standalone binary
 | `go files` | Alias of `nas` | Open the same NAS |
 | `go repo bochlab waystone` | Shortcut `repo` → `https://github.com/{1}/{2}` | Open a repository |
 | `git kubernetes` | Enable the GitHub provider template | Search GitHub |
-| `yt talos install` | Enable the YouTube provider template | Search YouTube |
-| `wiki longhorn` | Provider `wiki` → `https://wiki.example.net/search?q={q}` | Search your wiki |
+| `yt home automation` | Enable the YouTube provider template | Search YouTube |
+| `wiki backups` | Provider `wiki` → `https://wiki.example.net/search?q={q}` | Search your wiki |
 
-The first word selects a provider. Your personal keywords take precedence over shared ones. Unknown keywords show suggestions or go to a fallback search URL you choose. The default `go` provider keeps misses local.
+The first word selects a [provider](docs/shortcuts.md). Your personal keywords take precedence over shared ones. Unknown keywords show suggestions or go to a fallback search URL you choose. The default `go` provider keeps misses local.
 
 Search your directory by name, tag or alias. Star favorites, group links by category and see usage counts without storing a search history. Use local accounts, allow anonymous shared redirects or sign in with [Authentik or another OIDC provider](docs/authentik.md).
 
@@ -87,10 +99,11 @@ Materia offers six window colors and optional sound effects. Modern has light an
 
 | Guide | Topics |
 | --- | --- |
-| [Browser setup](docs/browser.md) | Chrome, Edge, Firefox, Workspace policies and URL templates |
+| [Browser setup](docs/browser.md) | Chrome, Edge, Firefox and Workspace policies |
+| [Shortcuts and providers](docs/shortcuts.md) | Keywords, aliases, search templates and fallback behavior |
 | [Installation and upgrades](docs/deployment.md) | Docker, Compose, standalone binaries, PostgreSQL and HTTPS |
-| [Proxmox VE](docs/proxmox.md) | Unprivileged Debian LXC and systemd |
-| [Kubernetes](docs/kubernetes.md) | Helm, Talos, Gateway API, Longhorn, CloudNativePG and GitOps |
+| [Proxmox VE](docs/proxmox.md) | One-command LXC wizard and manual Debian installation |
+| [Kubernetes](docs/kubernetes.md) | Helm, persistent storage, Ingress, Gateway API and PostgreSQL |
 | [Single sign-on](docs/authentik.md) | Authentik, Google Workspace and generic OIDC |
 | [Backup and migration](docs/backup.md) | SQLite, PostgreSQL, JSON and YAML |
 | [REST API and MCP](docs/api.md) | Tokens, curl examples, Codex and Claude Code |

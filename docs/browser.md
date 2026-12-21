@@ -10,7 +10,7 @@ Open **Browser setup** from the Waystone installation you want to use. Select a 
 
 Replace the origin with your installation. A browser on another machine cannot use the server’s `localhost`. Use HTTPS for a shared service. Sign in from the browser profile that will use these shortcuts.
 
-![Browser setup](assets/browser.webp)
+![Browser setup showing the name, shortcut, and search URL to copy into a browser](assets/browser.webp)
 
 ## Chrome and Chromium
 
@@ -58,10 +58,8 @@ Browser configuration and sign-in are separate. To use Workspace identities thro
 
 ## How resolution works
 
-- **Providers** are browser engines. Adding a provider like `git` requires one new browser entry. Changing its key requires updating that entry. Editing the template alone takes effect immediately.
-- **Shortcuts** live under providers. Waystone compares the first word after the provider with keywords and aliases, ignoring case. Personal matches take precedence. For example, create `photos` with alias `pics` under `go` to use either `go photos` or `go pics`.
-- **Templates** accept `{q}` for all remaining input and `{1}` to `{9}` for individual words. For example, `https://github.com/{1}/{2}` on the `repo` shortcut opens a repository with `go repo bochlab waystone`. Arguments are encoded individually. A slash inside one argument is encoded too. Use literal slashes between placeholders.
-- **Fallback** is configured per provider. Leave the search URL empty for suggestions. Set it to `https://github.com/search?q={q}` to send unmatched queries to GitHub. This sends the entire unmatched input, including possible typos, to that service. Avoid using external fallbacks for private keywords.
-- **Access** is private by default. If anonymous navigation is enabled, only shared destinations and provider fallbacks can resolve without login. Suggestions stay private. A logged-out user whose personal keyword overrides a shared one will get the shared target.
+Waystone checks the first word after the provider against your keywords and aliases, ignoring case. Personal matches take precedence over shared matches. If nothing matches, Waystone uses the provider’s [fallback behavior](shortcuts.md#unknown-keywords).
+
+With anonymous navigation enabled, signed-out visitors can only use shared shortcuts and provider fallbacks. If you have a personal override, signing out exposes the shared destination to your browser. Suggestions require sign-in.
 
 If you see a web search for the full command, the browser has not activated its shortcut. If you see a Waystone page, check the provider, keyword and sign-in status. Test `/s/go?q=photos` directly against your installation to separate these cases.

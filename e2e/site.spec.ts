@@ -32,6 +32,16 @@ test('preview commands and search the public docs under a project path', async (
   await address.fill('go unknown')
   await expect(destination).not.toContainText('https://')
 
+  const install = page.locator('#install')
+  await install.getByRole('button', { name: 'Proxmox VE' }).click()
+  const helper = 'bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/main/deploy/proxmox.sh)"'
+  await expect(install.locator('code:visible')).toHaveText(helper)
+  await install.getByRole('link', { name: 'Review the helper' }).click()
+  await expect(page).toHaveURL(root + 'docs/proxmox/#quick-install')
+  await expect(page.locator('pre code').first()).toHaveText(helper)
+  await expect(page.locator('pre .hljs-attr').first()).toHaveText('-c')
+  await page.goBack()
+
   await page.getByLabel('Window color').selectOption('Mako')
   await page.getByRole('navigation', { name: 'Main' }).getByText('Docs').click()
   await expect(page.locator('body')).toHaveAttribute('data-palette', 'Mako')
@@ -41,6 +51,7 @@ test('preview commands and search the public docs under a project path', async (
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(root + 'docs/api/#codex')
   await expect(page.locator('#codex')).toBeInViewport()
+  await expect(page.locator('#codex + p + .code .hljs-section').first()).toContainText('mcp_servers')
   await page.setViewportSize({ width: 360, height: 740 })
   const blocks = page.locator('article pre')
   expect(await blocks.evaluateAll(items => items.every(el => el.scrollHeight <= el.clientHeight + 1))).toBe(true)

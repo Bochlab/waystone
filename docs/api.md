@@ -4,6 +4,8 @@
 
 Use **API tokens** to create a named token for one integration. Copy it when it appears. The database stores a digest. Tokens have the current permissions of their owner, work until revoked and cannot manage accounts or issue other tokens. Use a regular account for personal shortcuts. Reserve administrator tokens for shared shortcuts and provider management.
 
+![Create API token panel with Codex as the token name before a token is generated](assets/token.webp)
+
 Set `WAYSTONE_URL` to your origin (for example `https://go.example.com`) and load `WAYSTONE_TOKEN` from a secret manager or an interactive prompt. Use HTTPS outside loopback. Do not put tokens in URLs, screenshots, shell history or committed configuration.
 
 ## REST quick start
@@ -13,7 +15,12 @@ Create a personal shortcut, preview the destination, then search the directory.
 ```sh
 curl -fsS "$WAYSTONE_URL/api/shortcuts" \
   -H "Authorization: Bearer $WAYSTONE_TOKEN" \
-  --json '{"provider":"go","keyword":"repo","name":"Repository","url":"https://github.com/{1}/{2}","aliases":["gh"],"tags":["code"],"personal":true,"favorite":true}'
+  --json '{
+    "provider": "go", "keyword": "repo", "name": "Repository",
+    "url": "https://github.com/{1}/{2}",
+    "aliases": ["gh"], "tags": ["code"],
+    "personal": true, "favorite": true
+  }'
 
 curl -fsS -G "$WAYSTONE_URL/api/resolve" \
   -H "Authorization: Bearer $WAYSTONE_TOKEN" \
@@ -30,7 +37,10 @@ An administrator can add a provider for GitHub searches.
 ```sh
 curl -fsS "$WAYSTONE_URL/api/providers" \
   -H "Authorization: Bearer $WAYSTONE_TOKEN" \
-  --json '{"key":"git","name":"GitHub","template":"https://github.com/search?q={q}","enabled":true}'
+  --json '{
+    "key": "git", "name": "GitHub", "enabled": true,
+    "template": "https://github.com/search?q={q}"
+  }'
 ```
 
 ## Endpoints
@@ -54,7 +64,7 @@ Send JSON with `Content-Type: application/json` on POST and PUT. Collections are
 
 The server enforces same-origin browser writes. The encoded JSON body is limited to 128 KiB, or 16 MiB for imports. Larger requests return 413.
 
-Provider fields are `key`, `name`, `enabled` and `template`. Leave the template empty for suggestions or use an HTTP(S) search URL containing `{q}`. A shortcut takes `provider` (key), `keyword`, `name`, `url`, optional `category`, string arrays `aliases` and `tags`, and booleans `personal` and `favorite`. The server assigns `id` and `uses`. Keywords, aliases and provider keys use 1–64 ASCII letters, digits, dots, underscores and hyphens, starting with a letter or digit. They are saved lowercase. Use at most 20 tags and 20 aliases. Names are at most 120 bytes, categories and tags 64 bytes, URLs and queries 4096 bytes. URL placeholders can only appear after the host. [Template examples](browser.md#how-resolution-works).
+Provider fields are `key`, `name`, `enabled` and `template`. Leave the template empty for suggestions or use an HTTP(S) search URL containing `{q}`. A shortcut takes `provider` (key), `keyword`, `name`, `url`, optional `category`, string arrays `aliases` and `tags`, and booleans `personal` and `favorite`. The server assigns `id` and `uses`. Keywords, aliases and provider keys use 1–64 ASCII letters, digits, dots, underscores and hyphens, starting with a letter or digit. They are saved lowercase. Use at most 20 tags and 20 aliases. Names are at most 120 bytes, categories and tags 64 bytes, URLs and queries 4096 bytes. URL placeholders can only appear after the host. [Template examples](shortcuts.md#url-parameters).
 
 ### Browser sessions
 
