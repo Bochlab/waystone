@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/bochlab/waystone/internal/auth"
 	"github.com/bochlab/waystone/internal/testdb"
@@ -30,8 +31,12 @@ func status(t *testing.T, err error, want int) {
 var admin = auth.User{ID: "adam", Admin: true}
 var guest = auth.User{ID: "eve"}
 
-func testStore(t testing.TB, dsn string) Store {
+func testStore(t testing.TB, postgres bool) Store {
 	t.Helper()
+	var dsn string
+	if postgres {
+		dsn = testdb.Postgres(t)
+	}
 	db, err := Open(t.Context(), t.TempDir(), dsn)
 	check(t, err)
 	t.Cleanup(func() { db.Close() })
@@ -42,11 +47,12 @@ func testStore(t testing.TB, dsn string) Store {
 }
 
 func TestCatalog(t *testing.T) {
-	t.Run("SQLite", func(t *testing.T) { exercise(t, testStore(t, "")) })
-	t.Run("PostgreSQL", func(t *testing.T) { exercise(t, testStore(t, testdb.Postgres(t))) })
+	t.Run("SQLite", func(t *testing.T) { exercise(t, false) })
+	t.Run("PostgreSQL", func(t *testing.T) { exercise(t, true) })
 }
 
-func exercise(t *testing.T, s Store) {
+func exercise(t *testing.T, postgres bool) {
+	s := testStore(t, postgres)
 	ctx := t.Context()
 	resolve := func(user auth.User, q, want string) {
 		t.Helper()
@@ -108,19 +114,25 @@ func exercise(t *testing.T, s Store) {
 	_, err = s.SaveShortcut(ctx, admin, other.ID, other)
 	status(t, err, 409)
 	resolve(admin, "lab", "http://lab")
-	p := Provider{Name: "GitHub", Key: "git", Template: "https://github.com/search?q={q}", Enabled: true}
+	p := Provider{Name: "GitHub", Key: "git", Template: "https://git.example/search?q={q}", Enabled: true}
 	_, err = s.SaveProvider(ctx, guest, "", p)
 	status(t, err, 403)
 	p, err = s.SaveProvider(ctx, admin, "", p)
 	check(t, err)
+	_, err = s.SaveProvider(ctx, admin, "", p)
+	status(t, err, 409)
+	duplicate := p
+	duplicate.Key = "go"
+	_, err = s.SaveProvider(ctx, admin, p.ID, duplicate)
+	status(t, err, 409)
 	res, err = s.Resolve(ctx, guest, "git", "two words", false)
 	check(t, err)
-	if res.URL != "https://github.com/search?q=two%20words" {
+	if res.URL != "https://git.example/search?q=two%20words" {
 		t.Fatal(res)
 	}
 	res, err = s.Resolve(ctx, guest, "git", "a/b & c", true)
 	check(t, err)
-	if res.URL != "https://github.com/search?q=a%2Fb%20%26%20c" {
+	if res.URL != "https://git.example/search?q=a%2Fb%20%26%20c" {
 		t.Fatal(res)
 	}
 	other.Provider = "git"
@@ -160,7 +172,7 @@ func exercise(t *testing.T, s Store) {
 	for _, marshal := range []func(any) ([]byte, error){json.Marshal, yaml.Marshal} {
 		data, err := marshal(backup)
 		check(t, err)
-		fresh := testStore(t, "")
+		fresh := testStore(t, postgres)
 		counts, err := fresh.Import(ctx, admin, string(data))
 		check(t, err)
 		if counts.Shortcuts != 2 {
@@ -189,8 +201,45 @@ func exercise(t *testing.T, s Store) {
 	}
 }
 
+// Block the shortcut read so we can commit a rename between the two export queries.
+func TestExportSnapshot(t *testing.T) {
+	s := testStore(t, true)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	p, err := s.SaveProvider(ctx, admin, "", Provider{Key: "before", Name: "Before", Enabled: true})
+	check(t, err)
+	_, err = s.SaveShortcut(ctx, admin, "", Shortcut{Provider: p.Key, Keyword: "test", Name: "Test", URL: "https://app.example.com/"})
+	check(t, err)
+	tx, err := s.DB.BeginTx(ctx, nil)
+	check(t, err)
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, "LOCK TABLE shortcuts IN ACCESS EXCLUSIVE MODE")
+	check(t, err)
+	done := make(chan error, 1)
+	var data Export
+	go func() {
+		var err error
+		data, err = s.Export(ctx, admin)
+		done <- err
+	}()
+	for {
+		var waiting bool
+		check(t, tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE relation='shortcuts'::regclass AND mode='AccessShareLock' AND NOT granted)").Scan(&waiting))
+		if waiting {
+			break
+		}
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE providers SET key='after' WHERE id=$1", p.ID)
+	check(t, err)
+	check(t, tx.Commit())
+	check(t, <-done)
+	if len(data.Shortcuts) != 1 || data.Shortcuts[0].Provider != p.Key {
+		t.Fatalf("inconsistent snapshot: %+v", data)
+	}
+}
+
 func BenchmarkResolve(b *testing.B) {
-	s := testStore(b, "")
+	s := testStore(b, false)
 	ctx := context.Background()
 	for i := 0; i < 1000; i++ {
 		_, err := s.SaveShortcut(ctx, admin, "", Shortcut{Provider: "go", Keyword: "a" + strconv.Itoa(i), Name: "Test", URL: "https://example.org"})

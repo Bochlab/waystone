@@ -4,13 +4,14 @@ package testdb
 import (
 	"crypto/rand"
 	"database/sql"
-	_ "github.com/jackc/pgx/v5/stdlib"
 	"net/url"
 	"os"
 	"testing"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-func Postgres(t *testing.T) string {
+func Postgres(t testing.TB) string {
 	t.Helper()
 	dsn := os.Getenv("WAYSTONE_TEST_DATABASE_URL")
 	if dsn == "" {

@@ -23,30 +23,32 @@ type Counts struct {
 
 func (s Store) Export(ctx context.Context, user auth.User) (Export, error) {
 	result := Export{Version: 1, Providers: []Provider{}, Shortcuts: []Shortcut{}}
-	err := s.transaction(ctx, func(tx *sql.Tx) error {
-		if user.Admin {
-			ps, err := providers(ctx, tx)
-			if err != nil {
-				return err
-			}
-			for _, p := range ps {
-				p.ID = ""
-				result.Providers = append(result.Providers, p)
-			}
-		}
-		items, err := shortcuts(ctx, tx, user, "", "")
+	// A concurrent rename must not split providers and shortcuts across revisions.
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return result, err
+	}
+	defer tx.Rollback()
+	if user.Admin {
+		result.Providers, err = providers(ctx, tx)
 		if err != nil {
-			return err
+			return result, err
 		}
-		for _, item := range items {
-			if user.Admin || item.Personal {
-				item.ID = ""
-				result.Shortcuts = append(result.Shortcuts, item)
-			}
+		for i := range result.Providers {
+			result.Providers[i].ID = ""
 		}
-		return nil
-	})
-	return result, err
+	}
+	items, err := shortcuts(ctx, tx, user, "", "")
+	if err != nil {
+		return result, err
+	}
+	for _, item := range items {
+		if user.Admin || item.Personal {
+			item.ID = ""
+			result.Shortcuts = append(result.Shortcuts, item)
+		}
+	}
+	return result, nil
 }
 
 func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts, error) {

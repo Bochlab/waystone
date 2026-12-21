@@ -12,8 +12,10 @@ import (
 	"time"
 
 	"github.com/bochlab/waystone/internal/auth"
+	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // A version is committed together with its DDL. Append migrations in order.
@@ -115,4 +117,12 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		}
 	}
 	return tx.Commit()
+}
+
+func uniqueViolation(err error) bool {
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return pg.Code == "23505"
+	}
+	sq, ok := errors.AsType[*sqlite.Error](err)
+	return ok && sq.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
 }

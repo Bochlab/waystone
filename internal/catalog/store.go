@@ -63,21 +63,18 @@ func saveProvider(ctx context.Context, tx *sql.Tx, id string, p *Provider) error
 	if id == "go" && p.Key != "go" {
 		return invalid("The default provider must keep the key go.")
 	}
-	var exists bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM providers WHERE key=$1 AND id<>$2)", p.Key, id).Scan(&exists); err != nil {
-		return err
-	}
-	if exists {
-		return &Problem{409, "That provider key already exists."}
-	}
 	p.ID = id
 	p.Uses = 0
+	var err error
 	if id == "" {
 		p.ID = rand.Text()
-		_, err := tx.ExecContext(ctx, "INSERT INTO providers(id,key,name,template,enabled) VALUES($1,$2,$3,$4,$5)", p.ID, p.Key, p.Name, p.Template, p.Enabled)
-		return err
+		_, err = tx.ExecContext(ctx, "INSERT INTO providers(id,key,name,template,enabled) VALUES($1,$2,$3,$4,$5)", p.ID, p.Key, p.Name, p.Template, p.Enabled)
+	} else {
+		err = tx.QueryRowContext(ctx, "UPDATE providers SET key=$1,name=$2,template=$3,enabled=$4 WHERE id=$5 RETURNING uses", p.Key, p.Name, p.Template, p.Enabled, id).Scan(&p.Uses)
 	}
-	err := tx.QueryRowContext(ctx, "UPDATE providers SET key=$1,name=$2,template=$3,enabled=$4 WHERE id=$5 RETURNING uses", p.Key, p.Name, p.Template, p.Enabled, id).Scan(&p.Uses)
+	if uniqueViolation(err) {
+		return &Problem{409, "That provider key already exists."}
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return missing
 	}
