@@ -34,7 +34,7 @@ test('preview commands and search the public docs under a project path', async (
 
   const install = page.locator('#install')
   await install.getByRole('button', { name: 'Proxmox VE' }).click()
-  const helper = 'bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.2.1/deploy/proxmox.sh)"'
+  const helper = 'bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.2.2/deploy/proxmox.sh)"'
   await expect(install.locator('code:visible')).toHaveText(helper)
   await install.getByRole('link', { name: 'Review the helper' }).click()
   await expect(page).toHaveURL(root + 'docs/proxmox/#quick-install')

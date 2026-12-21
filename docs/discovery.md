@@ -55,7 +55,7 @@ Use the [Compose installation](deployment.md#docker-compose) on a Linux Docker h
 Run these commands in the directory with Waystone’s `compose.yaml`. Keep using both files on upgrades.
 
 ```sh
-curl -fSLO https://raw.githubusercontent.com/Bochlab/waystone/v0.2.1/deploy/examples/docker-discovery.yaml
+curl -fSLO https://raw.githubusercontent.com/Bochlab/waystone/v0.2.2/deploy/examples/docker-discovery.yaml
 export DOCKER_GID="$(stat -c '%g' /var/run/docker.sock)"
 docker compose -f compose.yaml -f docker-discovery.yaml up -d --wait
 ```
