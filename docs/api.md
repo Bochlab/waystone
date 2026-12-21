@@ -1,6 +1,6 @@
 # REST API and MCP
 
-[Create a link with curl](#rest-quick-start) · [Connect an AI client](#optional-mcp-server) · [Endpoint reference](#endpoints)
+[Create a link with curl](#rest-quick-start) · [Connect an AI client](#optional-mcp-server) · [Endpoint reference](#endpoints) · [Compatibility](compatibility.md)
 
 Open **API tokens & MCP** to create a named token for one integration. Copy it when it appears. The database stores a digest. Tokens have the current permissions of their owner, work until revoked and cannot manage accounts or issue other tokens. Use a regular account for personal shortcuts. Reserve administrator tokens for shared shortcuts and provider management.
 

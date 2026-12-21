@@ -48,7 +48,7 @@ Before releasing interface changes, use a keyboard and a screen reader such as N
 
 ## Pull requests
 
-Start a branch from the latest `main` and open a pull request against `main`. Keep each change focused. Include a regression test for a bug, run `gofmt` on edited Go files and commit any changed lockfiles. For visible changes, include screenshots of both themes with sample data. Call out changes to stored data, configuration or public endpoints. Include license notices for any new assets.
+Start a branch from the latest `main` and open a pull request against `main`. Keep each change focused. Include a regression test for a bug, run `gofmt` on edited Go files and commit any changed lockfiles. For visible changes, include screenshots of both themes with sample data. Call out changes to stored data, configuration or public endpoints. Check [compatibility expectations](docs/compatibility.md) and include migration examples for breaking changes. Include license notices for any new assets.
 
 CodeRabbit reviews are optional and run on request. Choose a local CLI review or a pull request review for the same change. Check any existing feedback before requesting another pass.
 

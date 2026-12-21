@@ -33,6 +33,7 @@ func TestImportFormats(t *testing.T) {
 			s := testStore(t, postgres)
 			ctx := t.Context()
 			for _, bad := range []string{
+				`{"version":0}`, `{"version":2}`,
 				`{"version":1,"extra":true}`,
 				`{"version":1,"version":1}`,
 				`{"version":1} {"version":1}`,
@@ -55,6 +56,30 @@ func TestImportFormats(t *testing.T) {
 			_, err = s.Import(ctx, admin, `{"version":1,"shortcuts":[
  {"provider":"media","keyword":"photos","name":"Photos \ud83d\udcf7","url":"https:\/\/photos.example.org\/"}]}`)
 			check(t, err)
+			// Keep literal version 1 files independent of the current exporter.
+			_, err = s.Import(ctx, admin, `version: 1
+shortcuts:
+  - id: old
+    provider: media
+    keyword: photos
+    name: My photos
+    url: https://personal.example.org/
+    aliases: [album]
+    personal: true
+    favorite: true
+    uses: 57
+`)
+			check(t, err)
+			mine, err := s.ShortcutsPage(ctx, admin, "", MaxPageSize, 0)
+			check(t, err)
+			if len(mine) != 2 || !mine[0].Personal || !mine[0].Favorite || mine[0].Uses != 0 || mine[0].ID == "old" || mine[0].ID == "" {
+				t.Fatalf("version 1 personal override: %+v", mine)
+			}
+			alias, err := s.Resolve(ctx, admin, "media", "album", false)
+			check(t, err)
+			if alias.URL != "https://personal.example.org/" {
+				t.Fatalf("version 1 alias: %+v", alias)
+			}
 			items, err := s.ShortcutsPage(ctx, guest, "", MaxPageSize, 0)
 			check(t, err)
 			if len(items) != 1 || items[0].Name != "Photos 📷" || items[0].URL != "https://photos.example.org/" {

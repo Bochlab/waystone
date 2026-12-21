@@ -139,8 +139,16 @@ func exercise(t *testing.T, dsn string) {
 	}
 	request("POST", "/api/shortcuts", `{"name":"Bad","keyword":"bad","url":"javascript:alert(1)"}`, 400)
 	request("POST", "/api/providers", `{"name":"GitHub","key":"git","template":"https://git.example/search?q={q}"}`, 200)
-	if get("/s/go?q=files", 302) != "http://storage.local" || get("/s/git?q=a+%26+b", 302) != "https://git.example/search?q=a%20%26%20b" {
-		t.Fatal("redirect")
+	// Saved site-search templates must keep working across upgrades.
+	for path, want := range map[string]string{
+		"/s/go?q=files":               "http://storage.local",
+		"/s/go?q=NAS":                 "http://storage.local",
+		"/s/git?q=a+%26+b":            "https://git.example/search?q=a%20%26%20b",
+		"/s/git?q=caf%C3%A9%20%2B%23": "https://git.example/search?q=caf%C3%A9%20%2B%23",
+	} {
+		if got := get(path, 302); got != want {
+			t.Fatalf("%s redirected to %q, want %q", path, got, want)
+		}
 	}
 	// A writer holds the provider lock until after the browser receives its 302.
 	store.WaitForVisits()

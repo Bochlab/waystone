@@ -2,7 +2,7 @@
 
 [Chrome and Chromium](#chrome-and-chromium) · [Edge](#edge) · [Firefox](#firefox) · [Managed Chrome](#google-workspace-and-chrome-policy)
 
-Set up `go` once in each browser profile. Every shortcut under it works immediately. To follow along, [create a shortcut](shortcuts.md#open-a-service) called `photos` first, or use a keyword you already have.
+Set up `go` once in each browser profile. Keep the [saved URL](compatibility.md#migration-examples) when upgrading unless your provider key or origin changes. Every shortcut under it works immediately. To follow along, [create a shortcut](shortcuts.md#open-a-service) called `photos` first, or use a keyword you already have.
 
 Open **Browser setup** on your Waystone server. Choose your browser and select the **Waystone · go** provider. Keep that tab open so you can copy the three values into a second tab.
 
