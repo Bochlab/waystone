@@ -5,17 +5,20 @@ image=${1:-waystone:ci}
 container=
 volume=$(docker volume create)
 cleanup() {
+  local result=$?
   if [[ -n "$container" ]]; then
-    docker logs "$container"
-    docker rm -f "$container" >/dev/null
+    if (( result )); then docker logs "$container" || true; fi
+    docker rm -f "$container" >/dev/null || result=1
   fi
-  docker volume rm "$volume" >/dev/null
+  docker volume rm "$volume" >/dev/null || result=1
+  exit "$result"
 }
 trap cleanup EXIT
 
 start() {
-  container=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges \
+  container=$(docker create --read-only --cap-drop ALL --security-opt no-new-privileges \
     -v "$volume:/data" -p 127.0.0.1::8080 -e WAYSTONE_SETUP_KEY=isolated-test "$image")
+  docker start "$container" >/dev/null
   url="http://$(docker port "$container" 8080/tcp)"
   curl -fs --retry 10 --retry-delay 1 --retry-all-errors "$url/readyz" >/dev/null
   docker exec "$container" /waystone healthcheck

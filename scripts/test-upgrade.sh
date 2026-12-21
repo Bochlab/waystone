@@ -8,17 +8,20 @@ previous=ghcr.io/bochlab/waystone:${tag#v}
 work=$(mktemp -d)
 app='' db='' network=''
 cleanup() {
-  if [[ -n $app ]]; then docker rm -fv "$app" >/dev/null; fi
-  if [[ -n $db ]]; then docker rm -fv "$db" >/dev/null; fi
-  if [[ -n $network ]]; then docker network rm "$network" >/dev/null; fi
-  rm -r "$work"
+  local result=$?
+  if [[ -n $app ]]; then docker rm -fv "$app" >/dev/null || result=1; fi
+  if [[ -n $db ]]; then docker rm -fv "$db" >/dev/null || result=1; fi
+  if [[ -n $network ]]; then docker network rm "$network" >/dev/null || result=1; fi
+  rm -r "$work" || result=1
+  exit "$result"
 }
 trap cleanup EXIT
 network=$(docker network create "waystone-upgrade-$$")
 export POSTGRES_PASSWORD
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
-db=$(docker run -d --network "$network" --network-alias db -e POSTGRES_PASSWORD \
+db=$(docker create --network "$network" --network-alias db -e POSTGRES_PASSWORD \
   postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6)
+docker start "$db" >/dev/null
 owner=$(jq -nc --arg pw "$(openssl rand -hex 16)" '{username:"owner",password:$pw}')
 member=$(jq -nc --arg pw "$(openssl rand -hex 16)" '{username:"member",password:$pw}')
 
