@@ -5,8 +5,7 @@
 <h1 align="center">Self-hosted shortcuts for your address bar</h1>
 
 <p align="center">
-  <a href="https://bochlab.github.io/waystone/"><strong>Try the demo</strong></a> ·
-  <a href="#quick-start">Quick start</a> ·
+  <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="https://bochlab.github.io/waystone/docs/">Docs</a> ·
   <a href="https://github.com/Bochlab/waystone/releases/latest">Downloads</a> ·
   <a href="docs/browser.md">Browser setup</a> ·
