@@ -1,0 +1,38 @@
+{
+  "name": "Waystone",
+  "slug": "waystone",
+  "categories": [10],
+  "date_created": "2026-12-21",
+  "type": "ct",
+  "updateable": true,
+  "privileged": false,
+  "interface_port": 8080,
+  "documentation": "https://github.com/bochlab/waystone/blob/main/docs/proxmox.md",
+  "website": "https://github.com/bochlab/waystone",
+  "repository": "https://github.com/bochlab/waystone",
+  "architectures": ["amd64", "arm64"],
+  "platforms": ["pve"],
+  "logo": "https://raw.githubusercontent.com/bochlab/waystone/main/web/public/waystone.svg",
+  "description": "Waystone turns browser address-bar keywords into shortcuts and searches. Manage shared links, aliases and personal favorites from one self-hosted directory.",
+  "install_methods": [
+    {
+      "type": "default",
+      "script": "ct/waystone.sh",
+      "config_path": "/etc/waystone/waystone.env",
+      "resources": {
+        "cpu": 1,
+        "ram": 512,
+        "hdd": 2,
+        "os": "Debian",
+        "version": "13"
+      }
+    }
+  ],
+  "default_credentials": {"username": null, "password": null},
+  "notes": [
+    {
+      "type": "info",
+      "text": "Read WAYSTONE_SETUP_KEY from /etc/waystone/waystone.env inside the container to complete first-run setup."
+    }
+  ]
+}

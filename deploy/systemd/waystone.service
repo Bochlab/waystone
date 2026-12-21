@@ -1,0 +1,25 @@
+[Unit]
+Description=Waystone browser shortcuts
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=waystone
+Group=waystone
+StateDirectory=waystone
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/waystone
+Environment=WAYSTONE_DATA=/var/lib/waystone
+EnvironmentFile=/etc/waystone/waystone.env
+ExecStart=/usr/local/bin/waystone
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
