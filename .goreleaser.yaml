@@ -4,7 +4,7 @@ dist: dist/release
 
 before:
   hooks:
-    - deploy/notices.sh
+    - scripts/notices.sh
     - helm package charts/waystone --version {{ .Version }} --app-version {{ .Version }} --destination dist
 
 builds:
@@ -34,8 +34,5 @@ archives:
 checksum:
   name_template: checksums.txt
   extra_files:
-    - glob: "dist/waystone-{{ .Version }}.tgz"
-
-release:
-  extra_files:
+    - glob: compose.yaml
     - glob: "dist/waystone-{{ .Version }}.tgz"

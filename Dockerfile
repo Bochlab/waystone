@@ -11,7 +11,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=ui /app/dist ./web/dist
-RUN deploy/notices.sh
+RUN scripts/notices.sh
 ARG TARGETOS
 ARG TARGETARCH
 ARG VERSION=dev

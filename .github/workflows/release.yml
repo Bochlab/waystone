@@ -2,6 +2,7 @@ name: Release
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch: # Build and test a snapshot without publishing.
 
 permissions:
   contents: read
@@ -10,13 +11,10 @@ jobs:
   check:
     uses: ./.github/workflows/ci.yml
 
-  release:
+  package:
     needs: check
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: write
-      packages: write
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,13 +34,82 @@ jobs:
       - name: Build the embedded UI
         working-directory: web
         run: npm ci && npm run build
-      - name: Publish binaries, checksums and Helm chart
+      - name: Verify the release version and annotated tag
+        if: github.event_name == 'push'
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          test "$(docker compose config --images)" = "ghcr.io/bochlab/waystone:$version"
+          grep -Fx "version: $version" charts/waystone/Chart.yaml
+          grep -Fx "appVersion: \"$version\"" charts/waystone/Chart.yaml
+          test "$(git cat-file -t "$GITHUB_REF")" = tag
+      - name: Package binaries, Compose, Helm chart and checksums
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: v2.20.6
-          args: release --clean
+          args: release --clean --skip=publish ${{ github.event_name == 'workflow_dispatch' && '--snapshot' || '' }}
+      - name: Check the distribution
+        run: |
+          mkdir packages
+          cp compose.yaml dist/waystone-*.tgz dist/release/{checksums.txt,*.tar.gz,*.zip} packages/
+          cd packages
+          sha256sum --check --strict checksums.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: packages/
+          compression-level: 0
+          retention-days: 1
+
+  smoke:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-latest, archive: linux_amd64.tar.gz}
+          - {runner: ubuntu-24.04-arm, archive: linux_arm64.tar.gz}
+          - {runner: macos-15-intel, archive: darwin_amd64.tar.gz}
+          - {runner: macos-latest, archive: darwin_arm64.tar.gz}
+          - {runner: windows-latest, archive: windows_amd64.zip}
+          - {runner: windows-11-arm, archive: windows_arm64.zip}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+      - name: Start the packaged executable with SQLite
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARCHIVE: waystone_${{ matrix.archive }}
+          WAYSTONE_ADDR: 127.0.0.1:18080
+        run: |
+          if [[ "$ARCHIVE" == *.zip ]]; then unzip -q "$ARCHIVE"; else tar -xzf "$ARCHIVE"; fi
+          ./waystone version
+          ./waystone &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused "http://$WAYSTONE_ADDR/readyz"
+          ./waystone healthcheck
+          curl -fsS "http://$WAYSTONE_ADDR/" | grep -q Waystone
+
+  publish:
+    if: github.event_name == 'push'
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -63,3 +130,10 @@ jobs:
           build-args: VERSION=${{ steps.metadata.outputs.version }}
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
+      - name: Publish the tested archives
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git tag --list "$GITHUB_REF_NAME" --format='%(contents:subject)%0a%0a%(contents:body)' > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" packages/* --verify-tag \
+            --title "Waystone $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
