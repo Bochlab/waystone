@@ -88,35 +88,43 @@ export function Confirm({ title, message, close, action, submit = 'Delete' }: {
   </Dialog>
 }
 
+export function useCopy() {
+  const [status, setStatus] = useState('')
+  useEffect(() => {
+    if (!status) return
+    const timer = setTimeout(() => setStatus(''), 2500)
+    return () => clearTimeout(timer)
+  }, [status])
+  async function copy(value: string, select: () => void) {
+    try {
+      await navigator.clipboard.writeText(value)
+      setStatus('Copied')
+    } catch {
+      select()
+      setStatus('Use your device’s copy command.')
+    }
+  }
+  return { copy, status }
+}
+
 export function CopyField({ label, value, multiline = false }: {
   label: string
   value: string
   multiline?: boolean
 }) {
   const id = useId()
-  const [status, setStatus] = useState('')
+  const { copy, status } = useCopy()
   const Control = multiline ? 'textarea' : 'input'
-  useEffect(() => {
-    if (!status) return
-    const timer = setTimeout(() => setStatus(''), 2500)
-    return () => clearTimeout(timer)
-  }, [status])
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value)
-      setStatus('Copied')
-    } catch {
-      const input = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement
-      input.focus()
-      input.select()
-      setStatus('Use your device’s copy command.')
-    }
+  function select() {
+    const input = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement
+    input.focus()
+    input.select()
   }
   return <div className="copy-field">
     <label htmlFor={id}>{label}</label>
     <div className="flex gap-2 items-start">
       <Control id={id} readOnly value={value} onFocus={e => e.target.select()} />
-      <Button variant="outline" onClick={copy} aria-label={'Copy ' + label} title={'Copy ' + label} className="icon">
+      <Button variant="outline" onClick={() => copy(value, select)} aria-label={'Copy ' + label} title={'Copy ' + label} className="icon">
         {status === 'Copied' ? <Check /> : <Copy />}
       </Button>
     </div>

@@ -21,7 +21,7 @@ const pages = [
   ['providers', 'Providers', Globe],
   ['browser', 'Browser setup', Monitor],
   ['transfer', 'Import & export', ArrowLeftRight],
-  ['api', 'API tokens', KeyRound],
+  ['api', 'API tokens & MCP', KeyRound],
   ['auth', 'Authentication', Shield],
   ['settings', 'Settings', Settings2],
 ] as const

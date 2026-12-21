@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Download, Globe, KeyRound, LockKeyhole, Palette, Plus, Radar, Shield, Trash2, Upload, Users } from 'lucide-react'
 import { AccountFields } from './access'
 import { api } from './api'
+import { MCPSetup } from './mcp'
 import { sourceNames, type Session, type User } from './model'
 import { palettes, themes, type Theme } from './preferences'
 import { Alert, Button, Confirm, CopyField, Dialog, Form } from './ui'
@@ -207,10 +208,10 @@ export function Tokens({ mcp }: { mcp: boolean }) {
   const { rows, error, reload } = useRows<Token>('tokens')
   const [revoke, setRevoke] = useState<Token | null>(null)
   const [secret, setSecret] = useState<string>()
-  return <>
+  return <div className="api-grid">
     <section className="panel stack">
       <h2><KeyRound />Create API token</h2>
-      <p>Use one token per integration. Tokens inherit your shortcut and provider permissions and work until revoked.</p>
+      <p>Use one token per integration. Each token has your shortcut and provider permissions until you revoke it.</p>
       <Form className="token-form" onSave={async data => {
         const result = await api<{ token: string }>('tokens', 'POST', { name: data.get('name') })
         setSecret(result.token)
@@ -226,9 +227,7 @@ export function Tokens({ mcp }: { mcp: boolean }) {
           <div className="actions"><Button onClick={() => setSecret(undefined)}>Done</Button></div>
         </div>
       </Dialog>}
-    </section>
-    <section className="panel stack">
-      <h2>Active tokens</h2>
+      <h3 className="token-list-title">Active tokens</h3>
       {error ? <Alert>{error}</Alert> : !rows.length ? <p>No tokens yet.</p> :
         <ul>{rows.map(token => <li key={token.id} className="line">
           <div className="flex-1">
@@ -245,15 +244,14 @@ export function Tokens({ mcp }: { mcp: boolean }) {
           reload()
         }} />}
     </section>
+    <MCPSetup enabled={mcp} />
     <section className="panel stack">
-      <h2><Globe />Connect a client</h2>
+      <h2><Globe />REST API</h2>
+      <CopyField label="Base URL" value={location.origin + '/api'} />
       <p>Send <code>Authorization: Bearer YOUR_TOKEN</code> with requests.</p>
-      <CopyField label="REST API" value={location.origin + '/api'} />
-      {mcp ? <CopyField label="MCP server" value={location.origin + '/mcp'} /> :
-        <p>To enable MCP, set <code>WAYSTONE_MCP=true</code> on the server and restart Waystone.</p>}
-      <a href="https://bochlab.github.io/waystone/docs/api/" target="_blank" rel="noreferrer">REST examples and MCP setup for Codex and Claude Code ↗</a>
+      <a href="https://bochlab.github.io/waystone/docs/api/#rest-quick-start" target="_blank" rel="noreferrer">REST examples ↗</a>
     </section>
-  </>
+  </div>
 }
 
 export function Transfer({ admin, discovered, refresh }: { admin: boolean, discovered: boolean, refresh: (notice: string) => void }) {

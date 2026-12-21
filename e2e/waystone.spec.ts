@@ -74,13 +74,33 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
   await expect(button('Edit Home NAS')).toBeVisible()
   const saved = await page.request.get('/api/shortcuts?q=nas')
   expect((await saved.json())[0].tags).toEqual(['home, family', 'home, family'])
-  await go('API tokens')
+  await go('API tokens & MCP')
   await expect(field('MCP server')).toHaveValue(baseURL + '/mcp')
-  await expect(page.getByRole('link', { name: /MCP setup/ })).toHaveAttribute('href', /docs\/api\/$/)
   await field('Token name').fill('example')
   await button('Create token').click()
   await expect(field('API token')).toHaveValue(/^ws_/)
   await page.keyboard.press('Escape')
+  const snippet = page.locator('pre code')
+  const codex = `[mcp_servers.waystone]
+url = "${baseURL}/mcp"
+bearer_token_env_var = "WAYSTONE_TOKEN"`
+  await expect(snippet).toHaveText(codex, { useInnerText: true })
+  await expect(snippet.locator('span').first()).toBeVisible()
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: async (text: string) => { document.body.dataset.copied = text },
+    } })
+  })
+  for (const name of ['Codex', 'Claude Code', 'Copilot']) {
+    await button(name).click()
+    await button('Copy configuration').click()
+    const copied = await page.locator('body').getAttribute('data-copied')
+    expect(copied).toBe(await snippet.textContent())
+    if (name === 'Codex') expect(copied).toBe(codex)
+    else expect(JSON.parse(copied!).mcpServers.waystone).toMatchObject({
+      type: 'http', url: baseURL + '/mcp', headers: { Authorization: 'Bearer ${WAYSTONE_TOKEN}' },
+    })
+  }
   await go('Settings')
   await button('Mako').click()
   await page.reload()
