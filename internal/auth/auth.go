@@ -254,6 +254,9 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request, tx *sql.Tx, id 
 }
 
 func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
+	if !httpjson.Read(w, r, &struct{}{}) {
+		return
+	}
 	if c, err := r.Cookie(s.cookieName(r, "waystone")); err == nil {
 		if _, err := s.db.ExecContext(r.Context(), "DELETE FROM sessions WHERE digest = $1", digest(c.Value)); err != nil {
 			failure(w, err)
