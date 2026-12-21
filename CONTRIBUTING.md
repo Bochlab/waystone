@@ -47,6 +47,8 @@ CodeRabbit reviews are optional and run on request. Choose a local CLI review or
 
 Before tagging, run `go list -m -u all` and `npm outdated --prefix web`, repeating the npm check for `site` and `e2e`. Refresh compatible versions and lockfiles together. Check image index digests and action commit pins when updating them.
 
+The Release workflow runs `scripts/test-upgrade.sh` in the existing Docker job before packaging, including for manual snapshots. To rehearse locally, build `waystone:ci` first. The script uses GitHub CLI, Docker, OpenSSL, jq and curl with synthetic accounts. It upgrades and restores independent copies of a stopped SQLite directory and a PostgreSQL dump from the latest stable image. It removes the test containers, volumes, network and backups on exit.
+
 With the frontend built, Helm and GoReleaser installed, run `goreleaser release --snapshot --clean` to package locally. Inspect the archives in `dist/release` and the chart in `dist`. Running the Release workflow manually tests the archives on all six native platforms without publishing.
 
 After checks pass, merge the release pull request and tag the merged commit on `main`. The [release workflow](.github/workflows/release.yml) publishes from an annotated `vX.Y.Z` tag. Use `git tag -a --cleanup=whitespace -F notes.md vX.Y.Z` to preserve Markdown headings in the release notes. Keep the chart version, default image, examples, Proxmox launcher and install instructions aligned. Verify the published checksums, attestations and an anonymous container pull.

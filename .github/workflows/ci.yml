@@ -95,3 +95,8 @@ jobs:
           DOCKER_GID=999 docker compose -f compose.yaml -f deploy/examples/docker-discovery.yaml config --quiet
           docker build -t waystone:ci .
           scripts/test-docker.sh
+      - name: Rehearse upgrade and restore with the candidate image
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/test-upgrade.sh
