@@ -17,19 +17,24 @@ import (
 const ownerLogin = `{"username":"Owner","password":"waystone test pass"}`
 
 type browser struct {
-	t       *testing.T
-	app     http.Handler
-	cookies map[string]*http.Cookie
-	bearer  string
+	t          *testing.T
+	app        http.Handler
+	service    *Service
+	remoteAddr string
+	cookies    map[string]*http.Cookie
+	bearer     string
 }
 
 func (b browser) fresh() browser {
-	return browser{t: b.t, app: b.app, cookies: map[string]*http.Cookie{}}
+	return browser{t: b.t, app: b.app, service: b.service, cookies: map[string]*http.Cookie{}}
 }
 
 func (b browser) call(method, path, body string, want int) *httptest.ResponseRecorder {
 	b.t.Helper()
 	req := httptest.NewRequestWithContext(b.t.Context(), method, path, strings.NewReader(body))
+	if b.remoteAddr != "" {
+		req.RemoteAddr = b.remoteAddr
+	}
 	if b.bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+b.bearer)
 	}
@@ -67,7 +72,7 @@ func (b browser) session() Session {
 
 func cleanEnv(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{"WAYSTONE_SETUP_KEY", "WAYSTONE_OIDC_ISSUER", "WAYSTONE_OIDC_CLIENT_ID", "WAYSTONE_OIDC_CLIENT_SECRET"} {
+	for _, k := range []string{"WAYSTONE_TRUSTED_PROXIES", "WAYSTONE_SETUP_KEY", "WAYSTONE_OIDC_ISSUER", "WAYSTONE_OIDC_CLIENT_ID", "WAYSTONE_OIDC_CLIENT_SECRET"} {
 		t.Setenv(k, "")
 	}
 }
@@ -102,7 +107,7 @@ func newBrowser(t *testing.T, db *sql.DB) browser {
 	}
 	router := chi.NewRouter()
 	service.Routes(router)
-	return browser{t: t, app: router}.fresh()
+	return browser{t: t, app: router, service: service}.fresh()
 }
 
 func TestConcurrentSetup(t *testing.T) {

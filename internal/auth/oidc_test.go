@@ -133,6 +133,13 @@ func TestOIDC(t *testing.T) {
 		t.Fatal("OIDC subject changed on rename")
 	}
 	token := decode[map[string]string](t, b.call("POST", "/api/tokens", `{"name":"SSO"}`, 201))["token"]
+	b.service.oidc.starts = newThrottle(0, 1)
+	b.service.oidc.starts.allow("192.0.2.2", time.Time{})
+	limited := b.fresh()
+	limited.remoteAddr = "192.0.2.2:1234"
+	limited.call("GET", "/auth/oidc", "", 303)
+	b.call("GET", "/auth/oidc", "", 302)
+
 	cleanEnv(t)
 	local := newBrowser(t, db)
 	local.cookies = b.cookies

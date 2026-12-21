@@ -5,9 +5,11 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/alexedwards/argon2id"
@@ -27,7 +29,7 @@ var hashParams = &argon2id.Params{
 	Memory: 19 * 1024, Iterations: 2, Parallelism: 1, SaltLength: 16, KeyLength: 32,
 }
 
-func (c credentials) hash(w http.ResponseWriter) (string, bool) {
+func (s *Service) hash(w http.ResponseWriter, c credentials) (string, bool) {
 	if !localName.MatchString(c.Username) {
 		httpjson.Error(w, 400, "Use 1–64 letters, digits, dots, underscores, @ or hyphens for the username")
 		return "", false
@@ -36,6 +38,10 @@ func (c credentials) hash(w http.ResponseWriter) (string, bool) {
 		httpjson.Error(w, 400, "Use at least 12 characters and at most 1024 bytes for the password")
 		return "", false
 	}
+	if !s.beginHash(w) {
+		return "", false
+	}
+	defer s.endHash()
 	hash, err := argon2id.CreateHash(c.Password, hashParams)
 	if err != nil {
 		failure(w, err)
@@ -45,6 +51,10 @@ func (c credentials) hash(w http.ResponseWriter) (string, bool) {
 }
 
 func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
+	if !s.setups.allow(s.proxies.client(r), time.Now()) {
+		retryLater(w)
+		return
+	}
 	var in struct {
 		credentials
 		Open      bool   `json:"open"`
@@ -72,7 +82,7 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 	if in.Open {
 		in.Username = "Owner"
 	} else {
-		passwordHash, ok := in.hash(w)
+		passwordHash, ok := s.hash(w, in.credentials)
 		if !ok {
 			return
 		}
@@ -106,22 +116,42 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
+	slog.Info("authentication changed", "action", "setup", "actor", id, "open", in.Open, "anonymous", in.Anonymous)
 	w.WriteHeader(204)
 }
 
+func invalidCredentials(w http.ResponseWriter) {
+	slog.Warn("local sign-in failed", "stage", "credentials")
+	httpjson.Error(w, 401, "Incorrect username or password")
+}
+
 func (s *Service) login(w http.ResponseWriter, r *http.Request) {
+	if !s.logins.allow(s.proxies.client(r), time.Now()) {
+		retryLater(w)
+		return
+	}
 	var c credentials
 	if !httpjson.Read(w, r, &c) {
 		return
 	}
-	var id, hash string
-	if localName.MatchString(c.Username) && len(c.Password) <= 1024 {
+	var name, id, hash string
+	if localName.MatchString(c.Username) {
+		name = strings.ToLower(c.Username)
+	}
+	if !s.usernames.allow(name, time.Now()) {
+		retryLater(w)
+		return
+	}
+	if name != "" && len(c.Password) <= 1024 {
 		err := s.db.QueryRowContext(r.Context(), `SELECT id, password_hash FROM users
-			WHERE LOWER(username) = $1 AND password_hash IS NOT NULL`, strings.ToLower(c.Username)).Scan(&id, &hash)
+			WHERE LOWER(username) = $1 AND password_hash IS NOT NULL`, name).Scan(&id, &hash)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			failure(w, err)
 			return
 		}
+	}
+	if !s.beginHash(w) {
+		return
 	}
 	// Keep password checks expensive for unknown usernames too.
 	var ok bool
@@ -131,12 +161,13 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	} else {
 		ok, err = argon2id.ComparePasswordAndHash(c.Password, hash)
 	}
+	s.endHash()
 	if err != nil {
 		failure(w, err)
 		return
 	}
 	if !ok {
-		httpjson.Error(w, 401, "Incorrect username or password")
+		invalidCredentials(w)
 		return
 	}
 	tx, err := s.db.BeginTx(r.Context(), nil)
@@ -149,7 +180,7 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	err = tx.QueryRowContext(r.Context(), `UPDATE users SET admin = admin
 		WHERE id = $1 AND password_hash = $2 RETURNING id`, id, hash).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
-		httpjson.Error(w, 401, "Incorrect username or password")
+		invalidCredentials(w)
 		return
 	}
 	if err == nil {
@@ -181,7 +212,11 @@ func (s *Service) password(w http.ResponseWriter, r *http.Request, session Sessi
 		failure(w, err)
 		return
 	}
+	if !s.beginHash(w) {
+		return
+	}
 	ok, err := argon2id.ComparePasswordAndHash(in.Current, old)
+	s.endHash()
 	if err != nil {
 		failure(w, err)
 		return
@@ -190,7 +225,7 @@ func (s *Service) password(w http.ResponseWriter, r *http.Request, session Sessi
 		httpjson.Error(w, 403, "Incorrect current password")
 		return
 	}
-	hash, ok := (credentials{session.User.Username, in.Password}).hash(w)
+	hash, ok := s.hash(w, credentials{session.User.Username, in.Password})
 	if !ok {
 		return
 	}
@@ -216,6 +251,7 @@ func (s *Service) password(w http.ResponseWriter, r *http.Request, session Sessi
 		failure(w, err)
 		return
 	}
+	slog.Info("authentication changed", "action", "password", "actor", id)
 	w.WriteHeader(204)
 }
 
@@ -237,6 +273,7 @@ func (s *Service) settings(w http.ResponseWriter, r *http.Request, session Sessi
 			failure(w, err)
 			return
 		}
+		slog.Info("authentication changed", "action", "settings", "actor", session.User.ID, "open", session.Open, "anonymous", *in.Anonymous)
 		w.WriteHeader(204)
 		return
 	}
@@ -244,7 +281,7 @@ func (s *Service) settings(w http.ResponseWriter, r *http.Request, session Sessi
 		httpjson.Error(w, 400, "Authentication is already enabled")
 		return
 	}
-	hash, ok := in.hash(w)
+	hash, ok := s.hash(w, in.credentials)
 	if !ok {
 		return
 	}
@@ -274,6 +311,7 @@ func (s *Service) settings(w http.ResponseWriter, r *http.Request, session Sessi
 		failure(w, err)
 		return
 	}
+	slog.Info("authentication changed", "action", "settings", "actor", id, "open", false, "anonymous", *in.Anonymous)
 	w.WriteHeader(204)
 }
 
@@ -312,7 +350,7 @@ func (s *Service) addUser(w http.ResponseWriter, r *http.Request, session Sessio
 	if !httpjson.Read(w, r, &in) {
 		return
 	}
-	hash, ok := in.hash(w)
+	hash, ok := s.hash(w, in.credentials)
 	if !ok {
 		return
 	}
@@ -327,6 +365,7 @@ func (s *Service) addUser(w http.ResponseWriter, r *http.Request, session Sessio
 		failure(w, err)
 		return
 	}
+	slog.Info("authentication changed", "action", "user.create", "actor", session.User.ID, "target", user.ID, "admin", user.Admin)
 	httpjson.Write(w, 201, user)
 }
 
@@ -346,5 +385,6 @@ func (s *Service) deleteUser(w http.ResponseWriter, r *http.Request, session Ses
 		failure(w, err)
 		return
 	}
+	slog.Info("authentication changed", "action", "user.delete", "actor", session.User.ID, "target", id)
 	w.WriteHeader(204)
 }

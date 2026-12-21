@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"golang.org/x/time/rate"
 
 	"github.com/bochlab/waystone/internal/httpjson"
 )
@@ -63,21 +62,34 @@ type Session struct {
 }
 
 type Service struct {
-	db       *sql.DB
-	secure   bool
-	setupKey string
-	oidc     oidcConfig
-	logins   *rate.Limiter
-	hashes   chan struct{}
+	db        *sql.DB
+	secure    bool
+	setupKey  string
+	oidc      oidcConfig
+	proxies   trustedProxies
+	setups    *throttle
+	logins    *throttle
+	usernames *throttle
+	hashes    chan struct{}
 }
 
 var ErrUnauthorized = errors.New("invalid API token")
 
 func New(ctx context.Context, db *sql.DB, baseURL string) (*Service, error) {
+	proxies, err := parseProxies(os.Getenv("WAYSTONE_TRUSTED_PROXIES"))
+	if err != nil {
+		return nil, err
+	}
 	s := &Service{
-		db: db, setupKey: os.Getenv("WAYSTONE_SETUP_KEY"),
-		secure: strings.HasPrefix(strings.ToLower(baseURL), "https://"),
-		logins: rate.NewLimiter(1, 12), hashes: make(chan struct{}, 2),
+		db:       db,
+		setupKey: os.Getenv("WAYSTONE_SETUP_KEY"),
+		secure:   strings.HasPrefix(strings.ToLower(baseURL), "https://"),
+		proxies:  proxies,
+		setups:   newThrottle(1, 12),
+		// Give shared addresses more headroom than any one account.
+		logins:    newThrottle(2, 24),
+		usernames: newThrottle(0.5, 6),
+		hashes:    make(chan struct{}, 2),
 	}
 	if err := s.oidc.configure(baseURL); err != nil {
 		return nil, err
@@ -93,13 +105,13 @@ func New(ctx context.Context, db *sql.DB, baseURL string) (*Service, error) {
 
 func (s *Service) Routes(r chi.Router) {
 	r.Get("/api/session", s.session)
-	r.Post("/api/setup", s.limit(s.setup))
-	r.Post("/api/login", s.limit(s.login))
+	r.Post("/api/setup", s.setup)
+	r.Post("/api/login", s.login)
 	r.Post("/api/logout", s.logout)
-	r.Put("/api/password", s.limit(s.browser(false, s.password)))
-	r.Put("/api/settings", s.limit(s.browser(true, s.settings)))
+	r.Put("/api/password", s.browser(false, perAccount(s.password)))
+	r.Put("/api/settings", s.browser(true, perAccount(s.settings)))
 	r.Get("/api/users", s.browser(true, s.users))
-	r.Post("/api/users", s.limit(s.browser(true, s.addUser)))
+	r.Post("/api/users", s.browser(true, perAccount(s.addUser)))
 	r.Delete("/api/users/{id}", s.browser(true, s.deleteUser))
 	r.Get("/api/tokens", s.browser(false, s.tokens))
 	r.Post("/api/tokens", s.browser(false, s.addToken))
@@ -117,24 +129,7 @@ func failure(w http.ResponseWriter, err error) {
 	httpjson.Error(w, 500, "Account operation failed")
 }
 
-// Cap both sustained sign-in attempts and simultaneous Argon2 memory use.
-func (s *Service) limit(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if s.logins.Allow() {
-			select {
-			case s.hashes <- struct{}{}:
-				defer func() { <-s.hashes }()
-				next(w, r)
-				return
-			default:
-			}
-		}
-		w.Header().Set("Retry-After", "2")
-		httpjson.Error(w, 429, "Too many requests. Try again in a moment.")
-	}
-}
-
-func (s *Service) browser(admin bool, handle func(http.ResponseWriter, *http.Request, Session)) http.HandlerFunc {
+func (s *Service) browser(admin bool, handle accountHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "" {
 			httpjson.Error(w, 403, "Use a browser session to manage accounts")

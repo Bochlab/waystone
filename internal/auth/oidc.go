@@ -19,13 +19,12 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
-	"golang.org/x/time/rate"
 )
 
 type oidcConfig struct {
 	issuer   string
 	client   oauth2.Config
-	starts   *rate.Limiter
+	starts   *throttle
 	mu       sync.Mutex
 	verifier *oidc.IDTokenVerifier
 }
@@ -59,7 +58,7 @@ func (o *oidcConfig) configure(baseURL string) error {
 		ClientID: id, ClientSecret: secret, RedirectURL: strings.TrimSuffix(baseURL, "/") + "/auth/callback",
 		Scopes: []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail},
 	}
-	o.starts = rate.NewLimiter(1, 12)
+	o.starts = newThrottle(2, 24)
 	return nil
 }
 
@@ -121,7 +120,7 @@ func (s *Service) startOIDC(w http.ResponseWriter, r *http.Request) {
 		oidcError(w, r, "configuration")
 		return
 	}
-	if !s.oidc.starts.Allow() {
+	if !s.oidc.starts.allow(s.proxies.client(r), time.Now()) {
 		oidcError(w, r, "rate limit")
 		return
 	}
@@ -209,13 +208,17 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 	// Display names and email addresses are never account identifiers.
+	freshID := rand.Text()
 	var id string
 	err = tx.QueryRowContext(ctx, `INSERT INTO users(id,username,admin,issuer,subject)
 		VALUES($1,$2,FALSE,$3,$4) ON CONFLICT (issuer,subject) DO UPDATE SET username = excluded.username
-		RETURNING id`, rand.Text(), name, s.oidc.issuer, idToken.Subject).Scan(&id)
+		RETURNING id`, freshID, name, s.oidc.issuer, idToken.Subject).Scan(&id)
 	if err != nil || s.signIn(w, r, tx, id) != nil {
 		oidcError(w, r, "account storage")
 		return
+	}
+	if id == freshID {
+		slog.Info("authentication changed", "action", "user.provision", "actor", id)
 	}
 	next, _ := base64.RawURLEncoding.DecodeString(flow[2])
 	http.Redirect(w, r, nextPath(string(next)), http.StatusSeeOther)

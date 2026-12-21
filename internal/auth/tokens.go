@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -89,6 +90,7 @@ func (s *Service) addToken(w http.ResponseWriter, r *http.Request, session Sessi
 		failure(w, err)
 		return
 	}
+	slog.Info("authentication changed", "action", "token.create", "actor", session.User.ID)
 	httpjson.Write(w, 201, map[string]string{"token": token})
 }
 
@@ -104,5 +106,6 @@ func (s *Service) deleteToken(w http.ResponseWriter, r *http.Request, session Se
 		failure(w, err)
 		return
 	}
+	slog.Info("authentication changed", "action", "token.revoke", "actor", session.User.ID)
 	w.WriteHeader(204)
 }
