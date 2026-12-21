@@ -18,7 +18,7 @@ type DiscoveredShortcut struct {
 
 func (s Store) DiscoveredCount(ctx context.Context, source string) (int, error) {
 	var count int
-	err := s.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM shortcuts WHERE source=$1 AND NOT stale", source).Scan(&count)
+	err := s.DB.Read.QueryRowContext(ctx, "SELECT COUNT(*) FROM shortcuts WHERE source=$1 AND NOT stale", source).Scan(&count)
 	return count, err
 }
 
@@ -40,7 +40,7 @@ func (s Store) SyncDiscovered(ctx context.Context, source string, items []Discov
 
 func (s Store) applyDiscovery(ctx context.Context, source string, wanted map[string]Shortcut, skipped int) (int, error) {
 	// A concurrent change must not split the shortcut and keyword mappings.
-	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	tx, err := s.DB.Write.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
 	if err != nil {
 		return 0, err
 	}

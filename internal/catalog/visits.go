@@ -22,14 +22,6 @@ type visits struct {
 	warnings *rate.Limiter
 }
 
-func NewStore(db *sql.DB) Store {
-	return Store{
-		DB:        db,
-		visits:    &visits{warnings: rate.NewLimiter(rate.Every(time.Minute), 1)},
-		revisions: &revisions{tokens: make(map[string]string)},
-	}
-}
-
 // WaitForVisits drains accounting after requests stop, before closing the database.
 func (s Store) WaitForVisits() { s.visits.worker.Wait() }
 

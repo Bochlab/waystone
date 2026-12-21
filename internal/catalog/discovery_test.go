@@ -19,7 +19,7 @@ func TestDiscoveryDuringVisit(t *testing.T) {
 	items := []DiscoveredShortcut{{Key: "one", Shortcut: Shortcut{Keyword: "photos", Name: "Photos", URL: "https://photos.example.org"}}}
 	_, err := s.SyncDiscovered(ctx, "docker", items)
 	check(t, err)
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := s.DB.Write.BeginTx(ctx, nil)
 	check(t, err)
 	defer tx.Rollback()
 	_, err = tx.ExecContext(ctx, "UPDATE shortcuts SET uses=uses+1 WHERE source='docker'")
@@ -181,16 +181,16 @@ func TestDiscoveryRejectsAmbiguity(t *testing.T) {
 	}
 	sync()
 	var before, after int
-	check(t, s.DB.QueryRow("SELECT total_changes()").Scan(&before))
+	check(t, s.DB.Write.QueryRow("SELECT total_changes()").Scan(&before))
 	sync()
-	check(t, s.DB.QueryRow("SELECT total_changes()").Scan(&after))
+	check(t, s.DB.Write.QueryRow("SELECT total_changes()").Scan(&after))
 	if before != after {
 		t.Fatal("identical snapshot caused database writes")
 	}
 	items[6].Shortcut.Keyword, items[7].Shortcut.Keyword = "two", "one"
 	sync()
 	// A failed write after retiring a mapping must leave the old snapshot intact.
-	_, err = s.DB.Exec(`CREATE TRIGGER fail_insert BEFORE INSERT ON keywords BEGIN SELECT RAISE(ABORT, 'test'); END`)
+	_, err = s.DB.Write.Exec(`CREATE TRIGGER fail_insert BEFORE INSERT ON keywords BEGIN SELECT RAISE(ABORT, 'test'); END`)
 	check(t, err)
 	if _, err = s.SyncDiscovered(ctx, "docker", []DiscoveredShortcut{item("g", "three", url)}); err == nil {
 		t.Fatal("expected insert failure")
@@ -229,7 +229,7 @@ func exerciseMigration(t *testing.T, postgres bool) {
  VALUES('old','go','nas','Storage','https://nas.example.com','[]','','[]',7)`)
 	check(t, err)
 	check(t, migrate(ctx, db))
-	items, err := NewStore(db).ShortcutsPage(ctx, guest, "", MaxPageSize, 0)
+	items, err := NewStore(&Database{Read: db, Write: db}).ShortcutsPage(ctx, guest, "", MaxPageSize, 0)
 	check(t, err)
 	if len(items) != 1 || items[0].Source != "" || items[0].Stale || items[0].Uses != 7 {
 		t.Fatal(items)

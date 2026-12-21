@@ -67,7 +67,7 @@ func run() error {
 		return err
 	}
 	defer db.Close()
-	accounts, err := auth.New(ctx, db, base)
+	accounts, err := auth.New(ctx, db.Read, db.Write, base)
 	if err != nil {
 		return err
 	}
@@ -159,7 +159,7 @@ func recoverOwner(dir string) error {
 	if !bytes.Equal(password, confirm) {
 		return errors.New("passwords do not match")
 	}
-	if err = auth.RecoverOwner(ctx, db, string(password)); err != nil {
+	if err = auth.RecoverOwner(ctx, db.Write, string(password)); err != nil {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, "Owner password reset. Sign in again and replace any needed owner tokens.")

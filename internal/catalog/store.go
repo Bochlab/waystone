@@ -10,14 +10,24 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/bochlab/waystone/internal/auth"
+	"golang.org/x/time/rate"
 )
 
 type Store struct {
-	DB        *sql.DB
+	DB        *Database
 	visits    *visits
 	revisions *revisions
+}
+
+func NewStore(db *Database) Store {
+	return Store{
+		DB:        db,
+		visits:    &visits{warnings: rate.NewLimiter(rate.Every(time.Minute), 1)},
+		revisions: &revisions{tokens: make(map[string]string)},
+	}
 }
 
 // Only opaque refresh tokens live here. Evicting one costs a full dashboard
@@ -58,7 +68,7 @@ type reader interface {
 }
 
 func (s Store) transaction(ctx context.Context, scope string, fn func(*sql.Tx) error) error {
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := s.DB.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -94,7 +104,7 @@ func providers(ctx context.Context, db reader) ([]Provider, error) {
 	return result, rows.Err()
 }
 
-func (s Store) Providers(ctx context.Context) ([]Provider, error) { return providers(ctx, s.DB) }
+func (s Store) Providers(ctx context.Context) ([]Provider, error) { return providers(ctx, s.DB.Read) }
 
 func (s Store) SaveProvider(ctx context.Context, user auth.User, id string, p Provider) (Provider, error) {
 	if !user.Admin {
@@ -139,13 +149,13 @@ func (s Store) DeleteProvider(ctx context.Context, user auth.User, id string) er
 	if id == "go" {
 		return invalid("The default provider cannot be deleted.")
 	}
-	result, err := s.DB.ExecContext(ctx, `DELETE FROM providers WHERE id=$1 AND NOT EXISTS (SELECT 1 FROM shortcuts WHERE provider=providers.key)`, id)
+	result, err := s.DB.Write.ExecContext(ctx, `DELETE FROM providers WHERE id=$1 AND NOT EXISTS (SELECT 1 FROM shortcuts WHERE provider=providers.key)`, id)
 	if err != nil {
 		return err
 	}
 	if n, _ := result.RowsAffected(); n == 0 {
 		var exists bool
-		if err = s.DB.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM providers WHERE id=$1)", id).Scan(&exists); err != nil {
+		if err = s.DB.Read.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM providers WHERE id=$1)", id).Scan(&exists); err != nil {
 			return err
 		}
 		if !exists {
@@ -205,7 +215,7 @@ func (s Store) shortcutsPage(ctx context.Context, user auth.User, query string, 
 		// row-valued subquery only seeks by provider, often the entire directory.
 		var provider, keyword string
 		var shared bool
-		err := s.DB.QueryRowContext(ctx, `SELECT provider,keyword,owner IS NULL FROM shortcuts
+		err := s.DB.Read.QueryRowContext(ctx, `SELECT provider,keyword,owner IS NULL FROM shortcuts
  WHERE id=$1 AND (owner IS NULL OR owner=$2)`, after, user.ID).Scan(&provider, &keyword, &shared)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, &Problem{409, "Directory changed. Reload the page."}
@@ -226,7 +236,7 @@ func (s Store) shortcutsPage(ctx context.Context, user auth.User, query string, 
 		args = append(args, limit, offset)
 		offset = 0
 	}
-	rows, err := s.DB.QueryContext(ctx, sqlText, args...)
+	rows, err := s.DB.Read.QueryContext(ctx, sqlText, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -387,7 +397,7 @@ func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, it
 
 func (s Store) DeleteShortcut(ctx context.Context, user auth.User, id string) error {
 	var scope string
-	err := s.DB.QueryRowContext(ctx, `DELETE FROM shortcuts WHERE id=$1 AND (source='' OR stale)
+	err := s.DB.Write.QueryRowContext(ctx, `DELETE FROM shortcuts WHERE id=$1 AND (source='' OR stale)
  AND (owner=$2 OR (owner IS NULL AND $3)) RETURNING COALESCE(owner,'')`, id, user.ID, user.Admin).Scan(&scope)
 	if errors.Is(err, sql.ErrNoRows) {
 		return missing

@@ -14,7 +14,7 @@ import (
 func (s server) ready(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	return s.store.DB.PingContext(ctx) == nil
+	return s.store.DB.Read.PingContext(ctx) == nil
 }
 
 var releaseVersion = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$`)

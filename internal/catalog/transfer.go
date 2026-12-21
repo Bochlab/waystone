@@ -30,7 +30,7 @@ type Counts struct {
 func (s Store) Export(ctx context.Context, user auth.User) (Export, error) {
 	result := Export{Version: 1, Providers: []Provider{}, Shortcuts: []Shortcut{}}
 	// A concurrent rename must not split providers and shortcuts across revisions.
-	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	tx, err := s.DB.Read.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
 		return result, err
 	}
@@ -199,7 +199,7 @@ func (s Store) PreviewImport(ctx context.Context, user auth.User, data string) (
 	if err != nil {
 		return counts, err
 	}
-	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	tx, err := s.DB.Read.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
 		return counts, err
 	}

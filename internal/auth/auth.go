@@ -75,26 +75,26 @@ type Session struct {
 }
 
 type Service struct {
-	db        *sql.DB
-	secure    bool
-	setupKey  string
-	oidc      oidcConfig
-	proxies   trustedProxies
-	setups    *throttle
-	logins    *throttle
-	usernames *throttle
-	hashes    chan struct{}
+	read, write *sql.DB
+	secure      bool
+	setupKey    string
+	oidc        oidcConfig
+	proxies     trustedProxies
+	setups      *throttle
+	logins      *throttle
+	usernames   *throttle
+	hashes      chan struct{}
 }
 
 var ErrUnauthorized = errors.New("invalid API token")
 
-func New(ctx context.Context, db *sql.DB, baseURL string) (*Service, error) {
+func New(ctx context.Context, read, write *sql.DB, baseURL string) (*Service, error) {
 	proxies, err := parseProxies(os.Getenv("WAYSTONE_TRUSTED_PROXIES"))
 	if err != nil {
 		return nil, err
 	}
 	s := &Service{
-		db:       db,
+		read: read, write: write,
 		setupKey: os.Getenv("WAYSTONE_SETUP_KEY"),
 		secure:   strings.HasPrefix(strings.ToLower(baseURL), "https://"),
 		proxies:  proxies,
@@ -109,7 +109,7 @@ func New(ctx context.Context, db *sql.DB, baseURL string) (*Service, error) {
 	}
 	// Sweep credentials left over from previous runs, including pending sign-ins.
 	for _, q := range []string{"DELETE FROM sessions WHERE expires <= $1", "DELETE FROM oidc_flows WHERE expires <= $1"} {
-		if _, err := db.ExecContext(ctx, q, time.Now().Unix()); err != nil {
+		if _, err := write.ExecContext(ctx, q, time.Now().Unix()); err != nil {
 			return nil, err
 		}
 	}
@@ -185,7 +185,7 @@ func (s *Service) Bearer(r *http.Request) (*User, error) {
 	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || !strings.HasPrefix(parts[1], "ws_") {
 		return nil, ErrUnauthorized
 	}
-	u, err := findUser(s.db.QueryRowContext(r.Context(), `SELECT `+userFields+`
+	u, err := findUser(s.read.QueryRowContext(r.Context(), `SELECT `+userFields+`
 		FROM users u JOIN api_tokens t ON t.user_id = u.id
 		WHERE t.digest = $1 AND NOT u.suspended AND (u.issuer IS NULL OR u.issuer = $2)`, digest(parts[1]), s.oidc.issuer))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -202,7 +202,7 @@ func (s *Service) Session(r *http.Request) (Session, error) {
 	}
 	var user User
 	// Read settings and the current identity together on every request, including redirects.
-	err := s.db.QueryRowContext(r.Context(), `SELECT a.anonymous, owner.password_hash IS NULL,
+	err := s.read.QueryRowContext(r.Context(), `SELECT a.anonymous, owner.password_hash IS NULL,
 		COALESCE(u.id,''), COALESCE(u.username,''), COALESCE(u.admin,FALSE),
 		u.password_hash IS NOT NULL, COALESCE(u.id=a.owner,FALSE)
 		FROM auth_settings a JOIN users owner ON a.owner=owner.id
@@ -282,7 +282,7 @@ func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c, err := r.Cookie(s.cookieName(r, "waystone")); err == nil {
-		if _, err := s.db.ExecContext(r.Context(), "DELETE FROM sessions WHERE digest = $1", digest(c.Value)); err != nil {
+		if _, err := s.write.ExecContext(r.Context(), "DELETE FROM sessions WHERE digest = $1", digest(c.Value)); err != nil {
 			failure(w, err)
 			return
 		}

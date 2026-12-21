@@ -188,16 +188,16 @@ func TestOIDCConfig(t *testing.T) {
 	cleanEnv(t)
 	db := testDB(t)
 	t.Setenv("WAYSTONE_OIDC_ISSUER", "https://issuer.example/")
-	if _, err := New(t.Context(), db, "https://go.example.com"); err == nil {
+	if _, err := New(t.Context(), db, db, "https://go.example.com"); err == nil {
 		t.Fatal("accepted partial configuration")
 	}
 	t.Setenv("WAYSTONE_OIDC_CLIENT_ID", "example")
 	t.Setenv("WAYSTONE_OIDC_CLIENT_SECRET", "example")
-	if _, err := New(t.Context(), db, "http://go.example.com"); err == nil {
+	if _, err := New(t.Context(), db, db, "http://go.example.com"); err == nil {
 		t.Fatal("allowed remote HTTP callback")
 	}
 	t.Setenv("WAYSTONE_OIDC_ISSUER", "http://issuer.example/")
-	if _, err := New(t.Context(), db, "https://go.example.com"); err == nil {
+	if _, err := New(t.Context(), db, db, "https://go.example.com"); err == nil {
 		t.Fatal("allowed remote HTTP issuer")
 	}
 }

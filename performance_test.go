@@ -61,7 +61,7 @@ func profile(t *testing.T, dsn string, n int) {
 	db, err := catalog.Open(ctx, t.TempDir(), dsn)
 	check(err)
 	defer db.Close()
-	accounts, err := auth.New(ctx, db, "")
+	accounts, err := auth.New(ctx, db.Read, db.Write, "")
 	check(err)
 	store := catalog.NewStore(db)
 	defer store.WaitForVisits()
@@ -95,7 +95,7 @@ func profile(t *testing.T, dsn string, n int) {
 	}
 	cookie := res.Cookies()[0]
 	var id string
-	check(db.QueryRow("SELECT owner FROM auth_settings").Scan(&id))
+	check(db.Read.QueryRow("SELECT owner FROM auth_settings").Scan(&id))
 	user := auth.User{ID: id, Admin: true}
 	for _, item := range []catalog.Shortcut{
 		{Keyword: "photos", URL: dest.URL + "/shared", Aliases: []string{"pics"}},
@@ -108,11 +108,11 @@ func profile(t *testing.T, dsn string, n int) {
 		_, err = store.SaveShortcut(ctx, user, "", item)
 		check(err)
 	}
-	_, err = db.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<$1)
+	_, err = db.Write.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<$1)
  INSERT INTO shortcuts(id,provider,keyword,name,url,aliases,category,tags)
  SELECT 'item'||n,'go','item'||n,'Service '||n,'https://example.org/'||n,'[]','Lab','["test"]' FROM seq`, n-5)
 	check(err)
-	_, err = db.Exec(`INSERT INTO keywords(provider,keyword,scope,shortcut) SELECT 'go',keyword,'',id FROM shortcuts WHERE id LIKE 'item%'`)
+	_, err = db.Write.Exec(`INSERT INTO keywords(provider,keyword,scope,shortcut) SELECT 'go',keyword,'',id FROM shortcuts WHERE id LIKE 'item%'`)
 	check(err)
 
 	if os.Getenv("WAYSTONE_PROFILE") == "browser" {
@@ -147,8 +147,8 @@ func profile(t *testing.T, dsn string, n int) {
 				for i := j; i < count; i += workers {
 					if name == "cold" {
 						client.CloseIdleConnections()
-						db.SetMaxIdleConns(0)
-						db.SetMaxIdleConns(stats.MaxOpenConnections)
+						db.Read.SetMaxIdleConns(0)
+						db.Read.SetMaxIdleConns(db.Read.Stats().MaxOpenConnections)
 					}
 					req, err := http.NewRequest("GET", ts.URL+path, nil)
 					if err != nil {
@@ -211,33 +211,46 @@ func profile(t *testing.T, dsn string, n int) {
 	run("miss", "/s/go?q=phots", "", 100, 1)
 	run("suggest", "/api/resolve?provider=go&q=phots", "", 10, 1)
 
-	stop := make(chan struct{})
-	var background sync.WaitGroup
-	defer func() { close(stop); background.Wait() }()
-	background.Go(func() {
-		for i := 0; ; i++ {
-			select {
-			case <-stop:
-				return
-			default:
-			}
-			if err := store.Favorite(ctx, user, "item1", i%2 == 0); err != nil {
-				t.Error(err)
-				return
-			}
-			_, err := store.SyncDiscovered(ctx, "docker", []catalog.DiscoveredShortcut{{Key: "service", Shortcut: catalog.Shortcut{Keyword: "service", Name: "Service", URL: fmt.Sprintf("https://example.org/%d", i)}}})
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			time.Sleep(5 * time.Millisecond)
+	withWriters := func(name string, writers int, delay time.Duration) {
+		stop := make(chan struct{})
+		var background sync.WaitGroup
+		defer func() { close(stop); background.Wait() }()
+		for j := range writers {
+			background.Go(func() {
+				id := fmt.Sprintf("item%d", j+1)
+				for i := 0; ; i++ {
+					select {
+					case <-stop:
+						return
+					default:
+					}
+					if err := store.Favorite(ctx, user, id, i%2 == 0); err != nil {
+						t.Error(err)
+						return
+					}
+					if name == "mixed" {
+						_, err := store.SyncDiscovered(ctx, "docker", []catalog.DiscoveredShortcut{{Key: "service", Shortcut: catalog.Shortcut{Keyword: "service", Name: "Service", URL: fmt.Sprintf("https://example.org/%d", i)}}})
+						if err != nil {
+							t.Error(err)
+							return
+						}
+					}
+					time.Sleep(delay)
+				}
+			})
 		}
-	})
-	run("mixed", hit, "/shared", 1000, 8)
+		run(name, hit, "/shared", 1000, 8)
+	}
+	withWriters("mixed", 1, 5*time.Millisecond)
+	want := 3030
+	if n == 10000 {
+		withWriters("writes8", 8, time.Millisecond)
+		want += 1000
+	}
 	store.WaitForVisits()
 	var provider, shortcuts int
-	check(db.QueryRow("SELECT uses,(SELECT sum(uses) FROM shortcuts) FROM providers WHERE id='go'").Scan(&provider, &shortcuts))
-	if provider != 3030 || shortcuts != provider {
+	check(db.Read.QueryRow("SELECT uses,(SELECT sum(uses) FROM shortcuts) FROM providers WHERE id='go'").Scan(&provider, &shortcuts))
+	if provider != want || shortcuts != provider {
 		t.Fatalf("lost visits: provider=%d shortcuts=%d", provider, shortcuts)
 	}
 }

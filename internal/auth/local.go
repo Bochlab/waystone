@@ -96,7 +96,7 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 		}
 		hash = &passwordHash
 	}
-	tx, err := s.db.BeginTx(r.Context(), nil)
+	tx, err := s.write.BeginTx(r.Context(), nil)
 	if err != nil {
 		failure(w, err)
 		return
@@ -151,7 +151,7 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if name != "" && len(c.Password) <= 1024 {
-		err := s.db.QueryRowContext(r.Context(), `SELECT id, password_hash FROM users
+		err := s.read.QueryRowContext(r.Context(), `SELECT id, password_hash FROM users
 			WHERE `+localUsernameKey+` = $1 AND password_hash IS NOT NULL AND NOT suspended`, name).Scan(&id, &hash)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			failure(w, err)
@@ -178,7 +178,7 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 		invalidCredentials(w)
 		return
 	}
-	tx, err := s.db.BeginTx(r.Context(), nil)
+	tx, err := s.write.BeginTx(r.Context(), nil)
 	if err != nil {
 		failure(w, err)
 		return
@@ -215,7 +215,7 @@ func (s *Service) password(w http.ResponseWriter, r *http.Request, session Sessi
 	}
 	id := session.User.ID
 	var old string
-	err := s.db.QueryRowContext(r.Context(), "SELECT password_hash FROM users WHERE id = $1", id).Scan(&old)
+	err := s.read.QueryRowContext(r.Context(), "SELECT password_hash FROM users WHERE id = $1", id).Scan(&old)
 	if err != nil {
 		failure(w, err)
 		return
@@ -237,7 +237,7 @@ func (s *Service) password(w http.ResponseWriter, r *http.Request, session Sessi
 	if !ok {
 		return
 	}
-	tx, err := s.db.BeginTx(r.Context(), nil)
+	tx, err := s.write.BeginTx(r.Context(), nil)
 	if err != nil {
 		failure(w, err)
 		return
@@ -276,7 +276,7 @@ func (s *Service) settings(w http.ResponseWriter, r *http.Request, session Sessi
 		return
 	}
 	if in.Username == "" && in.Password == "" {
-		_, err := s.db.ExecContext(r.Context(), "UPDATE auth_settings SET anonymous = $1 WHERE id = 1", *in.Anonymous)
+		_, err := s.write.ExecContext(r.Context(), "UPDATE auth_settings SET anonymous = $1 WHERE id = 1", *in.Anonymous)
 		if err != nil {
 			failure(w, err)
 			return
@@ -293,7 +293,7 @@ func (s *Service) settings(w http.ResponseWriter, r *http.Request, session Sessi
 	if !ok {
 		return
 	}
-	tx, err := s.db.BeginTx(r.Context(), nil)
+	tx, err := s.write.BeginTx(r.Context(), nil)
 	if err != nil {
 		failure(w, err)
 		return
@@ -324,7 +324,7 @@ func (s *Service) settings(w http.ResponseWriter, r *http.Request, session Sessi
 }
 
 func (s *Service) users(w http.ResponseWriter, r *http.Request, _ Session) {
-	rows, err := s.db.QueryContext(r.Context(), "SELECT "+userFields+",u.suspended FROM users u ORDER BY LOWER(u.username), u.id")
+	rows, err := s.read.QueryContext(r.Context(), "SELECT "+userFields+",u.suspended FROM users u ORDER BY LOWER(u.username), u.id")
 	if err != nil {
 		failure(w, err)
 		return
@@ -363,7 +363,7 @@ func (s *Service) addUser(w http.ResponseWriter, r *http.Request, session Sessio
 		return
 	}
 	user := User{ID: rand.Text(), Username: in.Username, Admin: in.Admin, Local: true}
-	err := s.db.QueryRowContext(r.Context(), `INSERT INTO users(id, username, password_hash, admin)
+	err := s.write.QueryRowContext(r.Context(), `INSERT INTO users(id, username, password_hash, admin)
 		VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id`, user.ID, user.Username, hash, user.Admin).Scan(&user.ID)
 	if errors.Is(err, sql.ErrNoRows) {
 		httpjson.Error(w, 409, "That username is already in use")
@@ -383,7 +383,7 @@ func (s *Service) deleteUser(w http.ResponseWriter, r *http.Request, session Ses
 		httpjson.Error(w, 403, "You cannot delete your own account")
 		return
 	}
-	err := s.db.QueryRowContext(r.Context(), `DELETE FROM users
+	err := s.write.QueryRowContext(r.Context(), `DELETE FROM users
 		WHERE id = $1 AND id <> (SELECT owner FROM auth_settings WHERE id = 1) RETURNING id`, id).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		httpjson.Error(w, 404, "User not found or protected owner")
@@ -451,7 +451,7 @@ func (s *Service) suspension(w http.ResponseWriter, r *http.Request, session Ses
 		httpjson.Error(w, 403, "You cannot suspend your own account")
 		return
 	}
-	tx, err := s.db.BeginTx(r.Context(), nil)
+	tx, err := s.write.BeginTx(r.Context(), nil)
 	if err != nil {
 		failure(w, err)
 		return

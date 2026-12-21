@@ -41,8 +41,8 @@ func testStore(t testing.TB, postgres bool) Store {
 	db, err := Open(t.Context(), t.TempDir(), dsn)
 	check(t, err)
 	t.Cleanup(func() { db.Close() })
-	check(t, migrate(t.Context(), db))
-	_, err = db.Exec("INSERT INTO users(id,username,admin) VALUES('adam','adam',TRUE),('eve','eve',FALSE)")
+	check(t, migrate(t.Context(), db.Write))
+	_, err = db.Write.Exec("INSERT INTO users(id,username,admin) VALUES('adam','adam',TRUE),('eve','eve',FALSE)")
 	check(t, err)
 	store := NewStore(db)
 	t.Cleanup(store.WaitForVisits)
@@ -203,10 +203,10 @@ func exercise(t *testing.T, postgres bool) {
 	}
 	check(t, s.DeleteShortcut(ctx, admin, other.ID))
 	check(t, s.DeleteProvider(ctx, admin, p.ID))
-	_, err = s.DB.Exec("DELETE FROM users WHERE id='eve'")
+	_, err = s.DB.Write.Exec("DELETE FROM users WHERE id='eve'")
 	check(t, err)
 	var n int
-	check(t, s.DB.QueryRow("SELECT count(*) FROM keywords WHERE scope='eve'").Scan(&n))
+	check(t, s.DB.Read.QueryRow("SELECT count(*) FROM keywords WHERE scope='eve'").Scan(&n))
 	if n != 0 {
 		t.Fatal("personal aliases survived deletion")
 	}
@@ -222,7 +222,7 @@ func renameDuring(t *testing.T, lock string, operation func(context.Context, Sto
 	check(t, err)
 	_, err = s.SaveShortcut(ctx, admin, "", Shortcut{Provider: p.Key, Keyword: "test", Name: "Test", URL: "https://app.example.com/"})
 	check(t, err)
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := s.DB.Write.BeginTx(ctx, nil)
 	check(t, err)
 	defer tx.Rollback()
 	_, err = tx.ExecContext(ctx, lock)

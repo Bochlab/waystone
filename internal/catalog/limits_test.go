@@ -22,7 +22,7 @@ func TestCatalogLimits(t *testing.T) {
 func exerciseQuota(t *testing.T, s Store) {
 	ctx := t.Context()
 	// Leave one slot on each account and include entries from before the cap.
-	_, err := s.DB.Exec(`WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<999)
+	_, err := s.DB.Write.Exec(`WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<999)
  INSERT INTO shortcuts(id,provider,keyword,name,url,aliases,category,tags,owner)
  SELECT id||n,'go','old'||n,'Old','https://old.example.org','[]','','[]',id FROM users CROSS JOIN seq`)
 	check(t, err)
@@ -74,7 +74,7 @@ func exerciseQuota(t *testing.T, s Store) {
 	status(t, err, 404)
 
 	// Simulate an older database that already exceeds the cap.
-	_, err = s.DB.Exec(`INSERT INTO shortcuts(id,provider,keyword,name,url,aliases,category,tags,owner)
+	_, err = s.DB.Write.Exec(`INSERT INTO shortcuts(id,provider,keyword,name,url,aliases,category,tags,owner)
  VALUES('legacy','go','legacy','Old','https://old.example.org','[]','','[]','adam')`)
 	check(t, err)
 	own.Name = "Edited"
@@ -125,7 +125,7 @@ func exercisePages(t *testing.T, s Store) {
 		}
 	}
 	// A stale discovered entry and its replacement can have identical sort keys.
-	_, err := s.DB.Exec(`INSERT INTO shortcuts(id,provider,keyword,name,url,aliases,category,tags,source,stale)
+	_, err := s.DB.Write.Exec(`INSERT INTO shortcuts(id,provider,keyword,name,url,aliases,category,tags,source,stale)
  VALUES ('z2','go','z','Old','https://old.example.org','[]','','[]','docker',TRUE),
         ('z1','go','z','Current','https://current.example.org','[]','','[]','',FALSE)`)
 	check(t, err)

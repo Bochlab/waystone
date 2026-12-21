@@ -60,8 +60,38 @@ var migrations = [][]string{
 	},
 }
 
+// SQLite serializes writers. Give WAL readers their own connections so a
+// burst of waiting writers cannot occupy the entire pool. PostgreSQL shares one.
+type Database struct {
+	Read, Write *sql.DB
+}
+
+func (db *Database) Close() error {
+	if db.Read == db.Write {
+		return db.Write.Close()
+	}
+	return errors.Join(db.Read.Close(), db.Write.Close())
+}
+
+func (db *Database) Stats() sql.DBStats {
+	s := db.Read.Stats()
+	if db.Read != db.Write {
+		w := db.Write.Stats()
+		s.MaxOpenConnections += w.MaxOpenConnections
+		s.OpenConnections += w.OpenConnections
+		s.InUse += w.InUse
+		s.Idle += w.Idle
+		s.WaitCount += w.WaitCount
+		s.WaitDuration += w.WaitDuration
+		s.MaxIdleClosed += w.MaxIdleClosed
+		s.MaxIdleTimeClosed += w.MaxIdleTimeClosed
+		s.MaxLifetimeClosed += w.MaxLifetimeClosed
+	}
+	return s
+}
+
 func (s Store) Engine() string {
-	switch s.DB.Driver().(type) {
+	switch s.DB.Read.Driver().(type) {
 	case *sqlite.Driver:
 		return "SQLite"
 	case *stdlib.Driver:
@@ -71,17 +101,17 @@ func (s Store) Engine() string {
 	}
 }
 
-func Open(ctx context.Context, dir, dsn string) (*sql.DB, error) {
+func Open(ctx context.Context, dir, dsn string) (*Database, error) {
 	return open(ctx, dir, dsn, false)
 }
 
 // OpenExisting avoids creating or migrating an installation during owner recovery.
-func OpenExisting(ctx context.Context, dir, dsn string) (*sql.DB, error) {
+func OpenExisting(ctx context.Context, dir, dsn string) (*Database, error) {
 	return open(ctx, dir, dsn, true)
 }
 
-func open(ctx context.Context, dir, dsn string, existing bool) (*sql.DB, error) {
-	driver := "pgx"
+func open(ctx context.Context, dir, dsn string, existing bool) (*Database, error) {
+	driver, reader := "pgx", ""
 	if dsn == "" {
 		driver = "sqlite"
 		path, err := filepath.Abs(dir)
@@ -97,12 +127,14 @@ func open(ctx context.Context, dir, dsn string, existing bool) (*sql.DB, error) 
 		if !strings.HasPrefix(u.Path, "/") {
 			u.Path = "/" + u.Path
 		}
-		dsn = u.String() + "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_txlock=immediate"
+		dsn = u.String() + "?_busy_timeout=5000&_foreign_keys=1"
 		if existing {
 			dsn += "&mode=rw"
 		} else {
-			dsn += "&_pragma=journal_mode(WAL)"
+			reader = dsn + "&mode=rw&_query_only=1"
+			dsn += "&_journal_mode=WAL"
 		}
+		dsn += "&_txlock=immediate"
 	} else if !strings.HasPrefix(dsn, "postgres://") && !strings.HasPrefix(dsn, "postgresql://") {
 		return nil, errors.New("WAYSTONE_DATABASE_URL must be a PostgreSQL URL")
 	}
@@ -112,8 +144,7 @@ func open(ctx context.Context, dir, dsn string, existing bool) (*sql.DB, error) 
 	}
 	connections := 8
 	if driver == "sqlite" {
-		// WAL readers must have room to run while an immediate writer commits.
-		connections = 4
+		connections = 1
 	}
 	db.SetMaxOpenConns(connections)
 	db.SetMaxIdleConns(connections)
@@ -136,7 +167,21 @@ func open(ctx context.Context, dir, dsn string, existing bool) (*sql.DB, error) 
 		db.Close()
 		return nil, fmt.Errorf("migrate database: %w", err)
 	}
-	return db, nil
+	pools := &Database{Read: db, Write: db}
+	if reader != "" {
+		pools.Read, err = sql.Open(driver, reader)
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+		pools.Read.SetMaxOpenConns(4)
+		pools.Read.SetMaxIdleConns(4)
+		if err := pools.Read.PingContext(connect); err != nil {
+			pools.Close()
+			return nil, err
+		}
+	}
+	return pools, nil
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

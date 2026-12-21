@@ -34,7 +34,7 @@ func exercise(t *testing.T, dsn string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := auth.New(t.Context(), db, "")
+	a, err := auth.New(t.Context(), db.Read, db.Write, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,6 +119,8 @@ func exercise(t *testing.T, dsn string) {
 	dbName := "SQLite"
 	if dsn != "" {
 		dbName = "PostgreSQL"
+	} else if db.Write.Stats().MaxOpenConnections != 1 || db.Read == db.Write {
+		t.Fatal("SQLite needs a single writer separate from redirect reads")
 	}
 	info := get("/api/diagnostics", 200)
 	for _, text := range []string{"Database " + dbName + " (ready)", "Local sign-in true", "Anonymous resolution true", "MCP true", "OpenID Connect false", "Discovery disabled"} {
@@ -152,7 +154,7 @@ func exercise(t *testing.T, dsn string) {
 	}
 	// A writer holds the provider lock until after the browser receives its 302.
 	store.WaitForVisits()
-	tx, err := db.Begin()
+	tx, err := db.Write.Begin()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +321,7 @@ func exercise(t *testing.T, dsn string) {
 	counts := func() (int, int) {
 		t.Helper()
 		var provider, shortcut int
-		if err := db.QueryRow("SELECT p.uses,s.uses FROM providers p JOIN shortcuts s ON s.provider=p.key WHERE s.keyword='nas'").Scan(&provider, &shortcut); err != nil {
+		if err := db.Read.QueryRow("SELECT p.uses,s.uses FROM providers p JOIN shortcuts s ON s.provider=p.key WHERE s.keyword='nas'").Scan(&provider, &shortcut); err != nil {
 			t.Fatal(err)
 		}
 		return provider, shortcut
@@ -329,7 +331,7 @@ func exercise(t *testing.T, dsn string) {
 	if dsn != "" {
 		fault = `ALTER TABLE shortcuts ADD CONSTRAINT private_error CHECK (uses<0) NOT VALID`
 	}
-	if _, err := db.Exec(fault); err != nil {
+	if _, err := db.Write.Exec(fault); err != nil {
 		t.Fatal(err)
 	}
 	readMetrics := func() report {
@@ -381,7 +383,7 @@ func exercise(t *testing.T, dsn string) {
 	}
 	get("/s/go?q=no-such-keyword", 200)
 	get("/api/resolve?provider=unknown&q=anything", 200)
-	if _, err := db.Exec("ALTER TABLE keywords RENAME TO offline_keywords"); err != nil {
+	if _, err := db.Write.Exec("ALTER TABLE keywords RENAME TO offline_keywords"); err != nil {
 		t.Fatal(err)
 	}
 	get("/s/go?q=files", 500)
@@ -402,7 +404,7 @@ func TestOperationalAccess(t *testing.T) {
 	}
 	defer db.Close()
 	clearAuthConfig(t)
-	a, err := auth.New(t.Context(), db, "")
+	a, err := auth.New(t.Context(), db.Read, db.Write, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -101,7 +101,7 @@ func testDB(t *testing.T) *sql.DB {
 
 func newBrowser(t *testing.T, db *sql.DB) browser {
 	t.Helper()
-	service, err := New(t.Context(), db, "https://go.example.com")
+	service, err := New(t.Context(), db, db, "https://go.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
