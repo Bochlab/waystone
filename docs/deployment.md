@@ -98,7 +98,7 @@ For a non-root systemd service on Debian, use the [Debian installer](proxmox.md#
 
 From a checkout, run `docker build -t waystone:local .` and then `WAYSTONE_IMAGE=waystone:local docker compose up -d --wait`. Rebuild the image after source changes.
 
-To compile without Docker, install Node.js 24, npm and the Go toolchain from [go.mod](../go.mod). Build the web assets and collect third-party notices before compiling the executable.
+To compile without Docker, install Node.js 26 LTS, npm and the Go toolchain from [go.mod](../go.mod). Build the web assets and collect third-party notices before compiling the executable.
 
 ```sh
 (cd web && npm ci && npm run build)

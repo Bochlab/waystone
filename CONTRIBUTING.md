@@ -4,7 +4,7 @@ A good first contribution is a reproducible bug, a clearer installation step or 
 
 ## Local development
 
-Use Node.js 24, npm and the Go version in [go.mod](go.mod). From the repository root, build the UI first so Go can embed it.
+Use Node.js 26 LTS, npm and the Go version in [go.mod](go.mod). From the repository root, build the UI first so Go can embed it.
 
 ```sh
 (cd web && npm ci && npm run build)
