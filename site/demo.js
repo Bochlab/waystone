@@ -1,54 +1,43 @@
 const address = document.querySelector('#address')
-const dialog = document.querySelector('#result')
+const examples = document.querySelectorAll('.examples button')
 const shortcuts = {
   photos: ['Immich', 'https://photos.example.com'],
-  pics: ['Immich', 'https://photos.example.com'],
   nas: ['Network storage', 'https://nas.example.com'],
 }
 
 function preview(provider, query) {
-  if (provider === 'go' && Object.hasOwn(shortcuts, query.toLowerCase())) {
-    const [name, url] = shortcuts[query.toLowerCase()]
-    const detail = query.toLowerCase() === 'pics' ? '“pics” is an alias of “photos”.' : 'The keyword “' + query + '” points directly to this address.'
-    return ['Open ' + name, detail, url]
+  const key = query.toLowerCase()
+  if (provider === 'go' && key === 'pics') return ['Opens Immich via alias', shortcuts.photos[1]]
+  if (provider === 'go' && Object.hasOwn(shortcuts, key)) {
+    const [name, url] = shortcuts[key]
+    return ['Opens ' + name, url]
   }
   if (provider === 'repo' && /^[a-z0-9][a-z0-9._-]*$/i.test(query)) {
-    return ['Open a repository', 'The repo template adds the project name to the Bochlab organization URL.', 'https://github.com/bochlab/' + query]
+    return ['Opens a repository', 'https://github.com/bochlab/' + query]
   }
-  if (query && (provider === 'git' || provider === 'yt')) {
-    const site = provider === 'git' ? 'GitHub' : 'YouTube'
-    const base = provider === 'git' ? 'https://github.com/search?q=' : 'https://www.youtube.com/results?search_query='
-    return ['Search ' + site, 'Waystone inserts your search terms into the ' + site + ' search URL.', base + encodeURIComponent(query)]
-  }
-  return ['No example matched', 'Try go photos, go pics, go nas, repo waystone, or a search with git or yt.', '']
+  if (query && provider === 'git') return ['Searches GitHub', 'https://github.com/search?q=' + encodeURIComponent(query)]
+  if (query && provider === 'yt') return ['Searches YouTube', 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query)]
+  return [query ? 'No matching example' : 'Enter a destination', 'Try go photos or go pics']
 }
 
-document.querySelector('#command').addEventListener('submit', event => {
-  event.preventDefault()
+function showDestination() {
   const [provider, ...words] = address.value.trim().split(/\s+/)
-  const query = words.join(' ').toWellFormed()
-  const [title, detail, url] = preview(provider.toLowerCase(), query)
-  dialog.querySelector('#command-key').textContent = provider || '?'
-  dialog.querySelector('#command-query').textContent = query
-  dialog.querySelector('h2').textContent = title
-  dialog.querySelector('#explanation').textContent = detail
-  dialog.querySelector('output').textContent = url
-  dialog.querySelector('output').hidden = !url
-  dialog.showModal()
-})
+  const [action, destination] = preview(provider.toLowerCase(), words.join(' ').toWellFormed())
+  document.querySelector('#action').textContent = action
+  document.querySelector('#destination').textContent = destination
+  for (const button of examples) {
+    button.setAttribute('aria-pressed', String(address.value.trim() === button.textContent))
+  }
+}
 
-dialog.querySelector('.close').addEventListener('click', () => dialog.close())
-dialog.querySelector('#again').addEventListener('click', () => {
-  dialog.close()
-  address.focus()
-  address.select()
-})
-document.querySelectorAll('.examples button').forEach(button => {
+address.addEventListener('input', showDestination)
+examples.forEach(button => {
   button.addEventListener('click', () => {
     address.value = button.textContent
-    address.focus()
+    showDestination()
   })
 })
+showDestination()
 
 const screenImage = document.querySelector('#screen')
 const options = document.querySelectorAll('[data-image]')

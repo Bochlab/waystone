@@ -16,7 +16,7 @@ body{
 [data-palette=Gold]{--top:#72501c;--bottom:#281d12}
 a{color:var(--aqua);font-weight:600;text-underline-offset:4px}
 a:hover{text-decoration:underline;color:white}
-.site-header,.site-footer,.site-header nav,.logo,.actions,.row,.examples,.snippet,.switch,form,.palette{display:flex;align-items:center;gap:1rem}
+.site-header,.site-footer,.site-header nav,.logo,.actions,.row,.examples,.snippet,.switch,.command label,.palette{display:flex;align-items:center;gap:1rem}
 .site-header,.site-footer,.tour{max-width:1200px;padding:0 32px;margin:auto}
 .site-header,.site-footer,.row{justify-content:space-between}
 .site-header{height:82px}
@@ -42,9 +42,9 @@ kbd{white-space:nowrap;color:white;background:#070e2bc9;font-size:.93em;border:1
 .actions{margin-top:1.6rem;flex-wrap:wrap;gap:18px 28px}
 .actions a{font-size:.96rem}
 .primary,button,select{border:1px solid #d5e4ff73;border-radius:7px;padding:10px 16px;font:600 .93rem/1.4 Inter,sans-serif;cursor:pointer;color:white;background:#050c293d}
-.primary,button[type=submit]{background:#65efd1;color:#042738;font-weight:750;border-color:#b3ffef;box-shadow:0 3px #148b87}
+.primary{background:#65efd1;color:#042738;font-weight:750;border-color:#b3ffef;box-shadow:0 3px #148b87}
 .actions .primary{padding:14px 20px}
-button:hover,select:hover,.primary:hover,.switch button[aria-pressed=true]{background:#d9fefa;color:#061b36;text-decoration:none}
+button:hover,select:hover,.primary:hover,button[aria-pressed=true]{background:#d9fefa;color:#061b36;text-decoration:none}
 :focus-visible{outline:3px solid #ffdf83;outline-offset:4px}
 .window{
   max-width:1000px;width:calc(100% - 64px);margin:0 auto;padding:clamp(22px,3vw,38px);
@@ -58,11 +58,15 @@ button:hover,select:hover,.primary:hover,.switch button[aria-pressed=true]{backg
 select{padding:7px;background:#111938}
 .examples{flex-wrap:wrap;gap:10px;margin:22px 0 14px}
 .examples button{padding:6px 12px;font:500 .95rem ui-monospace,monospace}
-form,.snippet{background:#050b24ba;border:1px solid #c5d8ff85;border-radius:9px;padding:10px 12px 12px 18px}
-form label{display:flex;color:var(--muted)}
+.command{display:grid;grid-template-columns:2fr auto 3fr;gap:20px;align-items:center}
+.command label,.snippet{background:#050b24ba;border:1px solid #c5d8ff85;border-radius:9px;padding:12px 16px}
+.command label{gap:12px;color:var(--muted);min-width:0}
+.command label:focus-within{outline:3px solid #ffdf83;outline-offset:3px}
+.command input:focus{outline:0}
+.command>.octicon{width:26px;height:26px;color:var(--aqua)}
 input{background:transparent;color:white;border:0;font-size:1.1rem;min-width:0;flex:1}
-output{display:block;margin:16px 0 4px;color:var(--aqua);overflow-wrap:anywhere}
-output:before{content:"↳ ";font-weight:bold}
+output{min-width:0;line-height:1.45;color:var(--aqua);overflow-wrap:anywhere}
+#action{display:block;font:600 .88rem/1.5 Inter,sans-serif;color:var(--ink)}
 small{color:#e2e8ff;font-size:.83rem}
 .tour{margin:90px auto}
 .tour .row{margin:10px 0 32px}
@@ -100,8 +104,10 @@ code{font-size:.92rem;color:#c6fff5;overflow-wrap:anywhere}
   .row,.snippet{align-items:start;flex-direction:column;gap:14px}
   .examples{margin:16px 0;gap:8px}
   .examples button{font-size:.88rem;padding:6px 8px}
-  form{gap:7px;padding:7px 8px 10px}form label{display:none}
-  form button{padding:9px;font-size:.85rem}
+  .command{grid-template-columns:auto 1fr;gap:12px}
+  .command label{grid-column:1/-1}
+  .command>.octicon{transform:rotate(90deg);width:20px;height:20px}
+  output{font-size:.875rem}
   input{font-size:1rem}
   .features{grid-template-columns:1fr;margin-top:32px}
   .tour,.site-footer{margin-top:56px;margin-bottom:48px}
@@ -121,15 +127,6 @@ dialog::backdrop{background:#020518bf;backdrop-filter:blur(5px)}
 body:has(dialog[open]){overflow:hidden}
 .close{display:grid;place-items:center;padding:9px}
 .close .octicon{width:20px;height:20px}
-.result-head{display:flex;gap:12px;justify-content:space-between;align-items:center}
-#result{overflow-wrap:anywhere;padding:clamp(18px,3vw,30px)}
-#result h2{font-size:clamp(2.3rem,6vw,3.2rem);margin:20px 0 8px}
-#result .route{display:flex;gap:10px;align-items:center;font:1.1rem ui-monospace,monospace;margin-top:12px}
-#result kbd{font-size:1em;color:var(--aqua);white-space:normal}
-#explanation{color:#e3e9ff}
-#destination{padding:12px 16px;background:#0409239c;border:1px solid #9db7fc5c;border-radius:7px;line-height:1.5}
-#result small{display:block;margin-top:12px;color:var(--muted)}
-#result .primary{padding:10px 16px}
 @media(prefers-reduced-motion:no-preference){
   dialog[open]{animation:appear .16s ease-out}
   @keyframes appear{from{opacity:0;transform:translateY(6px) scale(.99)}}

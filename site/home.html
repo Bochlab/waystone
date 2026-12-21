@@ -14,19 +14,24 @@
     <h2>Try the address bar</h2>
     {{palette}}
   </div>
-  <div class="examples" aria-label="Example shortcuts">
+  <div class="examples" role="group" aria-label="Example shortcuts">
     <button type="button">go photos</button>
     <button type="button">go nas</button>
     <button type="button">git talos</button>
     <button type="button">yt kubernetes</button>
     <button type="button">repo waystone</button>
   </div>
-  <form id="command">
-    <label for="address">{{icon:search}}</label>
-    <input aria-label="Example command" id="address" required maxlength="240" value="go photos" autocomplete="off" spellcheck="false">
-    <button type="submit" aria-haspopup="dialog">Preview <span aria-hidden="true">↵</span></button>
-  </form>
-  <small>Choose an example or type a command, then press Enter. Your query stays on this device.</small>
+  <div class="command">
+    <label>{{icon:search}}
+      <input aria-label="Example command" id="address" maxlength="240" value="go photos" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    {{icon:arrow-right}}
+    <output for="address" aria-atomic="true">
+      <span id="action">Opens Immich</span>
+      <span id="destination">https://photos.example.com</span>
+    </output>
+  </div>
+  <small>Choose an example or type a command. No links will open.</small>
 </section>
 <section class="tour" id="preview">
   <p class="kicker">Inside Waystone</p>
@@ -58,19 +63,3 @@
     <a href="docs/api/">API &amp; MCP →</a>
   </div>
 </section>
-
-<dialog id="result" class="window" aria-labelledby="result-title" aria-describedby="explanation destination" closedby="any">
-  <div class="result-head">
-    <span class="kicker">Address bar preview</span>
-    <button class="close" aria-label="Close preview">{{icon:x}}</button>
-  </div>
-  <div class="route"><kbd id="command-key"></kbd><span id="command-query"></span></div>
-  <h2 id="result-title"></h2>
-  <p id="explanation"></p>
-  <output id="destination"></output>
-  <small>No site was opened. These are example destinations.</small>
-  <div class="actions">
-    <button type="button" class="primary" id="again" autofocus>Try another</button>
-    <a href="docs/browser/">Browser setup →</a>
-  </div>
-</dialog>
