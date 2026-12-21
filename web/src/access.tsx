@@ -36,8 +36,8 @@ export function Setup({ needsKey }: { needsKey: boolean }) {
 
   return <Welcome>
     <div>
-      <div className="eyebrow">Setup · Step {details ? 2 : 1} of 2</div>
-      <h1 ref={heading} tabIndex={-1}>{details ? 'Browser access' : 'Welcome to Waystone'}</h1>
+      <div className="eyebrow" id="setup-step">Setup · Step {details ? 2 : 1} of 2</div>
+      <h1 ref={heading} tabIndex={-1} aria-describedby="setup-step">{details ? 'Browser access' : 'Welcome to Waystone'}</h1>
     </div>
     <div hidden={!!details}>
       <Form onSave={setDetails}>
