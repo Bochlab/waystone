@@ -64,7 +64,7 @@ jobs:
         working-directory: e2e
         run: |
           npm ci --ignore-scripts
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps --only-shell chromium firefox webkit
           npm test
 
   packaging:

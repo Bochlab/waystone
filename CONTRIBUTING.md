@@ -27,11 +27,11 @@ Run checks that cover your change. [CI](.github/workflows/ci.yml) runs the full 
 | Frontend | `npm test --prefix web && npm run build --prefix web` |
 | Go | `go vet ./... && go test -race ./...` |
 | Public site | `npm ci --prefix site --ignore-scripts && npm run build --prefix site` |
-| Browser | Build `waystone` and the public site, then `(cd e2e && npm ci --ignore-scripts && npx playwright install chromium && npm test)` |
+| Browser | Build `waystone` and the public site, then `(cd e2e && npm ci --ignore-scripts && npx playwright install --only-shell chromium firefox webkit && npm test)` |
 | Docker | `docker build -t waystone:ci . && scripts/test-docker.sh` |
 | Helm | `scripts/test-chart.sh` |
 
-Go tests use temporary SQLite databases. To include PostgreSQL, point `WAYSTONE_TEST_DATABASE_URL` at a disposable database where the test role may create and drop schemas. Browser tests start their own server on `127.0.0.1:19464`.
+Go tests use temporary SQLite databases. To include PostgreSQL, point `WAYSTONE_TEST_DATABASE_URL` at a disposable database where the test role may create and drop schemas. Browser tests start their own server on loopback ports 19464–19467.
 
 For resolver, storage or large-directory changes, run the [opt-in latency and transfer measurements](docs/performance.md) locally.
 
@@ -44,6 +44,8 @@ CodeRabbit reviews are optional and run on request. Choose a local CLI review or
 ## Release checks
 
 [Dependabot](.github/dependabot.yml) checks Go, npm, GitHub Actions and Docker build images weekly. Review updates before merging. Keep `modernc.org/libc` at the [exact version the SQLite driver requires](https://pkg.go.dev/modernc.org/sqlite#hdr-Fragile_modernc_org_libc_dependency). Match the Go version in `go.mod` and the Docker builder. Use the same supported Node.js LTS in Docker and CI.
+
+Follow the [native browser checklist](docs/browser.md#native-browser-release-check) before a release. Use isolated test profiles.
 
 Before tagging, run `go list -m -u all` and `npm outdated --prefix web`, repeating the npm check for `site` and `e2e`. Refresh compatible versions and lockfiles together. Check image index digests and action commit pins when updating them.
 

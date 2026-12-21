@@ -95,6 +95,15 @@ In the Google Admin console, select **Devices → Chrome → Settings → Users 
 
 Browser configuration and sign-in are separate. To use Workspace identities through Authentik, see [the Authentik example](authentik.md#optional-upstream-identity-source).
 
+## Native browser release check
+
+Automated page tests exercise Chromium, Firefox and WebKit. They cannot verify a browser’s native site-search settings, address-bar dispatch or managed policy.
+
+1. In fresh **Chrome**, **Edge** and **Firefox** desktop profiles, follow the instructions above using a local synthetic site. Save the exact URL including `%s`. Restart and confirm the entry persists.
+2. Try `go` then Space, and Tab where supported. Open a known keyword and alias. Check that a parameter such as `café & #1` arrives intact and a typo stays local with the default provider.
+3. Sign out and check sign-in return. Sign in and verify a personal override, then edit the destination and try again without re-registering. Confirm one uncached Waystone 302 for a signed-in hit.
+4. Record browser and OS versions, activation method, pass or failure and any visible delay. Keep private addresses and profile data out of the results.
+
 ## How resolution works
 
 Waystone checks the first word after the provider against your keywords and aliases, ignoring case. Personal matches take precedence over shared matches. If nothing matches, Waystone uses the provider’s [fallback behavior](shortcuts.md#unknown-keywords).
