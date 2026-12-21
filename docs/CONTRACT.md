@@ -2,11 +2,11 @@
 
 Same origin JSON under /api. JSON camelCase. Lists always bare arrays. Errors {"error":"message"}. Successful writes return object or 204. IDs are strings. Browser cookies, API tokens via Authorization Bearer. No special CSRF header, server enforces same origin and JSON on writes.
 
-- GET /api/session public returns {setupRequired:boolean,setupKeyRequired:boolean,open:boolean,anonymous:boolean,oidc:boolean,user: User|null}. open means no auth and automatic admin session. User {id,username,admin:boolean,local:boolean}. anonymous means shared-only resolution when logged out.
+- GET /api/session public returns {setupRequired:boolean,setupKeyRequired:boolean,open:boolean,anonymous:boolean,oidc:boolean,mcp:boolean,user: User|null}. open means no auth and automatic admin session. User {id,username,admin:boolean,owner:boolean,local:boolean}. anonymous means shared-only resolution when logged out.
 - POST /api/setup {username,password,open,anonymous,setupKey} starts session. open ignores credentials. Server seeds "go" provider on migration. No sample shortcuts by default.
 - POST /api/login {username,password}, POST /api/logout {}, PUT /api/password {currentPassword,password}
 - GET /auth/oidc and callback /auth/callback. Login/setup writes followed by fresh GET session. On auth required navigation server redirects to /?next=encodedLocalPath (UI honors only /s/... on login). GET /auth/oidc?next=... accepts same.
-- PUT /api/settings {anonymous:boolean} admin. OIDC configured by environment. open mode change via server configuration or CLI (to decide).
+- PUT /api/settings {anonymous:boolean} admin. OIDC configured by environment. Adding username and password secures an open installation and revokes open-mode tokens.
 - GET /api/users, POST /api/users {username,password,admin}, DELETE /api/users/{id} admin.
 - GET /api/tokens lists own {id,name,createdAt:ISO8601}, POST /api/tokens {name} returns {token:string} once. DELETE /api/tokens/{id}.
 - GET /api/providers, POST /api/providers, PUT /api/providers/{id}, DELETE /api/providers/{id} (writes admin only). Provider {id,key,name,template,enabled:boolean,uses:number}. Empty template shows suggestions for unknown keywords. Otherwise unknown input sent to template replacing {q} (entire query). go cannot be deleted/renamed. Built-in templates in frontend only.
