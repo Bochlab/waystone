@@ -29,6 +29,8 @@ func NewStore(db *sql.DB) Store {
 // WaitForVisits drains accounting after requests stop, before closing the database.
 func (s Store) WaitForVisits() { s.visits.worker.Wait() }
 
+func (s Store) VisitFailures() uint64 { return s.visits.failed.Load() }
+
 func (s Store) count(key visit) {
 	v := s.visits
 	v.mu.Lock()

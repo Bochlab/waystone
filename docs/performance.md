@@ -16,6 +16,12 @@ curl -sS -o /dev/null -w 'status=%{response_code} dns=%{time_namelookup} connect
 4. Compare the public origin with a trusted loopback connection to the **same** backend, using the same test entry. Subtract adjacent timestamps to estimate transport stages. A proxy's upstream response time can separate backend wait from proxy work. Disable proxy caching and avoid logging paths, query strings or credentials. If both paths are slow, check database waits, disk latency and concurrent imports or discovery. Keep SQLite on local storage with reliable locking.
 5. Report only version, browser, engine, approximate catalog size, access mode, sample sizes, stage medians and p95s for cold and warm tests. Include the direct destination control. A local benchmark cannot establish why another installation paused.
 
+## Visit counts
+
+A hit reads the current account, provider and shortcut from the database. No destination cache is needed. One worker batches usage increments by provider and shortcut ID for 25 ms. It commits both counters together and drains pending visits on graceful shutdown. Counts and usage rankings may lag briefly. Previews never enqueue a visit.
+
+A crash, failed transaction or overload can lose counts. Up to 1,024 distinct pairs can wait while a batch writes. Additional pairs are dropped until space is available. The worker uses a one-second database context and emits at most one generic warning per minute. A slow driver can outlast that deadline. Lookups never wait for a counter result. Database read errors still fail the request.
+
 ## Reproduce the workload
 
 From a clean development shell, [build the UI](deployment.md#build-from-source) and install the e2e dependencies and Chromium. Set `WAYSTONE_TEST_DATABASE_URL` only to a **disposable** PostgreSQL database where the role can create schemas. Without it the PostgreSQL cases skip. Choose a disk-backed temporary directory on the test storage. Run the two passes separately, outside normal CI.

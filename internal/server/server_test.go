@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -225,6 +227,52 @@ func exercise(t *testing.T, dsn string) {
 	if strings.Contains(call("list_providers", "{}"), "YouTube") {
 		t.Fatal("MCP delete was not applied")
 	}
+	// The first update in the batch must roll back if the shortcut update fails.
+	store.WaitForVisits()
+	counts := func() (int, int) {
+		t.Helper()
+		var provider, shortcut int
+		if err := db.QueryRow("SELECT p.uses,s.uses FROM providers p JOIN shortcuts s ON s.provider=p.key WHERE s.keyword='nas'").Scan(&provider, &shortcut); err != nil {
+			t.Fatal(err)
+		}
+		return provider, shortcut
+	}
+	pBefore, sBefore := counts()
+	fault := `CREATE TRIGGER block_count BEFORE UPDATE OF uses ON shortcuts BEGIN SELECT RAISE(ABORT,'private_error'); END`
+	if dsn != "" {
+		fault = `ALTER TABLE shortcuts ADD CONSTRAINT private_error CHECK (uses<0) NOT VALID`
+	}
+	if _, err := db.Exec(fault); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	if !strings.Contains(get("/api/resolve?provider=go&q=files", 200), "storage.local") {
+		t.Fatal("preview failed")
+	}
+	call("resolve_shortcut", `{"provider":"go","query":"files"}`)
+	store.WaitForVisits()
+	if store.VisitFailures() != 0 {
+		t.Fatal("preview attempted a write")
+	}
+	for range 2 {
+		if get("/s/go?q=files+private_search", 302) != "http://storage.local" {
+			t.Fatal("failed counter suppressed redirect")
+		}
+		store.WaitForVisits()
+	}
+	if p, s := counts(); p != pBefore || s != sBefore || store.VisitFailures() != 2 {
+		t.Fatal("non-atomic or unreported counter failure")
+	}
+	if strings.Count(log.String(), "Visit counts lost") != 1 || strings.Contains(log.String(), "private_") || strings.Contains(log.String(), "storage.local") || strings.Contains(log.String(), "files") {
+		t.Fatal("expected one redacted warning")
+	}
+	if _, err := db.Exec("ALTER TABLE keywords RENAME TO offline_keywords"); err != nil {
+		t.Fatal(err)
+	}
+	get("/s/go?q=files", 500)
+
 }
 
 func TestImportAdmission(t *testing.T) {
