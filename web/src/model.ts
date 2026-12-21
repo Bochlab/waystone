@@ -25,6 +25,8 @@ export interface Provider {
   uses: number
 }
 
+export const sourceNames = { docker: 'Docker', kubernetes: 'Kubernetes' }
+
 export interface Shortcut {
   id: string
   provider: string
@@ -37,6 +39,8 @@ export interface Shortcut {
   personal: boolean
   favorite: boolean
   uses: number
+  source?: keyof typeof sourceNames
+  stale?: boolean
 }
 
 export interface Resolution {
@@ -72,7 +76,7 @@ export function commaList(value: string) {
 }
 
 export function matches(s: Shortcut, query: string) {
-  const text = [s.provider, s.keyword, s.name, s.url, s.category, ...s.aliases, ...s.tags].join(' ').toLowerCase()
+  const text = [s.provider, s.keyword, s.name, s.url, s.category, s.source, ...s.aliases, ...s.tags].join(' ').toLowerCase()
   return query.toLowerCase().split(/\s+/).every(word => text.includes(word))
 }
 
@@ -95,7 +99,13 @@ export interface Catalog {
   refresh: (notice: string) => void
 }
 
+export function shortcutAction(item: Shortcut, admin: boolean) {
+  if (item.source) return admin && item.stale ? 'remove' : undefined
+  if (item.personal || admin) return 'edit'
+}
+
 export function launchBlock(item: Shortcut, catalog: Catalog) {
+  if (item.stale) return 'Unavailable'
   if (!catalog.providers.some(p => p.enabled && p.key === item.provider)) return 'Provider disabled'
   if (!item.personal && catalog.shortcuts.some(s => s.personal && s.provider === item.provider &&
     (s.keyword === item.keyword || s.aliases.includes(item.keyword)))) return 'Personal shortcut takes priority'

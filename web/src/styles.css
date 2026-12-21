@@ -407,6 +407,12 @@ p.count { margin-bottom: 6px; }
 .shortcut-label { min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; }
 .shortcut-label:hover:not(:disabled) strong { color: var(--accent); }
 .command { min-width: 0; }
+.source { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: .82rem; margin-top: 2px; }
+.source svg { width: 14px; height: 14px; }
+.shortcut-row:has(.source) .shortcut-label:disabled { opacity: 1; color: var(--muted); }
+@media (min-width: 641px) {
+  .shortcuts:has(.source) .row-actions { justify-content: flex-start; }
+}
 .uses, .audience { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 .uses { white-space: nowrap; }
 .audience svg { width: 16px; height: 16px; }
@@ -498,6 +504,7 @@ p.count { margin-bottom: 6px; }
   .shortcut-row { grid-template-columns: minmax(0,1fr) auto; padding-block: 14px; gap: 6px 4px; }
   .shortcut-row .command { grid-column: 1; grid-row: 2; margin-left: 50px; }
   .shortcut-row .command small { display: none; }
+  .shortcut-row .command:has(.source) { display: flex; align-items: center; gap: 4px 9px; flex-wrap: wrap; }
   .shortcut-row .row-actions { grid-column: 2; grid-row: 1; }
   .shortcut-row .uses { grid-column: 2; grid-row: 2; padding-right: 8px; font-size: .9rem; }
   .shortcut-row .audience { display: none; }

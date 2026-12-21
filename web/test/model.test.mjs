@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { commandPath, chromePolicy, exampleShortcut, commaList, loginReturn, matches, needsInput, searchPath } from '../src/model.ts'
+import { commandPath, chromePolicy, exampleShortcut, commaList, launchBlock, loginReturn, matches, needsInput, searchPath, shortcutAction } from '../src/model.ts'
 
 test('browser queries survive punctuation and Unicode', () => {
   const path = searchPath('go', 'lookup a/b?c&q=1 + ☕#page')
@@ -57,4 +57,25 @@ test('address bar hints skip keywords shadowed by personal templates', () => {
   assert.equal(exampleShortcut(catalog)?.keyword, 'photos')
   assert.equal(exampleShortcut(catalog, 'go')?.keyword, 'photos')
   assert.equal(exampleShortcut(catalog, 'yt'), undefined)
+})
+
+test('discovered shortcuts respect personal overrides and unavailable links never become hints', () => {
+  const discovered = { provider: 'go', keyword: 'photos', aliases: [], tags: [], url: 'https://photos.test', source: 'kubernetes' }
+  const stale = { ...discovered, source: 'docker', stale: true }
+  const catalog = { providers: [{ key: 'go', enabled: true }], shortcuts: [stale, discovered] }
+  assert.ok(matches(discovered, 'Kubernetes photos'))
+  assert.equal(launchBlock(stale, catalog), 'Unavailable')
+  assert.equal(launchBlock(discovered, catalog), undefined)
+  assert.equal(exampleShortcut(catalog), discovered)
+  catalog.shortcuts.push({ provider: 'go', keyword: 'pics', aliases: ['photos'], personal: true })
+  assert.equal(launchBlock(discovered, catalog), 'Personal shortcut takes priority')
+})
+
+test('only admins can remove unavailable discoveries and nobody can edit a managed link', () => {
+  for (const admin of [true, false]) {
+    assert.equal(shortcutAction({ source: 'docker' }, admin), undefined)
+    assert.equal(shortcutAction({ source: 'kubernetes', stale: true }, admin), admin ? 'remove' : undefined)
+    assert.equal(shortcutAction({ personal: true }, admin), 'edit')
+    assert.equal(shortcutAction({ personal: false }, admin), admin ? 'edit' : undefined)
+  }
 })

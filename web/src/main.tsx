@@ -156,9 +156,9 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
       {catalog && page === 'browser' && <BrowserSetup catalog={catalog} selected={selected} />}
       {['auth', 'settings', 'transfer', 'api'].includes(page) && <header className="page-top"><h1>{title}</h1></header>}
       {page === 'settings' && <Settings user={user} theme={theme} onTheme={onTheme} palette={palette} onPalette={onPalette}
-        sound={sound} onSound={onSound} />}
+        sound={sound} onSound={onSound} refresh={refresh} />}
       {page === 'auth' && <Authentication session={session} onSession={onSession} />}
-      {page === 'transfer' && <Transfer admin={user.admin} refresh={refresh} />}
+      {page === 'transfer' && <Transfer admin={user.admin} discovered={!!data?.shortcuts.some(s => s.source)} refresh={refresh} />}
       {page === 'api' && <Tokens mcp={session.mcp} />}
     </main>
     {notice && <div className="toast panel" role="status"><Check />{notice}</div>}

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Check, Download, Globe, KeyRound, LockKeyhole, Palette, Plus, Shield, Trash2, Upload, Users } from 'lucide-react'
+import { Check, Download, Globe, KeyRound, LockKeyhole, Palette, Plus, Radar, Shield, Trash2, Upload, Users } from 'lucide-react'
 import { AccountFields } from './access'
 import { api } from './api'
-import { type Session, type User } from './model'
+import { sourceNames, type Session, type User } from './model'
 import { palettes, themes, type Theme } from './preferences'
 import { Alert, Button, Confirm, CopyField, Dialog, Form } from './ui'
 
@@ -14,9 +14,10 @@ interface Preferences {
   onPalette: (name: string) => void
   sound: boolean
   onSound: () => void
+  refresh: (notice: string) => void
 }
 
-export function Settings({ user, theme, onTheme, palette, onPalette, sound, onSound }: Preferences) {
+export function Settings({ user, theme, onTheme, palette, onPalette, sound, onSound, refresh }: Preferences) {
   const [changed, setChanged] = useState(0)
   return <>
     <section className="panel stack">
@@ -58,6 +59,7 @@ export function Settings({ user, theme, onTheme, palette, onPalette, sound, onSo
       <h2><Shield />System settings</h2>
       <p>Manage <a href="#auth">authentication and users</a>, set each provider’s <a href="#providers">fallback behavior</a> or <a href="#transfer">transfer data</a>.</p>
     </section>}
+    {user.admin && <Discovery refresh={refresh} />}
     <a href="/licenses.txt" target="_blank" rel="noreferrer">Third-party licenses ↗</a>
   </>
 }
@@ -73,6 +75,42 @@ function useRows<T>(path: string) {
     return () => { active = false }
   }, [path, revision])
   return { rows, error, reload: () => setRevision(n => n + 1) }
+}
+
+interface DiscoveryStatus {
+  source: keyof typeof sourceNames
+  status: 'pending' | 'ok' | 'error'
+  count: number
+  skipped: number
+  lastSync?: string
+}
+
+function Discovery({ refresh }: { refresh: (notice: string) => void }) {
+  const { rows, error, reload } = useRows<DiscoveryStatus>('discovery')
+  if (error) return <Alert>Could not load discovery status. <button onClick={reload}>Retry</button></Alert>
+  if (!rows.length) return null
+  return <section className="panel">
+    <div className="section-top">
+      <h2><Radar />Discovery</h2>
+      <Button variant="outline" onClick={() => { reload(); refresh('') }}>Refresh status</Button>
+    </div>
+    <p>These shared shortcuts are managed in your deployment. <a href="https://bochlab.github.io/waystone/docs/discovery/" target="_blank" rel="noreferrer">Discovery guide ↗</a></p>
+    <ul aria-live="polite" className="mt-3">{rows.map(row => <li className="line" key={row.source}>
+      <div className="flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <strong>{sourceNames[row.source]}</strong>
+          {row.status === 'error' ? <strong className="danger">Sync failed</strong> :
+            row.status === 'ok' ? <strong className="green">Synced</strong> : <small>Pending</small>}
+        </div>
+        <small className="flex flex-col sm:flex-row sm:flex-wrap gap-x-4">
+          <span>{row.count} {row.count === 1 ? 'shortcut' : 'shortcuts'}{row.skipped > 0 && ' · ' + row.skipped + ' skipped'}</span>
+          {row.lastSync && <span>Last synced <time dateTime={row.lastSync}>
+            {new Date(row.lastSync).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
+          </time></span>}
+        </small>
+      </div>
+    </li>)}</ul>
+  </section>
 }
 
 function UserList({ current }: { current: User }) {
@@ -217,12 +255,12 @@ export function Tokens({ mcp }: { mcp: boolean }) {
   </>
 }
 
-export function Transfer({ admin, refresh }: { admin: boolean, refresh: (notice: string) => void }) {
+export function Transfer({ admin, discovered, refresh }: { admin: boolean, discovered: boolean, refresh: (notice: string) => void }) {
   const [imported, setImported] = useState('')
   return <>
     <section className="panel stack">
       <h2><Download />Export</h2>
-      <p>{admin ? 'Download providers, shared shortcuts and your personal shortcuts.' : 'Download your personal shortcuts.'} This excludes accounts, credentials and system settings. Use a database backup for a full restore.</p>
+      <p>{admin ? 'Download providers, shared shortcuts and your personal shortcuts.' : 'Download your personal shortcuts.'} This excludes {admin && discovered && 'discovered shortcuts, '}accounts, credentials and system settings. Use a database backup for a full restore.</p>
       <div className="flex flex-wrap gap-3">
         <a className="outline-link" href="/api/export?format=json" download><Download />Export JSON</a>
         <a className="outline-link" href="/api/export?format=yaml" download><Download />Export YAML</a>

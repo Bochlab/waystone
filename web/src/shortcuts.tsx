@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight, ArrowUpRight, BookOpen, Box, ChartNoAxesColumn, Clapperboard, Cloud, CodeXml,
   Database, Globe, HardDrive, Image, KeyRound, Link2, LockKeyhole, Monitor, Music2, Pencil,
-  Plus, Search, Server, Shield, Star, Trash2, Users,
+  Plus, Radar, Search, Server, Shield, Star, Trash2, Users,
 } from 'lucide-react'
 import { api } from './api'
-import { commaList, commandPath, exampleShortcut, launchBlock, keywordPattern, matches, needsInput, searchPath,
+import { commaList, commandPath, exampleShortcut, launchBlock, keywordPattern, matches, needsInput, searchPath, shortcutAction, sourceNames,
   type Catalog, type Resolution, type Shortcut } from './model'
 import { Alert, Button, Confirm, Dialog, Form } from './ui'
 import { Welcome } from './access'
@@ -41,7 +41,7 @@ function ShortcutEditor({ item, catalog, close, favorite }: {
   const [keyword, setKeyword] = useState(item?.keyword ?? '')
   const [url, setUrl] = useState(item?.url ?? '')
   const [personal, setPersonal] = useState(item?.personal ?? !catalog.admin)
-  const shared = personal && catalog.shortcuts.some(s => !s.personal && s.provider === provider && s.id !== item?.id &&
+  const shared = personal && catalog.shortcuts.some(s => !s.personal && !s.stale && s.provider === provider && s.id !== item?.id &&
     (s.keyword === keyword || s.aliases.includes(keyword)))
   const lineTags = item?.tags.some(tag => tag.includes(','))
   const path = item ? 'shortcuts/' + item.id : 'shortcuts'
@@ -124,7 +124,7 @@ function Launch({ item, children, className = '', reason }: {
   const [asking, setAsking] = useState(false)
   return <>
     <button type="button" className={'launch ' + className} title={reason || item.url}
-      disabled={!!reason} onClick={() => {
+      disabled={!!reason || item.stale} onClick={() => {
         if (needsInput(item)) setAsking(true)
         else location.assign(searchPath(item.provider, item.keyword))
       }}>{children}</button>
@@ -180,6 +180,7 @@ interface ListProps {
 
 function ShortcutList({ catalog, items, edit }: ListProps) {
   const [error, setError] = useState('')
+  const [remove, setRemove] = useState<Shortcut | null>(null)
   async function toggle(s: Shortcut) {
     setError('')
     try {
@@ -194,6 +195,7 @@ function ShortcutList({ catalog, items, edit }: ListProps) {
     <ul className="shortcuts">
       {items.map(s => {
         const blocked = launchBlock(s, catalog)
+        const action = shortcutAction(s, catalog.admin)
         return <li key={s.id} className="shortcut-row">
           <Launch item={s} reason={blocked} className="shortcut-label">
             <SiteIcon name={s.keyword + ' ' + s.name} />
@@ -204,6 +206,7 @@ function ShortcutList({ catalog, items, edit }: ListProps) {
           </Launch>
           <div className="command">
             <kbd>{s.provider} {s.keyword}</kbd>
+            {s.source && <span className="source" title={'Managed by ' + sourceNames[s.source]}><Radar />{sourceNames[s.source]}</span>}
             {!!s.aliases.length && <small className="truncate block" title={s.aliases.join(', ')}>{s.aliases.join(', ')}</small>}
           </div>
           <div className="metadata min-w-0">
@@ -217,11 +220,20 @@ function ShortcutList({ catalog, items, edit }: ListProps) {
               aria-label={'Favorite ' + s.name} aria-pressed={s.favorite} title={s.favorite ? 'Remove from favorites' : 'Add to favorites'}>
               <Star fill={s.favorite ? 'currentColor' : 'none'} />
             </Button>
-            {(s.personal || catalog.admin) && <Button variant="ghost" className="icon" onClick={() => edit(s)} aria-label={'Edit ' + s.name} title="Edit shortcut"><Pencil /></Button>}
+            {action === 'edit' && <Button variant="ghost" className="icon" onClick={() => edit(s)} aria-label={'Edit ' + s.name} title="Edit shortcut"><Pencil /></Button>}
+            {action === 'remove' && <Button variant="ghost" className="icon danger" onClick={() => setRemove(s)}
+              aria-label={'Remove ' + s.name} title="Remove unavailable shortcut"><Trash2 /></Button>}
           </div>
         </li>
       })}
     </ul>
+    {remove && <Confirm title="Remove unavailable shortcut?" submit="Remove" close={() => setRemove(null)}
+      message={'Remove ' + remove.name + ' (' + remove.provider + ' ' + remove.keyword + ') for everyone? Its favorites and usage count will be lost.'}
+      action={async () => {
+        await api('shortcuts/' + remove.id, 'DELETE')
+        setRemove(null)
+        catalog.refresh('Shortcut removed')
+      }} />}
   </>
 }
 
