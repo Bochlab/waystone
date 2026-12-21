@@ -1,0 +1,246 @@
+package catalog
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"waystone/internal/auth"
+)
+
+type Store struct{ DB *sql.DB }
+
+type reader interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func (s Store) transaction(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func providers(ctx context.Context, db reader) ([]Provider, error) {
+	rows, err := db.QueryContext(ctx, "SELECT id,key,name,template,enabled,uses FROM providers ORDER BY key")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []Provider{}
+	for rows.Next() {
+		var p Provider
+		if err := rows.Scan(&p.ID, &p.Key, &p.Name, &p.Template, &p.Enabled, &p.Uses); err != nil {
+			return nil, err
+		}
+		result = append(result, p)
+	}
+	return result, rows.Err()
+}
+
+func (s Store) Providers(ctx context.Context) ([]Provider, error) { return providers(ctx, s.DB) }
+
+func (s Store) SaveProvider(ctx context.Context, user auth.User, id string, p Provider) (Provider, error) {
+	if !user.Admin {
+		return Provider{}, forbidden
+	}
+	err := s.transaction(ctx, func(tx *sql.Tx) error { return saveProvider(ctx, tx, id, &p) })
+	return p, err
+}
+
+func saveProvider(ctx context.Context, tx *sql.Tx, id string, p *Provider) error {
+	if err := p.validate(); err != nil {
+		return err
+	}
+	if id == "go" && p.Key != "go" {
+		return invalid("The default provider must keep the key go.")
+	}
+	var exists bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM providers WHERE key=$1 AND id<>$2)", p.Key, id).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return &Problem{409, "That provider key already exists."}
+	}
+	p.ID = id
+	p.Uses = 0
+	if id == "" {
+		p.ID = rand.Text()
+		_, err := tx.ExecContext(ctx, "INSERT INTO providers(id,key,name,template,enabled) VALUES($1,$2,$3,$4,$5)", p.ID, p.Key, p.Name, p.Template, p.Enabled)
+		return err
+	}
+	err := tx.QueryRowContext(ctx, "UPDATE providers SET key=$1,name=$2,template=$3,enabled=$4 WHERE id=$5 RETURNING uses", p.Key, p.Name, p.Template, p.Enabled, id).Scan(&p.Uses)
+	if errors.Is(err, sql.ErrNoRows) {
+		return missing
+	}
+	return err
+}
+
+func (s Store) DeleteProvider(ctx context.Context, user auth.User, id string) error {
+	if !user.Admin {
+		return forbidden
+	}
+	if id == "go" {
+		return invalid("The default provider cannot be deleted.")
+	}
+	result, err := s.DB.ExecContext(ctx, `DELETE FROM providers WHERE id=$1 AND NOT EXISTS (SELECT 1 FROM shortcuts WHERE provider=providers.key)`, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		var exists bool
+		if err = s.DB.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM providers WHERE id=$1)", id).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return missing
+		}
+		return &Problem{409, "Move or delete all shortcuts under this provider first."}
+	}
+	return nil
+}
+
+const shortcutColumns = `s.id,s.provider,s.keyword,s.name,s.url,s.aliases,s.category,s.tags,s.owner IS NOT NULL,
+ EXISTS(SELECT 1 FROM favorites f WHERE f.shortcut=s.id AND f.user_id=$1),s.uses`
+
+func scanShortcut(row interface{ Scan(...any) error }) (Shortcut, error) {
+	var item Shortcut
+	var aliases, tags string
+	err := row.Scan(&item.ID, &item.Provider, &item.Keyword, &item.Name, &item.URL, &aliases, &item.Category, &tags, &item.Personal, &item.Favorite, &item.Uses)
+	if err == nil {
+		err = json.Unmarshal([]byte(aliases), &item.Aliases)
+	}
+	if err == nil {
+		err = json.Unmarshal([]byte(tags), &item.Tags)
+	}
+	return item, err
+}
+
+func shortcuts(ctx context.Context, db reader, user auth.User, query string) ([]Shortcut, error) {
+	rows, err := db.QueryContext(ctx, "SELECT "+shortcutColumns+" FROM shortcuts s WHERE s.owner IS NULL OR s.owner=$1 ORDER BY s.provider,s.keyword,s.owner IS NULL", user.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []Shortcut{}
+	query = key(query)
+	for rows.Next() {
+		item, err := scanShortcut(rows)
+		if err != nil {
+			return nil, err
+		}
+		if query == "" || strings.Contains(strings.ToLower(strings.Join([]string{item.Provider, item.Keyword, item.Name, item.URL, item.Category, strings.Join(item.Tags, " "), strings.Join(item.Aliases, " ")}, " ")), query) {
+			result = append(result, item)
+		}
+	}
+	return result, rows.Err()
+}
+
+func (s Store) Shortcuts(ctx context.Context, user auth.User, query string) ([]Shortcut, error) {
+	return shortcuts(ctx, s.DB, user, query)
+}
+
+func (s Store) SaveShortcut(ctx context.Context, user auth.User, id string, item Shortcut) (Shortcut, error) {
+	err := s.transaction(ctx, func(tx *sql.Tx) error { return saveShortcut(ctx, tx, user, id, &item) })
+	return item, err
+}
+
+func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, item *Shortcut) error {
+	if !item.Personal && !user.Admin {
+		return forbidden
+	}
+	if err := item.validate(); err != nil {
+		return err
+	}
+	var exists bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM providers WHERE key=$1)", item.Provider).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return invalid("Unknown provider. Create the provider first.")
+	}
+	owner := ""
+	if item.Personal {
+		owner = user.ID
+	}
+	aliases, _ := json.Marshal(item.Aliases)
+	tags, _ := json.Marshal(item.Tags)
+	item.ID = id
+	item.Uses = 0
+	if id == "" {
+		item.ID = rand.Text()
+		_, err := tx.ExecContext(ctx, `INSERT INTO shortcuts(provider,keyword,name,url,aliases,category,tags,owner,id)
+ VALUES($1,$2,$3,$4,$5,$6,$7,NULLIF($8,''),$9)`, item.Provider, item.Keyword, item.Name, item.URL, string(aliases), item.Category, string(tags), owner, item.ID)
+		if err != nil {
+			return err
+		}
+	} else {
+		err := tx.QueryRowContext(ctx, `UPDATE shortcuts SET provider=$1,keyword=$2,name=$3,url=$4,aliases=$5,category=$6,tags=$7,owner=NULLIF($8,'')
+ WHERE id=$9 AND (owner=$10 OR (owner IS NULL AND $11)) RETURNING uses`, item.Provider, item.Keyword, item.Name, item.URL, string(aliases), item.Category, string(tags), owner, id, user.ID, user.Admin).Scan(&item.Uses)
+		if errors.Is(err, sql.ErrNoRows) {
+			return missing
+		}
+		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, "DELETE FROM keywords WHERE shortcut=$1", id); err != nil {
+			return err
+		}
+		if item.Personal {
+			if _, err = tx.ExecContext(ctx, "DELETE FROM favorites WHERE shortcut=$1 AND user_id<>$2", id, user.ID); err != nil {
+				return err
+			}
+		}
+	}
+	for _, k := range append([]string{item.Keyword}, item.Aliases...) {
+		r, err := tx.ExecContext(ctx, `INSERT INTO keywords(provider,keyword,scope,shortcut) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, item.Provider, k, owner, item.ID)
+		if err != nil {
+			return err
+		}
+		if n, _ := r.RowsAffected(); n == 0 {
+			return &Problem{409, "Keyword or alias already taken: " + k}
+		}
+	}
+	return favorite(ctx, tx, user.ID, item.ID, item.Favorite)
+}
+
+func (s Store) DeleteShortcut(ctx context.Context, user auth.User, id string) error {
+	result, err := s.DB.ExecContext(ctx, "DELETE FROM shortcuts WHERE id=$1 AND (owner=$2 OR (owner IS NULL AND $3))", id, user.ID, user.Admin)
+	if err != nil {
+		return err
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		return missing
+	}
+	return nil
+}
+
+func favorite(ctx context.Context, tx *sql.Tx, user, id string, value bool) error {
+	if !value {
+		_, err := tx.ExecContext(ctx, "DELETE FROM favorites WHERE user_id=$1 AND shortcut=$2", user, id)
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "INSERT INTO favorites(user_id,shortcut) VALUES($1,$2) ON CONFLICT DO NOTHING", user, id)
+	return err
+}
+
+func (s Store) Favorite(ctx context.Context, user auth.User, id string, value bool) error {
+	return s.transaction(ctx, func(tx *sql.Tx) error {
+		var visible bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM shortcuts WHERE id=$1 AND (owner IS NULL OR owner=$2))", id, user.ID).Scan(&visible); err != nil {
+			return err
+		}
+		if !visible {
+			return missing
+		}
+		return favorite(ctx, tx, user.ID, id, value)
+	})
+}

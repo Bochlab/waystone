@@ -1,0 +1,135 @@
+package catalog
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"sort"
+	"strings"
+	"unicode"
+
+	"waystone/internal/auth"
+)
+
+func (s Store) Resolve(ctx context.Context, user auth.User, provider, input string, count bool) (Resolution, error) {
+	result := Resolution{Suggestions: []Shortcut{}}
+	provider = key(provider)
+	input = strings.TrimSpace(input)
+	if !keyPattern.MatchString(provider) || !clean(input, 4096) {
+		return result, invalid("Invalid provider or query. Use at most 4096 bytes of plain text.")
+	}
+	var template string
+	err := s.DB.QueryRowContext(ctx, "SELECT template FROM providers WHERE key=$1 AND enabled", provider).Scan(&template)
+	if errors.Is(err, sql.ErrNoRows) {
+		result.Message = "This provider is unavailable."
+		return result, nil
+	}
+	if err != nil {
+		return result, err
+	}
+	keyword, args := input, ""
+	if i := strings.IndexFunc(input, unicode.IsSpace); i >= 0 {
+		keyword, args = input[:i], strings.TrimSpace(input[i:])
+	}
+	keyword = key(keyword)
+	var id, target string
+	if keyPattern.MatchString(keyword) {
+		err = s.DB.QueryRowContext(ctx, `SELECT s.id,s.url FROM keywords k JOIN shortcuts s ON s.id=k.shortcut
+ WHERE k.provider=$1 AND k.keyword=$2 AND k.scope IN ('',$3) AND (s.owner IS NULL OR s.owner=$3)
+ ORDER BY k.scope DESC LIMIT 1`, provider, keyword, user.ID).Scan(&id, &target)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return result, err
+		}
+	}
+	switch {
+	case id != "":
+		result.URL, result.Message = expand(target, args)
+	case input == "":
+		result.Message = "Enter a keyword to continue."
+	case template != "":
+		result.URL, result.Message = expand(template, input)
+	default:
+		result.Message = "No matching shortcut."
+	}
+	if result.URL == "" {
+		if user.ID != "" {
+			list, err := s.Shortcuts(ctx, user, "")
+			if err != nil {
+				return result, err
+			}
+			result.Suggestions = suggest(list, provider, keyword)
+		}
+		return result, nil
+	}
+	if count {
+		err = s.transaction(ctx, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, "UPDATE providers SET uses=uses+1 WHERE key=$1", provider); err != nil {
+				return err
+			}
+			if id != "" {
+				_, err := tx.ExecContext(ctx, "UPDATE shortcuts SET uses=uses+1 WHERE id=$1", id)
+				return err
+			}
+			return nil
+		})
+	}
+	return result, err
+}
+
+func suggest(items []Shortcut, provider, q string) []Shortcut {
+	type candidate struct {
+		item     Shortcut
+		distance int
+	}
+	var ranked []candidate
+	for _, s := range items {
+		if s.Provider != provider {
+			continue
+		}
+		score := 65
+		for _, k := range append([]string{s.Keyword}, s.Aliases...) {
+			if strings.HasPrefix(k, q) {
+				score = 0
+				break
+			}
+			if len(q) <= 64 {
+				score = min(score, distance(q, k))
+			}
+		}
+		if score <= max(2, len(q)/3) && len(q) <= 64 {
+			ranked = append(ranked, candidate{s, score})
+		}
+	}
+	sort.SliceStable(ranked, func(i, j int) bool {
+		a, b := ranked[i], ranked[j]
+		if a.distance != b.distance {
+			return a.distance < b.distance
+		}
+		return a.item.Uses > b.item.Uses
+	})
+	out := []Shortcut{}
+	for _, c := range ranked[:min(5, len(ranked))] {
+		out = append(out, c.item)
+	}
+	return out
+}
+
+// Levenshtein distance for the bounded ASCII keyword space.
+func distance(a, b string) int {
+	var row [65]int
+	for i := 0; i <= len(b); i++ {
+		row[i] = i
+	}
+	for i := 0; i < len(a); i++ {
+		diagonal := row[0]
+		row[0]++
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i] == b[j-1] {
+				cost = 0
+			}
+			row[j], diagonal = min(row[j]+1, row[j-1]+1, diagonal+cost), row[j]
+		}
+	}
+	return row[len(b)]
+}

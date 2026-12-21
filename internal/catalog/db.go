@@ -1,0 +1,115 @@
+package catalog
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
+	_ "modernc.org/sqlite"
+	"waystone/internal/auth"
+)
+
+// A version is committed together with its DDL. Append migrations in order.
+var migrations = [][]string{
+	append(auth.Schema,
+		`CREATE TABLE providers (
+   id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+   template TEXT NOT NULL, enabled BOOLEAN NOT NULL, uses BIGINT NOT NULL DEFAULT 0
+ )`,
+		`INSERT INTO providers (id,key,name,template,enabled) VALUES ('go','go','Waystone','',TRUE)`,
+		`CREATE TABLE shortcuts (
+   id TEXT PRIMARY KEY, provider TEXT NOT NULL REFERENCES providers(key) ON UPDATE CASCADE,
+   owner TEXT REFERENCES users(id) ON DELETE CASCADE,
+   keyword TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL, aliases TEXT NOT NULL,
+   category TEXT NOT NULL, tags TEXT NOT NULL, uses BIGINT NOT NULL DEFAULT 0
+ )`,
+		`CREATE INDEX shortcuts_provider ON shortcuts(provider)`,
+		`CREATE TABLE keywords (
+   provider TEXT NOT NULL REFERENCES providers(key) ON UPDATE CASCADE,
+   keyword TEXT NOT NULL, scope TEXT NOT NULL,
+   shortcut TEXT NOT NULL REFERENCES shortcuts(id) ON DELETE CASCADE,
+   PRIMARY KEY(provider,keyword,scope)
+ )`,
+		`CREATE INDEX keywords_shortcut ON keywords(shortcut)`,
+		`CREATE TABLE favorites (
+   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+   shortcut TEXT NOT NULL REFERENCES shortcuts(id) ON DELETE CASCADE,
+   PRIMARY KEY(user_id,shortcut)
+ )`),
+}
+
+func Open(ctx context.Context, dir, dsn string) (*sql.DB, error) {
+	driver := "pgx"
+	if dsn == "" {
+		driver = "sqlite"
+		path, err := filepath.Abs(dir)
+		if err != nil {
+			return nil, err
+		}
+		if err = os.MkdirAll(path, 0700); err != nil {
+			return nil, err
+		}
+		u := url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(path, "waystone.db"))}
+		if !strings.HasPrefix(u.Path, "/") {
+			u.Path = "/" + u.Path
+		}
+		dsn = u.String() + "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate"
+	} else if !strings.HasPrefix(dsn, "postgres://") && !strings.HasPrefix(dsn, "postgresql://") {
+		return nil, errors.New("WAYSTONE_DATABASE_URL must be a PostgreSQL URL")
+	}
+	db, err := sql.Open(driver, dsn)
+	if err != nil {
+		return nil, errors.New("could not open database configuration")
+	}
+	db.SetMaxOpenConns(8)
+	if driver == "sqlite" {
+		db.SetMaxOpenConns(1)
+	}
+	if err = db.PingContext(ctx); err != nil {
+		db.Close()
+		if driver == "pgx" {
+			return nil, errors.New("cannot connect to PostgreSQL, check WAYSTONE_DATABASE_URL and server availability")
+		}
+		return nil, err
+	}
+	if err = migrate(ctx, db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate database: %w", err)
+	}
+	return db, nil
+}
+
+func migrate(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS schema_versions (version INTEGER PRIMARY KEY)"); err != nil {
+		return err
+	}
+	var version int
+	if err = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(version),0) FROM schema_versions").Scan(&version); err != nil {
+		return err
+	}
+	if version > len(migrations) {
+		return errors.New("database was created by a newer Waystone version")
+	}
+	for i := version; i < len(migrations); i++ {
+		for _, stmt := range migrations[i] {
+			if _, err = tx.ExecContext(ctx, stmt); err != nil {
+				return err
+			}
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO schema_versions(version) VALUES($1)", i+1); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
