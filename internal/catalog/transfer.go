@@ -3,6 +3,8 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io"
 	"log/slog"
 	"strings"
@@ -58,15 +60,23 @@ func (s Store) Export(ctx context.Context, user auth.User) (Export, error) {
 	return result, rows.Err()
 }
 
+func decodeExport(data string, payload *Export) bool {
+	// A YAML flow mapping can also start with '{'. Detect JSON by its syntax.
+	if raw := jsontext.Value(data); raw.IsValid() {
+		return json.Unmarshal(raw, payload, json.RejectUnknownMembers(true)) == nil
+	}
+	decoder := yaml.NewDecoder(strings.NewReader(data))
+	decoder.KnownFields(true)
+	return decoder.Decode(payload) == nil && decoder.Decode(new(any)) == io.EOF
+}
+
 func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts, error) {
 	var payload Export
 	var counts Counts
 	if len(data) > MaxImportBytes {
 		return counts, &Problem{413, "Split the import into requests of at most 1 MiB each."}
 	}
-	decoder := yaml.NewDecoder(strings.NewReader(data))
-	decoder.KnownFields(true)
-	if decoder.Decode(&payload) != nil || decoder.Decode(new(any)) != io.EOF || payload.Version != 1 {
+	if !decodeExport(data, &payload) || payload.Version != 1 {
 		return counts, invalid("Expected one Waystone JSON or YAML export with version 1.")
 	}
 	if !user.Admin && len(payload.Providers) > 0 {
@@ -74,6 +84,14 @@ func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts,
 	}
 	if len(payload.Providers)+len(payload.Shortcuts) > 10000 {
 		return counts, invalid("Import up to 10,000 entries at a time.")
+	}
+	seen := make(map[string]bool, len(payload.Providers))
+	for _, p := range payload.Providers {
+		k := key(p.Key)
+		if seen[k] {
+			return counts, &Problem{409, "Each provider key may appear only once in the import."}
+		}
+		seen[k] = true
 	}
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
 		for _, p := range payload.Providers {
