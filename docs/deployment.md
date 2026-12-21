@@ -34,7 +34,9 @@ For Compose, skip `docker run`. Set `WAYSTONE_IMAGE=waystone:0.2.0` in the `.env
 
 ## Configuration
 
-Defaults work for a private installation. For Compose, place selected settings in a private `.env` beside `compose.yaml` and run `docker compose up -d` to recreate the container. Standalone users can set environment variables in the service manager. Keep credentials out of Git and shell history.
+For Compose, place settings supported by [compose.yaml](../compose.yaml) in a private `.env` beside it and run `docker compose up -d` to recreate the container. Standalone users can set environment variables in the service manager. Keep credentials out of Git and shell history.
+
+The base Compose file leaves all discovery variables out of the container, even if you add them to `.env`. For Docker, use the [discovery override](discovery.md#docker-compose) to add the proxy and set `WAYSTONE_DOCKER_URL`. For Kubernetes, use the [Helm discovery values](discovery.md#kubernetes) to configure namespaces, route types and permissions.
 
 | Variable | Default or purpose |
 | --- | --- |
@@ -88,7 +90,8 @@ For a non-root systemd service on Debian, use the [Debian installer](proxmox.md#
 - `GET /healthz` checks the HTTP server. `GET /readyz` also checks the database. Run `docker compose exec waystone /waystone healthcheck` or `./waystone healthcheck` with the server’s listener settings.
 - Check logs with `docker compose logs --tail=50 waystone` or `journalctl -u waystone`.
 - [Back up](backup.md) the database and configuration before upgrading. Run one instance per database. Schema migrations run automatically at startup.
-- With Compose, set `WAYSTONE_IMAGE` in `.env` to the full new image reference, then run `docker compose pull && docker compose up -d --wait`. For plain Docker, recreate the container with the original data volume and settings. Never run `docker compose down -v` during an upgrade. It removes the data volume.
+- With Compose, set `WAYSTONE_IMAGE` in `.env` to the full new image reference, then run `docker compose pull && docker compose up -d --wait`. If you enabled [Docker discovery](discovery.md#docker-compose), include both `-f` options in each command and keep `DOCKER_GID` set.
+- For plain Docker, recreate the container with the original data volume and settings. Never run `docker compose down -v` during an upgrade. It removes the data volume.
 - For standalone installations, stop the old process, replace the executable and restart with the same settings. To roll back, keep the previous binary and its matching database backup together.
 
 ## Build from source
