@@ -1,0 +1,98 @@
+{{- if and .Values.oidc.enabled (not .Values.baseURL) }}
+{{- fail "Set baseURL to Waystone's public origin for OIDC" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "waystone.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "waystone.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "waystone.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: waystone
+          image: "{{ .Values.image.repository }}:{{ default .Chart.AppVersion .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: WAYSTONE_DATA
+              value: /data/waystone
+            - name: WAYSTONE_MCP
+              value: {{ .Values.mcp | quote }}
+            {{- with .Values.baseURL }}
+            - name: WAYSTONE_BASE_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if .Values.setup.existingSecret }}
+            - name: WAYSTONE_SETUP_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.setup.existingSecret | quote }}
+                  key: {{ .Values.setup.key | quote }}
+            {{- end }}
+            {{- if .Values.postgres.existingSecret }}
+            - name: WAYSTONE_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.postgres.existingSecret | quote }}
+                  key: {{ .Values.postgres.key | quote }}
+            {{- end }}
+            {{- if .Values.oidc.enabled }}
+            - name: WAYSTONE_OIDC_ISSUER
+              value: {{ required "Set oidc.issuer" .Values.oidc.issuer | quote }}
+            - name: WAYSTONE_OIDC_CLIENT_ID
+              value: {{ required "Set oidc.clientID" .Values.oidc.clientID | quote }}
+            - name: WAYSTONE_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "Set oidc.existingSecret" .Values.oidc.existingSecret | quote }}
+                  key: {{ .Values.oidc.key | quote }}
+            {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            timeoutSeconds: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: data
+          {{- if .Values.postgres.existingSecret }}
+          emptyDir: {}
+          {{- else }}
+          persistentVolumeClaim:
+            claimName: {{ default .Release.Name .Values.persistence.existingClaim | quote }}
+          {{- end }}

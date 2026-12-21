@@ -1,0 +1,6 @@
+baseURL: https://go.example.com
+oidc:
+  enabled: true
+  issuer: https://auth.example.com/application/o/waystone/
+  clientID: waystone
+  existingSecret: waystone-secrets

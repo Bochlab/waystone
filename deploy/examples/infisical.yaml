@@ -1,0 +1,20 @@
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: waystone
+  namespace: waystone
+spec:
+  infisicalAuthRef:
+    name: waystone-auth
+    namespace: waystone
+  syncOptions:
+    refreshInterval: 60s
+  sources:
+    - projectId: replace-with-infisical-project-id
+      environmentSlug: prod
+      secretPath: /waystone
+  targets:
+    - name: waystone-secrets
+      namespace: waystone
+      kind: Secret
+      creationPolicy: Owner

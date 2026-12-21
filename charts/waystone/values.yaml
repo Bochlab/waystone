@@ -1,0 +1,51 @@
+image:
+  repository: ghcr.io/bochlab/waystone
+  tag: "" # Defaults to the chart's appVersion.
+  pullPolicy: IfNotPresent
+
+baseURL: "" # Public origin, e.g. https://go.example.com
+mcp: false
+setup:
+  existingSecret: ""
+  key: WAYSTONE_SETUP_KEY
+
+# Setting an existing secret selects PostgreSQL instead of SQLite.
+postgres:
+  existingSecret: ""
+  key: WAYSTONE_DATABASE_URL
+
+# Used only by SQLite. A chart-created claim is retained on uninstall.
+persistence:
+  existingClaim: ""
+  storageClass: "" # Cluster default
+  size: 1Gi
+
+oidc:
+  enabled: false
+  issuer: ""
+  clientID: ""
+  existingSecret: ""
+  key: WAYSTONE_OIDC_CLIENT_SECRET
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  tlsSecret: ""
+
+httpRoute:
+  enabled: false
+  host: ""
+  parentRefs: []
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 512Mi

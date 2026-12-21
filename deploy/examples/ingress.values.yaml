@@ -1,0 +1,8 @@
+baseURL: https://go.example.com
+setup:
+  existingSecret: waystone-secrets
+ingress:
+  enabled: true
+  className: traefik
+  host: go.example.com
+  tlsSecret: waystone-tls

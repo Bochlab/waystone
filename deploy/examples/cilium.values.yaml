@@ -1,0 +1,9 @@
+baseURL: https://go.example.com
+setup:
+  existingSecret: waystone-secrets
+httpRoute:
+  enabled: true
+  host: go.example.com
+  parentRefs:
+    - name: waystone
+      sectionName: https

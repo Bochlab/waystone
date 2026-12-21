@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: waystone
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/bochlab/waystone.git
+    targetRevision: v0.1.0
+    path: charts/waystone
+    helm:
+      valuesObject:
+        setup:
+          existingSecret: waystone-secrets
+        persistence:
+          storageClass: longhorn
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: waystone
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
