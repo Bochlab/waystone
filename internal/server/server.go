@@ -26,6 +26,7 @@ type server struct {
 	store    catalog.Store
 	index    []byte
 	imports  chan struct{}
+	exports  chan struct{}
 	metrics  *metrics
 }
 
@@ -44,7 +45,8 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	if err != nil {
 		return nil, err
 	}
-	s := server{accounts: accounts, store: store, index: index, imports: make(chan struct{}, 1)}
+	s := server{accounts: accounts, store: store, index: index,
+		imports: make(chan struct{}, 1), exports: make(chan struct{}, 1)}
 	if cfg.Metrics {
 		s.metrics = &metrics{}
 	}
@@ -318,12 +320,29 @@ func (s server) favorite(w http.ResponseWriter, r *http.Request, user auth.User)
 	respond(w, nil, s.store.Favorite(r.Context(), user, chi.URLParam(r, "id"), input.Favorite))
 }
 
+// Streaming a snapshot to a slow client holds a database reader. Reserve
+// separate slots so imports and exports can overlap without using every reader.
+func admitTransfer(w http.ResponseWriter, slot chan struct{}) bool {
+	select {
+	case slot <- struct{}{}:
+		return true
+	default:
+		w.Header().Set("Retry-After", "2")
+		httpjson.Error(w, 429, "Another transfer of this kind is running. Try again in a moment.")
+		return false
+	}
+}
+
 func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
 	format := strings.ToLower(r.URL.Query().Get("format"))
 	if format != "" && format != "json" && format != "yaml" {
 		httpjson.Error(w, 400, "Choose JSON or YAML.")
 		return
 	}
+	if !admitTransfer(w, s.exports) {
+		return
+	}
+	defer func() { <-s.exports }()
 	if r.URL.Query().Get("parts") == "true" {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		separator := "["
@@ -367,14 +386,10 @@ func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
 }
 
 func (s server) importData(w http.ResponseWriter, r *http.Request, user auth.User) {
-	select {
-	case s.imports <- struct{}{}:
-		defer func() { <-s.imports }()
-	default:
-		w.Header().Set("Retry-After", "2")
-		httpjson.Error(w, 429, "Another import is running. Try again in a moment.")
+	if !admitTransfer(w, s.imports) {
 		return
 	}
+	defer func() { <-s.imports }()
 	var input struct {
 		Data string `json:"data"`
 	}

@@ -461,8 +461,14 @@ func TestOperationalAccess(t *testing.T) {
 	}
 }
 
-func TestImportAdmission(t *testing.T) {
-	s := server{imports: make(chan struct{}, 1)}
+func TestTransferAdmission(t *testing.T) {
+	s := server{imports: make(chan struct{}, 1), exports: make(chan struct{}, 1)}
+	s.exports <- struct{}{}
+	rec := httptest.NewRecorder()
+	s.export(rec, httptest.NewRequest("GET", "/api/export?parts=true", nil), auth.User{})
+	if rec.Code != 429 || rec.Header().Get("Retry-After") == "" {
+		t.Fatal("a second export could hold another database reader")
+	}
 	try := func(body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/api/import", strings.NewReader(body))
 		r.ContentLength = -1
