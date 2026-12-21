@@ -123,8 +123,14 @@ func exercise(t *testing.T, dsn string) {
 	dbName := "SQLite"
 	if dsn != "" {
 		dbName = "PostgreSQL"
-	} else if db.Write.Stats().MaxOpenConnections != 1 || db.Read == db.Write {
-		t.Fatal("SQLite needs a single writer separate from redirect reads")
+		if db.Stats().MaxOpenConnections != 8 {
+			t.Fatal("PostgreSQL should retain its eight-connection budget")
+		}
+	} else if db.Write.Stats().MaxOpenConnections != 1 {
+		t.Fatal("SQLite needs a single writer")
+	}
+	if db.Read == db.Write {
+		t.Fatal("saturated writers must leave connections available for redirects")
 	}
 	var session auth.Session
 	if err := json.Unmarshal([]byte(get("/api/session", 200)), &session); err != nil || !session.MCP || session.DirectoryRevision == "" || session.UsageRevision == "" {

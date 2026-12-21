@@ -64,8 +64,8 @@ var migrations = [][]string{
 	},
 }
 
-// SQLite serializes writers. Give WAL readers their own connections so a
-// burst of waiting writers cannot occupy the entire pool. PostgreSQL shares one.
+// Keep readers available for sessions and redirects even when all writers
+// are waiting on locks or commits. Offline recovery only needs one pool.
 type Database struct {
 	Read, Write *sql.DB
 }
@@ -115,9 +115,9 @@ func OpenExisting(ctx context.Context, dir, dsn string) (*Database, error) {
 }
 
 func open(ctx context.Context, dir, dsn string, existing bool) (*Database, error) {
-	driver, reader := "pgx", ""
+	driver, reader, writers := "pgx", dsn, 4
 	if dsn == "" {
-		driver = "sqlite"
+		driver, writers = "sqlite", 1
 		path, err := filepath.Abs(dir)
 		if err != nil {
 			return nil, err
@@ -142,23 +142,26 @@ func open(ctx context.Context, dir, dsn string, existing bool) (*Database, error
 	} else if !strings.HasPrefix(dsn, "postgres://") && !strings.HasPrefix(dsn, "postgresql://") {
 		return nil, errors.New("WAYSTONE_DATABASE_URL must be a PostgreSQL URL")
 	}
-	db, err := sql.Open(driver, dsn)
-	if err != nil {
-		return nil, errors.New("could not open database configuration")
-	}
-	connections := 8
-	if driver == "sqlite" {
-		connections = 1
-	}
-	db.SetMaxOpenConns(connections)
-	db.SetMaxIdleConns(connections)
 	connect, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	if err = db.PingContext(connect); err != nil {
-		db.Close()
-		if driver == "pgx" {
-			return nil, errors.New("cannot connect to PostgreSQL, check WAYSTONE_DATABASE_URL and server availability")
+	openPool := func(source string, limit int) (*sql.DB, error) {
+		db, err := sql.Open(driver, source)
+		if err != nil {
+			return nil, errors.New("could not open database configuration")
 		}
+		db.SetMaxOpenConns(limit)
+		db.SetMaxIdleConns(limit)
+		if err := db.PingContext(connect); err != nil {
+			db.Close()
+			if driver == "pgx" {
+				return nil, errors.New("cannot connect to PostgreSQL, check WAYSTONE_DATABASE_URL and server availability")
+			}
+			return nil, err
+		}
+		return db, nil
+	}
+	db, err := openPool(dsn, writers)
+	if err != nil {
 		return nil, err
 	}
 	pools := &Database{Read: db, Write: db}
@@ -171,18 +174,10 @@ func open(ctx context.Context, dir, dsn string, existing bool) (*Database, error
 		return pools, nil
 	}
 	// Open both pools before a large index build can outlast the connection timeout.
-	if reader != "" {
-		pools.Read, err = sql.Open(driver, reader)
-		if err != nil {
-			db.Close()
-			return nil, err
-		}
-		pools.Read.SetMaxOpenConns(4)
-		pools.Read.SetMaxIdleConns(4)
-		if err := pools.Read.PingContext(connect); err != nil {
-			pools.Close()
-			return nil, err
-		}
+	pools.Read, err = openPool(reader, 4)
+	if err != nil {
+		db.Close()
+		return nil, err
 	}
 	if err = migrate(ctx, db); err != nil {
 		pools.Close()

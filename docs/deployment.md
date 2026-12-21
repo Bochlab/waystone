@@ -56,7 +56,7 @@ The base Compose file leaves all discovery variables out of the container, even 
 | `WAYSTONE_BIND` | Compose only. Host IP for publishing port 8080, default `127.0.0.1`. |
 | `WAYSTONE_IMAGE` | Compose only. Override the pinned image, for example `ghcr.io/bochlab/waystone:0.3.0`. |
 
-Use a dedicated PostgreSQL database and an owner allowed to create tables and indexes. For example, configure `postgresql://waystone:PASSWORD@db.example.com:5432/waystone?sslmode=verify-full` with a URL-encoded password and trusted server certificate. From Docker use a reachable database hostname. The container's `localhost` points to itself. Changing the URL selects a database and does not transfer records. Back up before switching.
+Use a dedicated PostgreSQL database and an owner allowed to create tables and indexes. Allow up to eight connections per server. Waystone opens one read connection and one write connection at startup. For example, configure `postgresql://waystone:PASSWORD@db.example.com:5432/waystone?sslmode=verify-full` with a URL-encoded password and trusted server certificate. From Docker use a reachable database hostname. The container's `localhost` points to itself. Changing the URL selects a database and does not transfer records. Back up before switching.
 
 ## Network access
 
