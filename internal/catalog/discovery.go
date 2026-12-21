@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"errors"
 	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // DiscoveredShortcut identifies a resource by a stable key within its source.
@@ -26,7 +29,16 @@ func (s Store) SyncDiscovered(ctx context.Context, source string, items []Discov
 		return 0, invalid("Unknown discovery source.")
 	}
 	wanted := discoverySnapshot(items)
-	skipped := len(items) - len(wanted)
+	// A visit can change a row after the PostgreSQL snapshot starts.
+	for attempt := 1; ; attempt++ {
+		skipped, err := s.applyDiscovery(ctx, source, wanted, len(items)-len(wanted))
+		if pg, ok := errors.AsType[*pgconn.PgError](err); !ok || pg.Code != "40001" || attempt == 3 || ctx.Err() != nil {
+			return skipped, err
+		}
+	}
+}
+
+func (s Store) applyDiscovery(ctx context.Context, source string, wanted map[string]Shortcut, skipped int) (int, error) {
 	// A concurrent change must not split the shortcut and keyword mappings.
 	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
 	if err != nil {

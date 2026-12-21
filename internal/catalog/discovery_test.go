@@ -1,14 +1,44 @@
 package catalog
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bochlab/waystone/internal/auth"
 	"github.com/bochlab/waystone/internal/testdb"
 )
+
+func TestDiscoveryDuringVisit(t *testing.T) {
+	s := testStore(t, true)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	items := []DiscoveredShortcut{{Key: "one", Shortcut: Shortcut{Keyword: "photos", Name: "Photos", URL: "https://photos.example.org"}}}
+	_, err := s.SyncDiscovered(ctx, "docker", items)
+	check(t, err)
+	tx, err := s.DB.BeginTx(ctx, nil)
+	check(t, err)
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, "UPDATE shortcuts SET uses=uses+1 WHERE source='docker'")
+	check(t, err)
+	items[0].Shortcut.URL += "/moved"
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.SyncDiscovered(ctx, "docker", items)
+		done <- err
+	}()
+	waitForBlocked(t, ctx, tx)
+	check(t, tx.Commit())
+	check(t, <-done)
+	got, err := s.ShortcutsPage(ctx, guest, "docker", MaxPageSize, 0)
+	check(t, err)
+	if len(got) != 1 || got[0].URL != items[0].Shortcut.URL || got[0].Uses != 1 {
+		t.Fatal(got)
+	}
+}
 
 func TestDiscovery(t *testing.T) {
 	t.Run("SQLite", func(t *testing.T) { exerciseDiscovery(t, false) })

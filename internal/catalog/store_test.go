@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -222,6 +223,15 @@ func renameDuring(t *testing.T, lock string, operation func(context.Context, Sto
 	check(t, err)
 	done := make(chan error, 1)
 	go func() { done <- operation(ctx, s) }()
+	waitForBlocked(t, ctx, tx)
+	_, err = tx.ExecContext(ctx, "UPDATE providers SET key='after' WHERE id=$1", p.ID)
+	check(t, err)
+	check(t, tx.Commit())
+	return s, <-done
+}
+
+func waitForBlocked(t *testing.T, ctx context.Context, tx *sql.Tx) {
+	t.Helper()
 	for {
 		var waiting bool
 		check(t, tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))").Scan(&waiting))
@@ -230,10 +240,6 @@ func renameDuring(t *testing.T, lock string, operation func(context.Context, Sto
 		}
 		time.Sleep(time.Millisecond)
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE providers SET key='after' WHERE id=$1", p.ID)
-	check(t, err)
-	check(t, tx.Commit())
-	return s, <-done
 }
 
 func TestExportSnapshot(t *testing.T) {
