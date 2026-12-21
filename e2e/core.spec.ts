@@ -38,14 +38,23 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     await expect(page).toHaveURL(expected)
     await expect(page.getByText('Destination')).toBeVisible()
 
+    // Older browsers only support the URL constructor.
+    await page.addInitScript(() => { Object.defineProperty(URL, 'parse', { value: undefined }) })
+    expect((await api.post('/api/providers', { data: {
+      name: 'Search', key: 'find', template: 'https://search.example.org/?q={q}', enabled: true,
+    } })).ok()).toBe(true)
     for (const theme of ['materia', 'light']) {
       await page.goto('/#providers')
       await page.evaluate(value => localStorage.setItem('waystone.theme', value), theme)
       await page.reload()
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await expect(page.getByText('Unmatched searches go to search.example.org')).toBeVisible()
       await page.getByRole('button', { name: 'Edit Waystone' }).click()
       const dialog = page.getByRole('dialog')
-      await dialog.getByLabel('Search URL').fill('https://search.example.org/?term={q}')
+      const template = dialog.getByLabel('Search URL')
+      await template.fill('https://')
+      await expect(dialog.getByRole('status')).toContainText('Enter an HTTP or HTTPS search URL')
+      await template.fill('https://search.example.org/?term={q}')
       await expect(dialog.getByRole('status')).toContainText('search.example.org')
       await expect(dialog.getByRole('status')).toContainText('typos and unavailable')
       expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)

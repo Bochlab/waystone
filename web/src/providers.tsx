@@ -52,9 +52,11 @@ function Templates({ providers, add }: { providers: Provider[], add: (t: Preset)
 
 function fallback(template: string) {
   if (!template.trim()) return 'Local suggestions for signed-in users'
-  const url = URL.parse(template)
-  if (!url?.hostname || !['http:', 'https:'].includes(url.protocol)) return 'Enter an HTTP or HTTPS search URL.'
-  return 'Unmatched searches go to ' + url.hostname
+  try {
+    const url = new URL(template)
+    if (url.hostname && ['http:', 'https:'].includes(url.protocol)) return 'Unmatched searches go to ' + url.hostname
+  } catch { /* The URL may be incomplete while typing. */ }
+  return 'Enter an HTTP or HTTPS search URL.'
 }
 
 function ProviderEditor({ initial, close, catalog }: {
