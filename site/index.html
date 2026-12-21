@@ -78,7 +78,7 @@
     </section>
     <section class="window" id="install">
       <h2>Start with Docker</h2>
-      <p>Run the prebuilt image on Linux AMD64 or ARM64. Your shortcuts stay in a Docker volume.</p>
+      <p>Run the prebuilt image or <a href="https://github.com/Bochlab/waystone/blob/main/docs/deployment.md#build-the-docker-image">build from source</a>. Both support Linux on AMD64 and ARM64.</p>
       <div class="snippet"><code id="docker">docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.1.0</code>
         <button type="button" id="copy">Copy</button>
       </div>

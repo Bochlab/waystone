@@ -14,6 +14,8 @@ kubectl -n waystone port-forward service/waystone 8080:80
 
 Open <http://localhost:8080> and create an administrator. The default Service is ClusterIP. Other pods may be able to reach the setup page first. In a shared cluster, [create a setup Secret](#secrets-and-sso) before installing and pass `--set setup.existingSecret=waystone-secrets`.
 
+If your nodes cannot pull from `ghcr.io`, [build the image](deployment.md#build-the-docker-image) for their architecture, push it to a registry they can reach with the same version tag and pass `--set image.repository=registry.example.com/waystone` to Helm.
+
 The chart runs as UID and GID 65532, drops all capabilities, uses a read-only root filesystem and requests no Kubernetes API token. A filesystem volume must honor `fsGroup` or already allow writes by that user. The pod serves liveness on `/healthz` and readiness on `/readyz`. Adjust `resources` for your workload. Keep enough memory for password hashing.
 
 ## Compose a configuration

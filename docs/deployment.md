@@ -16,6 +16,22 @@ Open <http://127.0.0.1:8080>, create an administrator and follow [Browser setup]
 
 The image runs as UID/GID 65532. A new named volume inherits the image's directory ownership. For a bind mount, create a dedicated writable directory for that user with mode `0700`. Compose uses its own project-scoped volume. Switching between the examples without reusing your existing volume starts a separate installation.
 
+## Build the Docker image
+
+If a pull from `ghcr.io` fails, Docker can build the tagged source directly from GitHub. Go and Node.js run inside the build containers.
+
+```sh
+docker build --build-arg VERSION=0.1.0 -t waystone:0.1.0 https://github.com/Bochlab/waystone.git#v0.1.0
+```
+
+For a new installation, run the image locally and open [localhost:8080](http://localhost:8080).
+
+```sh
+docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data waystone:0.1.0
+```
+
+For Compose, skip `docker run`. Set `WAYSTONE_IMAGE=waystone:0.1.0` in the `.env` file beside `compose.yaml` and run `docker compose up -d --wait`.
+
 ## Configuration
 
 Defaults work for a private installation. For Compose, place selected settings in a private `.env` beside `compose.yaml` and run `docker compose up -d` to recreate the container. Standalone users can set environment variables in the service manager. Keep credentials out of Git and shell history.

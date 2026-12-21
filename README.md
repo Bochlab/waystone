@@ -26,7 +26,7 @@ Waystone uses the site search built into Chrome, Edge and Firefox. Add each prov
 
 ## Quick start
 
-Start Waystone on your computer with Docker. The named volume keeps your data across restarts and upgrades.
+Run the prebuilt Docker image or [build from source](docs/deployment.md#build-the-docker-image). The named volume keeps your data across restarts and upgrades.
 
 ```sh
 docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.1.0
