@@ -56,3 +56,14 @@ test('a refresh keeps a draft for its author and discards it on sign-out', async
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
+
+test('a provider rename clears the obsolete filter when the tab refreshes', async ({ page }) => {
+  const state = await directory(page)
+  const provider = page.getByLabel('Filter by provider')
+  await provider.selectOption('lab')
+  await expect(page.getByText('lab photos')).toBeVisible()
+  state.provider = 'home'
+  await returnToTab(page)
+  await expect(provider).toHaveValue('')
+  await expect(page.getByText('home photos')).toBeVisible()
+})

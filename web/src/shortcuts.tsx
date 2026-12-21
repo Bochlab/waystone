@@ -301,8 +301,9 @@ function Directory({ catalog, favorites, edit }: Omit<ListProps, 'items'> & { fa
   const [limit, setLimit] = useState(50)
   const list = catalog.shortcuts.filter(s => !favorites || s.favorite)
   const categories = [...new Set(list.map(s => s.category).filter(Boolean))].sort()
+  const selectedProvider = catalog.providers.some(p => p.key === provider) ? provider : ''
   const selectedCategory = categories.includes(category) ? category : ''
-  const visible = list.filter(s => (!provider || provider === s.provider) &&
+  const visible = list.filter(s => (!selectedProvider || selectedProvider === s.provider) &&
     (!selectedCategory || selectedCategory === s.category) && (!query || matches(s, query)))
   visible.sort((a, b) => order === 'uses' ? b.uses - a.uses :
     order === 'name' ? a.name.localeCompare(b.name) : a.keyword.localeCompare(b.keyword))
@@ -312,7 +313,7 @@ function Directory({ catalog, favorites, edit }: Omit<ListProps, 'items'> & { fa
         <Search />
         <input aria-label="Search shortcuts" type="search" placeholder="Search shortcuts, tags, aliases…" value={query} onChange={e => setQuery(e.target.value)} />
       </div>
-      <select aria-label="Filter by provider" value={provider} onChange={e => setProvider(e.target.value)}>
+      <select aria-label="Filter by provider" value={selectedProvider} onChange={e => setProvider(e.target.value)}>
         <option value="">All providers</option>
         {catalog.providers.map(p => <option value={p.key} key={p.id}>{p.name}</option>)}
       </select>
