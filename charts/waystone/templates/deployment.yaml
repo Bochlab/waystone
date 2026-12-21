@@ -73,9 +73,11 @@ spec:
                   name: {{ required "Set oidc.existingSecret" .Values.oidc.existingSecret | quote }}
                   key: {{ .Values.oidc.key | quote }}
             {{- end }}
+          {{- if not .Values.postgres.existingSecret }}
           volumeMounts:
             - name: data
               mountPath: /data
+          {{- end }}
           startupProbe:
             httpGet: {path: /healthz, port: http}
             periodSeconds: 2
@@ -88,11 +90,9 @@ spec:
             timeoutSeconds: 3
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+      {{- if not .Values.postgres.existingSecret }}
       volumes:
         - name: data
-          {{- if .Values.postgres.existingSecret }}
-          emptyDir: {}
-          {{- else }}
           persistentVolumeClaim:
             claimName: {{ default .Release.Name .Values.persistence.existingClaim | quote }}
-          {{- end }}
+      {{- end }}

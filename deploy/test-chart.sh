@@ -22,7 +22,7 @@ postgres=$(render -f deploy/examples/cloudnativepg.values.yaml \
 grep -q 'kind: HTTPRoute' <<<"$postgres"
 grep -q 'name: "waystone-db-app"' <<<"$postgres"
 grep -q 'key: "WAYSTONE_OIDC_CLIENT_SECRET"' <<<"$postgres"
-[[ "$postgres" != *"persistentVolumeClaim"* ]]
+[[ "$postgres" != *"volumes:"* ]]
 
 for invalid in oidc.enabled=true httpRoute.enabled=true,httpRoute.host=go.example.com ingress.enabled=true; do
   if render --set "$invalid" >/dev/null 2>&1; then
