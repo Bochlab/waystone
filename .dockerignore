@@ -1,0 +1,14 @@
+*
+!LICENSE
+!deploy/notices.sh
+!go.mod
+!go.sum
+!*.go
+!internal/
+!web/
+web/node_modules
+web/dist
+**/.env*
+**/*.pem
+**/*.key
+**/*.db*
