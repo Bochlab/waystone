@@ -30,10 +30,11 @@ export function SiteIcon({ name }: { name: string }) {
   return <span className={'site-icon ' + color}><Icon /></span>
 }
 
-function ShortcutEditor({ item, catalog, close }: {
+function ShortcutEditor({ item, catalog, close, favorite }: {
   item?: Shortcut
   catalog: Catalog
   close: () => void
+  favorite: boolean
 }) {
   const [remove, setRemove] = useState(false)
   const [provider, setProvider] = useState(item?.provider ?? 'go')
@@ -43,13 +44,6 @@ function ShortcutEditor({ item, catalog, close }: {
   const shared = personal && catalog.shortcuts.some(s => !s.personal && s.provider === provider && s.id !== item?.id &&
     (s.keyword === keyword || s.aliases.includes(keyword)))
   const path = item ? 'shortcuts/' + item.id : 'shortcuts'
-  if (remove && item) return <Confirm title="Delete shortcut?" close={() => setRemove(false)}
-    message={'This permanently removes ' + item.provider + ' ' + item.keyword + ' and its aliases.'}
-    action={async () => {
-      await api(path, 'DELETE')
-      catalog.refresh('Shortcut deleted')
-      close()
-    }} />
   return <Dialog title={item ? 'Edit shortcut' : 'New shortcut'} close={close}>
     <Form onSave={async data => {
       await api(path, item ? 'PUT' : 'POST', {
@@ -63,12 +57,12 @@ function ShortcutEditor({ item, catalog, close }: {
     }}>
       <div className="fields">
         <label>Provider
-          <select value={provider} onChange={e => setProvider(e.target.value)}>
+          <select name="provider" value={provider} onChange={e => setProvider(e.target.value)}>
             {catalog.providers.map(p => <option value={p.key} key={p.id}>{p.key} · {p.name}{!p.enabled && ' (disabled)'}</option>)}
           </select>
         </label>
         <label>Keyword
-          <input data-focus required pattern={keywordPattern} value={keyword} maxLength={64} autoCapitalize="none"
+          <input name="keyword" data-focus required pattern={keywordPattern} value={keyword} maxLength={64} autoCapitalize="none"
             onChange={e => setKeyword(e.target.value.toLowerCase())} placeholder="photos"
             title="Start with a letter or number. Use lowercase letters, numbers, dots, underscores or hyphens." />
         </label>
@@ -76,7 +70,7 @@ function ShortcutEditor({ item, catalog, close }: {
       <label>Name<input name="name" required maxLength={120} defaultValue={item?.name} placeholder="Immich" /></label>
       <div>
         <label>Destination URL
-          <input type="url" required pattern="https?://.+" maxLength={4096} autoCapitalize="none" spellCheck={false}
+          <input type="url" name="url" required pattern="https?://.+" maxLength={4096} autoCapitalize="none" spellCheck={false}
             value={url} onChange={e => setUrl(e.target.value)} placeholder="https://photos.example.com" />
         </label>
         <details>
@@ -96,8 +90,10 @@ function ShortcutEditor({ item, catalog, close }: {
       <div className="flex flex-wrap gap-x-6 gap-y-2">
         {catalog.admin ? <label className="choice"><input type="checkbox" checked={personal} onChange={e => setPersonal(e.target.checked)} />Personal</label>
           : <span className="inline-flex gap-2 items-center"><LockKeyhole /> Personal</span>}
-        <label className="choice"><input type="checkbox" name="favorite" defaultChecked={item?.favorite} />Favorite</label>
+        <label className="choice"><input type="checkbox" name="favorite" defaultChecked={item?.favorite ?? favorite} />Favorite</label>
       </div>
+      {!personal && <small>This shortcut will be shared with everyone who can use Waystone.</small>}
+      {personal && catalog.open && <small>Everyone shares the same account in open mode. Enable sign-in to keep personal shortcuts private.</small>}
       {shared && <small>This personal keyword takes priority over the shared shortcut for your account.</small>}
       <div className="actions">
         {item && <Button variant="ghost" className="danger mr-auto" aria-label="Delete shortcut" title="Delete shortcut" onClick={() => setRemove(true)}><Trash2 /></Button>}
@@ -105,10 +101,17 @@ function ShortcutEditor({ item, catalog, close }: {
         <Button type="submit">{item ? 'Save changes' : 'Create shortcut'}</Button>
       </div>
     </Form>
+    {remove && item && <Confirm title="Delete shortcut?" close={() => setRemove(false)}
+      message={'This permanently removes ' + item.provider + ' ' + item.keyword + ' and its aliases.'}
+      action={async () => {
+        await api(path, 'DELETE')
+        catalog.refresh('Shortcut deleted')
+        close()
+      }} />}
   </Dialog>
 }
 
-export function Launch({ item, children, className = '', reason }: {
+function Launch({ item, children, className = '', reason }: {
   item: Shortcut
   children: ReactNode
   className?: string
@@ -285,10 +288,12 @@ function Directory({ catalog, favorites, edit }: Omit<ListProps, 'items'> & { fa
   const [provider, setProvider] = useState('')
   const [category, setCategory] = useState('')
   const [order, setOrder] = useState('keyword')
+  const [limit, setLimit] = useState(50)
   const list = catalog.shortcuts.filter(s => !favorites || s.favorite)
   const categories = [...new Set(list.map(s => s.category).filter(Boolean))].sort()
+  const selectedCategory = categories.includes(category) ? category : ''
   const visible = list.filter(s => (!provider || provider === s.provider) &&
-    (!category || category === s.category) && matches(s, query))
+    (!selectedCategory || selectedCategory === s.category) && (!query || matches(s, query)))
   visible.sort((a, b) => order === 'uses' ? b.uses - a.uses :
     order === 'name' ? a.name.localeCompare(b.name) : a.keyword.localeCompare(b.keyword))
   return <section className="panel">
@@ -301,7 +306,7 @@ function Directory({ catalog, favorites, edit }: Omit<ListProps, 'items'> & { fa
         <option value="">All providers</option>
         {catalog.providers.map(p => <option value={p.key} key={p.id}>{p.name}</option>)}
       </select>
-      <select aria-label="Filter by category" value={category} onChange={e => setCategory(e.target.value)}>
+      <select aria-label="Filter by category" value={selectedCategory} onChange={e => setCategory(e.target.value)}>
         <option value="">All categories</option>
         {categories.map(c => <option key={c}>{c}</option>)}
       </select>
@@ -310,9 +315,10 @@ function Directory({ catalog, favorites, edit }: Omit<ListProps, 'items'> & { fa
       </select>
     </div>
     <p role="status" className="count">{visible.length} {visible.length === 1 ? 'shortcut' : 'shortcuts'}</p>
-    {visible.length ? <ShortcutList items={visible} catalog={catalog} edit={edit} /> :
+    {visible.length ? <ShortcutList items={visible.slice(0, limit)} catalog={catalog} edit={edit} /> :
       <div className="placeholder">{list.length ? 'No shortcuts match these filters.' :
         favorites ? 'Star a shortcut in the directory to make it a favorite.' : 'Create your first shortcut to get started.'}</div>}
+    {visible.length > limit && <Button className="mt-4" variant="outline" onClick={() => setLimit(limit + 50)}>Show more</Button>}
   </section>
 }
 
@@ -326,7 +332,8 @@ export function Library({ catalog, page, title }: { catalog: Catalog, page: stri
     </header>
     {page === 'dashboard' ? <Dashboard catalog={catalog} edit={setEditing} create={create} />
       : <Directory catalog={catalog} favorites={page === 'favorites'} edit={setEditing} />}
-    {editing && <ShortcutEditor item={editing === 'new' ? undefined : editing} catalog={catalog} close={() => setEditing(null)} />}
+    {editing && <ShortcutEditor item={editing === 'new' ? undefined : editing} catalog={catalog}
+      favorite={page === 'favorites'} close={() => setEditing(null)} />}
   </>
 }
 
@@ -358,6 +365,7 @@ export function Missing({ loggedIn }: { loggedIn: boolean }) {
         </Launch>)}
       </div>
     </>}
-    <a href="/">{loggedIn ? 'Back to dashboard' : 'Sign in'}</a>
+    {loggedIn ? <a href="/">Back to dashboard</a> :
+      <a href={'/?next=' + encodeURIComponent(searchPath(provider, query))}>Sign in</a>}
   </Welcome>
 }

@@ -24,13 +24,6 @@ function ProviderEditor({ initial, close, catalog }: {
   const [key, setKey] = useState(initial.key)
   const [remove, setRemove] = useState(false)
   const path = existing ? 'providers/' + existing.id : 'providers'
-  if (existing && remove) return <Confirm title="Delete provider?" close={() => setRemove(false)}
-    message={'This will stop searches under ' + existing.key + '. Move or delete all shortcuts under this provider first.'}
-    action={async () => {
-      await api(path, 'DELETE')
-      catalog.refresh('Provider deleted')
-      close()
-    }} />
   return <Dialog title={existing ? 'Edit provider' : 'New provider'} close={close}>
     <Form onSave={async data => {
       await api(path, existing ? 'PUT' : 'POST', {
@@ -58,6 +51,13 @@ function ProviderEditor({ initial, close, catalog }: {
         <Button type="submit">{existing ? 'Save changes' : 'Create provider'}</Button>
       </div>
     </Form>
+    {existing && remove && <Confirm title="Delete provider?" close={() => setRemove(false)}
+      message={'This will stop searches under ' + existing.key + '. Move or delete all shortcuts under this provider first.'}
+      action={async () => {
+        await api(path, 'DELETE')
+        catalog.refresh('Provider deleted')
+        close()
+      }} />}
   </Dialog>
 }
 

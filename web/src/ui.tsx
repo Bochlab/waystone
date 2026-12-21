@@ -24,7 +24,7 @@ export function Form({ children, onSave, className = '' }: {
 }) {
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
-  return <form aria-busy={pending} onSubmit={async event => {
+  return <form method="post" aria-busy={pending} onSubmit={async event => {
     event.preventDefault()
     if (pending) return
     setError('')
@@ -58,7 +58,10 @@ export function Dialog({ title, children, close, className = '' }: {
     dialog.querySelector<HTMLElement>('[data-focus]')?.focus()
     return () => dialog.close()
   }, [])
-  return <dialog ref={ref} className={'panel ' + className} aria-labelledby={id} onCancel={close}>
+  return <dialog ref={ref} className={'panel ' + className} aria-labelledby={id} onCancel={e => {
+    e.stopPropagation()
+    close()
+  }}>
     <div className="flex items-center justify-between gap-3 mb-5">
       <h2 id={id}>{title}</h2>
       <Button variant="ghost" className="icon" aria-label="Close" onClick={close}><X /></Button>

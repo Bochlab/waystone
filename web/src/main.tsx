@@ -112,7 +112,7 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
     } catch (err) { setError((err as Error).message) }
   }
 
-  const catalog: Catalog | undefined = data && { ...data, admin: user.admin, refresh }
+  const catalog: Catalog | undefined = data && { ...data, admin: user.admin, open: session.open, refresh }
   const navigation = <>
     <nav aria-label="Main">
       {pages.map(([key, label, Icon]) => {

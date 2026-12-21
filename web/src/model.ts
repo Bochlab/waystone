@@ -91,5 +91,6 @@ export interface Catalog {
   shortcuts: Shortcut[]
   providers: Provider[]
   admin: boolean
+  open: boolean
   refresh: (notice: string) => void
 }
