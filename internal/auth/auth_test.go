@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bochlab/waystone/internal/testdb"
 	"github.com/go-chi/chi/v5"
 	_ "modernc.org/sqlite"
-	"waystone/internal/testdb"
 )
 
 const ownerLogin = `{"username":"Owner","password":"waystone test pass"}`

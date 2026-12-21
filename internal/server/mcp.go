@@ -5,9 +5,9 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/bochlab/waystone/internal/auth"
+	"github.com/bochlab/waystone/internal/catalog"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"waystone/internal/auth"
-	"waystone/internal/catalog"
 )
 
 type identityKey struct{}

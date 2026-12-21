@@ -1,4 +1,4 @@
-module waystone
+module github.com/bochlab/waystone
 
 go 1.27.3
 

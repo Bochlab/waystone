@@ -12,7 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"waystone/internal/httpjson"
+	"github.com/bochlab/waystone/internal/httpjson"
 )
 
 type tokenInfo struct {

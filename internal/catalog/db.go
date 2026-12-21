@@ -9,10 +9,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/bochlab/waystone/internal/auth"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
-	"waystone/internal/auth"
 )
 
 // A version is committed together with its DDL. Append migrations in order.
@@ -71,7 +72,9 @@ func Open(ctx context.Context, dir, dsn string) (*sql.DB, error) {
 	if driver == "sqlite" {
 		db.SetMaxOpenConns(1)
 	}
-	if err = db.PingContext(ctx); err != nil {
+	connect, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if err = db.PingContext(connect); err != nil {
 		db.Close()
 		if driver == "pgx" {
 			return nil, errors.New("cannot connect to PostgreSQL, check WAYSTONE_DATABASE_URL and server availability")

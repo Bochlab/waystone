@@ -6,8 +6,8 @@ import (
 	"io"
 	"strings"
 
+	"github.com/bochlab/waystone/internal/auth"
 	"go.yaml.in/yaml/v3"
-	"waystone/internal/auth"
 )
 
 type Export struct {

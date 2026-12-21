@@ -17,7 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/time/rate"
 
-	"waystone/internal/httpjson"
+	"github.com/bochlab/waystone/internal/httpjson"
 )
 
 var Schema = []string{

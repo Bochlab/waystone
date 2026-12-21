@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/bochlab/waystone/internal/auth"
+	"github.com/bochlab/waystone/internal/testdb"
 	"go.yaml.in/yaml/v3"
-	"waystone/internal/auth"
-	"waystone/internal/testdb"
 )
 
 func check(t testing.TB, err error) {

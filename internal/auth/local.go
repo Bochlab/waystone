@@ -13,7 +13,7 @@ import (
 	"github.com/alexedwards/argon2id"
 	"github.com/go-chi/chi/v5"
 
-	"waystone/internal/httpjson"
+	"github.com/bochlab/waystone/internal/httpjson"
 )
 
 type credentials struct {

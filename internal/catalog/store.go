@@ -8,7 +8,7 @@ import (
 	"errors"
 	"strings"
 
-	"waystone/internal/auth"
+	"github.com/bochlab/waystone/internal/auth"
 )
 
 type Store struct{ DB *sql.DB }

@@ -16,9 +16,9 @@ import (
 	"syscall"
 	"time"
 
-	"waystone/internal/auth"
-	"waystone/internal/catalog"
-	"waystone/internal/server"
+	"github.com/bochlab/waystone/internal/auth"
+	"github.com/bochlab/waystone/internal/catalog"
+	"github.com/bochlab/waystone/internal/server"
 )
 
 //go:embed web/dist

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"waystone/internal/auth"
+	"github.com/bochlab/waystone/internal/auth"
 )
 
 func (s Store) Resolve(ctx context.Context, user auth.User, provider, input string, count bool) (Resolution, error) {

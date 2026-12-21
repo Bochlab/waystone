@@ -2,6 +2,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -9,12 +10,13 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
+	"github.com/bochlab/waystone/internal/auth"
+	"github.com/bochlab/waystone/internal/catalog"
+	"github.com/bochlab/waystone/internal/httpjson"
 	"github.com/go-chi/chi/v5"
 	"go.yaml.in/yaml/v3"
-	"waystone/internal/auth"
-	"waystone/internal/catalog"
-	"waystone/internal/httpjson"
 )
 
 type server struct {
@@ -33,7 +35,9 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, version stri
 	r.Use(headers, http.NewCrossOriginProtection().Handler)
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
-		if store.DB.PingContext(r.Context()) != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if store.DB.PingContext(ctx) != nil {
 			w.WriteHeader(503)
 			return
 		}

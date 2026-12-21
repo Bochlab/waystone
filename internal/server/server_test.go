@@ -10,9 +10,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"waystone/internal/auth"
-	"waystone/internal/catalog"
-	"waystone/internal/testdb"
+	"github.com/bochlab/waystone/internal/auth"
+	"github.com/bochlab/waystone/internal/catalog"
+	"github.com/bochlab/waystone/internal/testdb"
 )
 
 func exercise(t *testing.T, dsn string) {
