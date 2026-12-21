@@ -22,7 +22,7 @@ Open <http://127.0.0.1:8080> and complete setup. Use a clean shell with `WAYSTON
 
 For live UI changes, leave Go running and start `npm run dev --prefix web` in another terminal. Vite proxies API, sign-in and resolver requests to port 8080. A resolver miss loads Go’s embedded UI and assets. Rebuild the UI and binary and restart Go to test changes on that page.
 
-The public address-bar preview and documentation are a separate static site. Edit the guides in `docs/` and the quick start in `README.md`. To preview them, run the site build below and serve `dist/pages` with a static HTTP server.
+The [public address-bar preview and documentation](https://waystone.bochlab.dev/) are a separate static site. Edit the guides in `docs/` and the quick start in `README.md`. To preview them, run the site build below and serve `dist/pages` at the root of a static HTTP server.
 
 ## Tests
 

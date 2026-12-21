@@ -235,7 +235,7 @@ export function Authentication({ session, onSession }: { session: Session, onSes
         'Single sign-on is disabled. Configure your identity provider using the server environment variables.'}</p>
       <CopyField label="Redirect URI" value={callback} />
       <OIDCExample callback={callback} />
-      <a href="https://bochlab.github.io/waystone/docs/sso/" target="_blank" rel="noreferrer">Single sign-on setup ↗</a>
+      <a href="https://waystone.bochlab.dev/docs/sso/" target="_blank" rel="noreferrer">Single sign-on setup ↗</a>
     </section>
   </>
 }

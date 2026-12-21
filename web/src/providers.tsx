@@ -196,7 +196,7 @@ export function BrowserSetup({ catalog, selected }: { catalog: Catalog, selected
               <li>{browser.add}</li>
               <li>Copy the three fields in order. Keep <code>%s</code> in the URL and select <strong>{browser.save}</strong>.</li>
             </ol>
-            <a href={'https://bochlab.github.io/waystone/docs/browser/#' + browser.guide} target="_blank" rel="noreferrer">Walkthrough with screenshots ↗</a>
+            <a href={'https://waystone.bochlab.dev/docs/browser/#' + browser.guide} target="_blank" rel="noreferrer">Walkthrough with screenshots ↗</a>
             <p className="hint">You can use any available {firefox ? 'keyword' : 'shortcut'} in your browser{provider.key === 'go' && <>, like <kbd>ws</kbd> instead of <kbd>go</kbd></>}. Keep the URL unchanged.</p>
           </div>
           <div className="stack inset">

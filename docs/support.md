@@ -23,6 +23,6 @@ Waystone supports the latest stable 0.x release until the next stable release re
 
 Review the [integration compatibility and deprecation policy](compatibility.md) before changing browser registrations or automation.
 
-1. Read the release notes for breaking changes and installation-specific steps. [Verify the downloads](https://bochlab.github.io/waystone/docs/downloads/#verify-release-provenance).
+1. Read the release notes for breaking changes and installation-specific steps. [Verify the downloads](https://waystone.bochlab.dev/docs/downloads/#verify-release-provenance).
 2. [Back up](backup.md) the database, executable and configuration. Test the [upgrade](deployment.md#health-and-upgrades) on a copy. For a large jump, follow any required intermediate versions.
 3. If necessary, [roll back](backup.md#upgrades-and-changing-engines) with the previous executable **and** its matching backup. Recheck sessions and tokens after restore.
