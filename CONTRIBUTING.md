@@ -56,8 +56,6 @@ Before releasing interface changes, use a keyboard and a screen reader such as N
 
 Start a branch from the latest `main` and open a pull request against `main`. Keep each change focused. Include a regression test for a bug, run `gofmt` on edited Go files and commit any changed lockfiles. For visible changes, include screenshots of both themes with sample data. Call out changes to stored data, configuration or public endpoints. Check [compatibility expectations](docs/compatibility.md) and include migration examples for breaking changes. Include license notices for any new assets.
 
-CodeRabbit reviews are optional and run on request. Choose a local CLI review or a pull request review for the same change. Check any existing feedback before requesting another pass.
-
 ## Release checks
 
 [Dependabot](.github/dependabot.yml) checks Go, npm, GitHub Actions and Docker build images weekly. Review updates before merging. Keep `modernc.org/libc` at the [exact version the SQLite driver requires](https://pkg.go.dev/modernc.org/sqlite#hdr-Fragile_modernc_org_libc_dependency). Match the Go version in `go.mod` and the Docker builder. Use the same supported Node.js LTS in Docker and CI.
