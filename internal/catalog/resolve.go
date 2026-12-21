@@ -68,11 +68,10 @@ func (s Store) suggestions(ctx context.Context, user auth.User, provider, q stri
 	// Skip impossible edit distances before sorting and decoding full rows.
 	// Long prefixes and aliases still qualify. Exclude shadowed destinations.
 	rows, err := s.DB.Read.QueryContext(ctx, "SELECT "+shortcutColumns+` FROM shortcuts s
- WHERE (s.owner IS NULL OR s.owner=$1) AND s.provider=$2 AND NOT s.stale
+ WHERE s.provider=$2 AND NOT s.stale
  AND (s.aliases<>'[]' OR length(s.keyword) BETWEEN $3 AND $4 OR substr(s.keyword,1,length($5))=$5)
- AND NOT EXISTS (
- SELECT 1 FROM keywords k WHERE k.provider=s.provider AND k.keyword=s.keyword
- AND k.scope=$1 AND k.shortcut<>s.id)
+ AND (s.owner=$1 OR (s.owner IS NULL AND s.keyword NOT IN (
+   SELECT keyword FROM keywords WHERE provider=$2 AND scope=$1)))
  ORDER BY s.uses DESC,s.keyword,s.owner IS NULL,s.id`, user.ID, provider, len(q)-threshold, len(q)+threshold, q)
 	if err != nil {
 		return nil, err

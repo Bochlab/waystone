@@ -187,6 +187,12 @@ func exerciseSuggestions(t *testing.T, s Store) {
 		_, err := s.SaveShortcut(ctx, admin, "", item)
 		check(t, err)
 	}
+	// A personal alias in another provider cannot shadow a suggestion here.
+	_, err = s.SaveProvider(ctx, admin, "", Provider{Key: "lab", Name: "Lab", Enabled: true})
+	check(t, err)
+	_, err = s.SaveShortcut(ctx, guest, "", Shortcut{Provider: "lab", Keyword: "mine", Name: "Mine",
+		URL: "https://example.org/", Personal: true, Aliases: []string{"a-long-prefix-match"}})
+	check(t, err)
 	res, err = s.Resolve(ctx, guest, "go", "a-long", false)
 	check(t, err)
 	if len(res.Suggestions) != 2 || res.Suggestions[0].Keyword != "a-long-prefix-match" || res.Suggestions[1].Keyword != "unrelated-name" {
