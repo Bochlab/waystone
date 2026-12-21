@@ -50,10 +50,6 @@ For removal, disable and stop `waystone.service` before removing its executable,
 
 ## Community Scripts draft
 
-The [container script](../deploy/proxmox/ct/waystone.sh), [in-guest installer](../deploy/proxmox/install/waystone-install.sh) and [metadata](../deploy/proxmox/json/waystone.json) target the [DevScripts](https://github.com/community-scripts/DevScripts) layout and [shared engine](https://github.com/community-scripts/core). These files are a **future submission draft**. Use the independent installer above for now.
+The [Waystone helper and submission notes](../deploy/proxmox/README.md) include the three DevScripts files, links to the official templates and the remaining submission checks. The helper requires official releases and has not been submitted. Use the independent installation steps above for now.
 
-The [ProxmoxVE contribution guide](https://github.com/community-scripts/ProxmoxVE/blob/main/CONTRIBUTING.md) directs new applications to DevScripts. Its [pull request template](https://github.com/community-scripts/DevScripts/blob/main/.github/pull_request_template.md) asks for six months of history, 1,000 stars, active maintenance, published release archives and testing on a real host. Check the requirements again before submitting.
-
-When eligible, review the current engine and scripts, copy the three files to the corresponding directories in a DevScripts fork, update the metadata and verify the entire creation and update flow on a disposable host. The framework loads external shell code with host privileges. Review the exact revisions before running it. Disclose AI assistance per the current template.
-
-The independent installer was exercised on Proxmox VE 9.2.26 in an unprivileged Debian 13 guest with nesting disabled, including a reinstall and a working redirect. The Community Scripts pair has only been checked with shell tooling and a local fixture for framework functions. End-to-end upstream testing requires published release archives.
+The independent installer passed on Proxmox VE 9.2.26 in an unprivileged Debian 13 LXC with nesting disabled. The helper’s guest installation and update logic passed separately in an offline Debian VM with local archives. See the [verification record](PROGRESS.md#proxmox-helper) for the distinction.

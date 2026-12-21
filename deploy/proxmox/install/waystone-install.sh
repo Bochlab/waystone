@@ -16,13 +16,15 @@ update_os
 fetch_and_deploy_gh_release "waystone" "bochlab/waystone" "prebuild" "latest" "/opt/waystone" "waystone_linux_$(arch_resolve "amd64" "arm64").tar.gz"
 
 msg_info "Configuring Waystone"
-useradd --system --user-group --home-dir /var/lib/waystone --no-create-home --shell /usr/sbin/nologin waystone
+systemd-sysusers --inline 'u! waystone - "Waystone" /var/lib/waystone /usr/sbin/nologin'
 install -m 0755 /opt/waystone/waystone /usr/local/bin/waystone
 install -d -m 0700 /etc/waystone
-setup_key=$(random_password 32)
-cat <<EOF_ENV >/etc/waystone/waystone.env
+if [[ ! -e /etc/waystone/waystone.env ]]; then
+  setup_key=$(random_password 32)
+  cat <<EOF_ENV >/etc/waystone/waystone.env
 WAYSTONE_SETUP_KEY=${setup_key:?}
 EOF_ENV
+fi
 chmod 0600 /etc/waystone/waystone.env
 msg_ok "Configured Waystone"
 

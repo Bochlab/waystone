@@ -26,6 +26,12 @@ The [public source](https://github.com/Bochlab/waystone) and [interactive previe
 - This test exposed a provider fallback preview that returned a database lookup error after successfully expanding the search URL. Fixed it and verified the REST and MCP previews on SQLite and PostgreSQL, including that previews do not add visits. Reran Go race tests, frontend tests and Playwright in Chromium and Firefox.
 - External checks remain for managed Google Workspace sign-in and Chrome policy rollout, production certificates, Cilium routing, Longhorn, Infisical, Argo CD reconciliation, Community Scripts submission and native Windows/macOS execution. Authentik enforces its own upstream access rules. Waystone needs a stable issuer and subject from Authentik.
 
+## Proxmox helper
+
+On December 21, 2026 the [three submission files](../deploy/proxmox/README.md) passed Bash syntax, ShellCheck and the [DevScripts header check](https://github.com/community-scripts/DevScripts/blob/5f1cbd6983924a033fbd1ca2980c99c741defad9/.github/scripts/check-script-headers.py) in a local copy of the upstream repository. Importing the metadata into the [website generator](https://community-scripts.org/json-generator) and downloading it again preserved all fields.
+
+An offline Debian 13.7 AMD64 VM with one CPU, 512 MiB RAM and a 2 GiB disk exercised the scripts with the [shared engine’s release functions](https://github.com/community-scripts/core/blob/1f3cda418c0db6e48905da7db0d7601e1f1f8d27/lib/forge.func) and real systemd. Verified the non-root service, setup key, redirect, counter, configuration preservation, upgrade, reinstall, no-op update and recovery after a failed download. The test substituted local release archives, network responses and host provisioning. Full container creation through the community engine, public release downloads and ARM64 host testing remain open.
+
 ## Standards
 
 The final review found three issues against the contributor guidelines. Editing a name could split or deduplicate imported tags. The editor now preserves repeated tags and uses one tag per line when a tag contains a comma. Startup logs could include a private bind address, which has been removed. The README also lacked a Modern phone screenshot, now included alongside Materia.
