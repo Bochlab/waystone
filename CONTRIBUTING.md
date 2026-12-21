@@ -39,7 +39,7 @@ Run checks that cover your change. [CI](.github/workflows/ci.yml) runs the regre
 
 Go tests use temporary SQLite databases. To include PostgreSQL, point `WAYSTONE_TEST_DATABASE_URL` at a disposable database where the test role may create and drop schemas. Browser tests start their own server on loopback ports 19464–19467.
 
-For resolver, storage or large-directory changes, run the [opt-in latency and transfer measurements](docs/performance.md) locally.
+For resolver, storage or large-directory changes, run the [opt-in latency and transfer measurements](docs/performance.md) locally. The [readiness report](docs/reports/17.md) includes reference results and test conditions.
 
 ### Accessibility checks
 

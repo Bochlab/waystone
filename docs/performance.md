@@ -14,7 +14,8 @@ curl -sS -o /dev/null -w 'status=%{response_code} dns=%{time_namelookup} connect
 ```
 
 4. Compare the public origin with a trusted loopback connection to the **same** backend, using the same test entry. Subtract adjacent timestamps to estimate transport stages. A proxy's upstream response time can separate backend wait from proxy work. Disable proxy caching and avoid logging paths, query strings or credentials. If both paths are slow, check database waits, disk latency and concurrent imports or discovery. Keep SQLite on local storage with reliable locking.
-5. Report only version, browser, engine, approximate catalog size, access mode, sample sizes, stage medians and p95s for cold and warm tests. Include the direct destination control. A local benchmark cannot establish why another installation paused.
+5. If the HTTP wait is much longer than the [lookup metrics](#operational-metrics), test from a separate local client. The lookup timer starts after request dispatch. Under concurrent writes, check CPU throttling, CPU affinity and overrides such as `GOMAXPROCS=1`. Compare with the [Go runtime default](https://pkg.go.dev/runtime#GOMAXPROCS) before changing capacity.
+6. Report only version, browser, engine, approximate catalog size, access mode, sample sizes, stage medians and p95s for cold and warm tests. Include the direct destination control. A local benchmark cannot establish why another installation paused.
 
 ## Visit counts
 
@@ -44,7 +45,7 @@ WAYSTONE_PROFILE=http "$TMPDIR/profile" -test.run TestRedirectProfile -test.v
 WAYSTONE_PROFILE=browser "$TMPDIR/profile" -test.run 'TestRedirectProfile/.*/^(10|1000|10000)$' -test.v
 ```
 
-To compare metrics overhead, repeat the HTTP command with `WAYSTONE_METRICS=true` and then `false`, alternating the order between runs. To isolate 10,000 entries use `-test.run 'TestRedirectProfile/.*/^10000$'`.
+For browser coverage at all five catalog sizes, remove `/.*/^(10|1000|10000)$` from the browser test filter. To compare metrics overhead, repeat the HTTP command with `WAYSTONE_METRICS=true` and then `false`, alternating the order between runs. To isolate 10,000 entries use `-test.run 'TestRedirectProfile/.*/^10000$'`.
 
 The HTTP pass seeds 10, 100, 1,000, 10,000 and 50,000 entries. A real loopback client checks the status, exact Location and no-store policy without following the redirect. Each profile line gives engine and size, case, request count, requests/second, allocated bytes/request and aggregate pool wait milliseconds/request. Allocation includes the test client and concurrent work. Following rows give nearest-rank p50, p95 and p99 in milliseconds for the full handler, first response byte and completed HTTP response.
 
