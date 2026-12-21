@@ -41,17 +41,21 @@ func (s Store) Export(ctx context.Context, user auth.User) (Export, error) {
 			result.Providers[i].ID = ""
 		}
 	}
-	items, err := shortcuts(ctx, tx, user, "", 0, 0)
+	rows, err := tx.QueryContext(ctx, "SELECT "+shortcutColumns+` FROM shortcuts s
+ WHERE s.source='' AND (s.owner=$1 OR (s.owner IS NULL AND $2))`+shortcutOrder, user.ID, user.Admin)
 	if err != nil {
 		return result, err
 	}
-	for _, item := range items {
-		if item.Source == "" && (user.Admin || item.Personal) {
-			item.ID = ""
-			result.Shortcuts = append(result.Shortcuts, item)
+	defer rows.Close()
+	for rows.Next() {
+		item, err := scanShortcut(rows)
+		if err != nil {
+			return result, err
 		}
+		item.ID = ""
+		result.Shortcuts = append(result.Shortcuts, item)
 	}
-	return result, nil
+	return result, rows.Err()
 }
 
 func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts, error) {

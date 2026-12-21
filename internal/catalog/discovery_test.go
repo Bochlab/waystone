@@ -29,7 +29,7 @@ func exerciseDiscovery(t *testing.T, postgres bool) {
 	sync("kubernetes", 0, photos)
 	one := func() Shortcut {
 		t.Helper()
-		items, err := s.Shortcuts(ctx, guest, "kubernetes")
+		items, err := s.ShortcutsPage(ctx, guest, "kubernetes", MaxPageSize, 0)
 		check(t, err)
 		if len(items) != 1 {
 			t.Fatal(items)
@@ -168,7 +168,7 @@ func TestDiscoveryMigration(t *testing.T) {
  VALUES('old','go','nas','Storage','https://nas.example.com','[]','','[]',7)`)
 	check(t, err)
 	check(t, migrate(ctx, db))
-	items, err := (Store{db}).Shortcuts(ctx, guest, "")
+	items, err := (Store{db}).ShortcutsPage(ctx, guest, "", MaxPageSize, 0)
 	check(t, err)
 	if len(items) != 1 || items[0].Source != "" || items[0].Stale || items[0].Uses != 7 {
 		t.Fatal(items)

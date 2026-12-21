@@ -113,6 +113,7 @@ func (s Store) DeleteProvider(ctx context.Context, user auth.User, id string) er
 
 const shortcutColumns = `s.id,s.provider,s.keyword,s.name,s.url,s.aliases,s.category,s.tags,s.owner IS NOT NULL,
  EXISTS(SELECT 1 FROM favorites f WHERE f.shortcut=s.id AND f.user_id=$1),s.uses,s.source,s.stale`
+const shortcutOrder = " ORDER BY s.provider,s.keyword,s.owner IS NULL,s.id"
 
 func scanShortcut(row interface{ Scan(...any) error }) (Shortcut, error) {
 	var item Shortcut
@@ -135,29 +136,20 @@ func (s Store) ShortcutsPage(ctx context.Context, user auth.User, query string, 
 	if limit < 1 || limit > MaxPageSize || offset < 0 {
 		return nil, invalid(fmt.Sprintf("Use a limit of 1–%d and a non-negative offset.", MaxPageSize))
 	}
-	return shortcuts(ctx, s.DB, user, query, limit, offset)
-}
-
-func (s Store) Shortcuts(ctx context.Context, user auth.User, query string) ([]Shortcut, error) {
-	return shortcuts(ctx, s.DB, user, query, 0, 0)
-}
-
-func shortcuts(ctx context.Context, db reader, user auth.User, query string, limit, offset int) ([]Shortcut, error) {
 	if !clean(query, 4096) {
 		return nil, invalid("Use at most 4096 bytes of plain text for search.")
 	}
 	terms := strings.Fields(strings.ToLower(query))
-	sqlText := "SELECT " + shortcutColumns + ` FROM shortcuts s WHERE s.owner IS NULL OR s.owner=$1
- ORDER BY s.provider,s.keyword,s.owner IS NULL,s.id`
+	sqlText := "SELECT " + shortcutColumns + " FROM shortcuts s WHERE s.owner IS NULL OR s.owner=$1" + shortcutOrder
 	args := []any{user.ID}
 	// Text search applies the offset after matching to preserve Unicode case folding
 	// and the same tag and alias semantics on both databases.
-	if len(terms) == 0 && limit > 0 {
+	if len(terms) == 0 {
 		sqlText += " LIMIT $2 OFFSET $3"
 		args = append(args, limit, offset)
 		offset = 0
 	}
-	rows, err := db.QueryContext(ctx, sqlText, args...)
+	rows, err := s.DB.QueryContext(ctx, sqlText, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +175,7 @@ nextItem:
 			continue
 		}
 		result = append(result, item)
-		if limit > 0 && len(result) == limit {
+		if len(result) == limit {
 			break
 		}
 	}

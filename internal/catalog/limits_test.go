@@ -2,8 +2,14 @@ package catalog
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
+
+func TestImportSize(t *testing.T) {
+	_, err := (Store{}).Import(t.Context(), guest, strings.Repeat(" ", MaxImportBytes+1))
+	status(t, err, 413)
+}
 
 func TestCatalogLimits(t *testing.T) {
 	for name, postgres := range map[string]bool{"SQLite": false, "PostgreSQL": true} {
@@ -24,10 +30,10 @@ func exerciseQuota(t *testing.T, s Store) {
  {"provider":"go","keyword":"one","name":"One","url":"https://one.example.org","personal":true},
  {"provider":"go","keyword":"two","name":"Two","url":"https://two.example.org","personal":true}]}`)
 	status(t, err, 409)
-	items, err := s.Shortcuts(ctx, guest, "")
+	items, err := s.ShortcutsPage(ctx, guest, "", MaxPageSize, MaxPageSize)
 	check(t, err)
-	if len(items) != 999 {
-		t.Fatalf("partial import left %d entries", len(items))
+	if len(items) != 999-MaxPageSize {
+		t.Fatalf("partial import left %d entries on the second page", len(items))
 	}
 
 	done := make(chan error, 2)
@@ -97,7 +103,7 @@ func exercisePages(t *testing.T, s Store) {
 		}
 	}
 	for query, want := range map[string]int{"": 6, "  ": 6, "aLias- CAFÉ blue": 5} {
-		all, err := s.Shortcuts(ctx, guest, query)
+		all, err := s.ShortcutsPage(ctx, guest, query, MaxPageSize, 0)
 		check(t, err)
 		var got []Shortcut
 		for offset := 0; ; offset += 2 {

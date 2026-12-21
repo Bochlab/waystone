@@ -82,12 +82,12 @@ func exercise(t *testing.T, postgres bool) {
 	_, err = s.SaveShortcut(ctx, guest, shared.ID, personal)
 	status(t, err, 404)
 	check(t, s.Favorite(ctx, guest, shared.ID, true))
-	items, err := s.Shortcuts(ctx, guest, "apps PIC meDia")
+	items, err := s.ShortcutsPage(ctx, guest, "apps PIC meDia", MaxPageSize, 0)
 	check(t, err)
 	if len(items) != 1 || !items[0].Favorite || items[0].Uses != 3 {
 		t.Fatal(items)
 	}
-	_, err = s.Shortcuts(ctx, guest, "invalid\x00")
+	_, err = s.ShortcutsPage(ctx, guest, "invalid\x00", MaxPageSize, 0)
 	status(t, err, 400)
 	res, err := s.Resolve(ctx, admin, "go", "phtos", false)
 	check(t, err)
