@@ -91,6 +91,14 @@ func exercise(t *testing.T, s Store) {
 	if len(res.Suggestions) != 0 {
 		t.Fatal("anonymous enumeration")
 	}
+	private.Aliases = []string{"photos"}
+	_, err = s.SaveShortcut(ctx, guest, private.ID, private)
+	check(t, err)
+	res, err = s.Resolve(ctx, guest, "go", "phtos", false)
+	check(t, err)
+	if len(res.Suggestions) != 1 || res.Suggestions[0].ID != private.ID {
+		t.Fatalf("suggested a keyword that opens a different shortcut: %+v", res)
+	}
 	other := Shortcut{Provider: "go", Keyword: "lab", Name: "Lab", URL: "http://lab"}
 	other, err = s.SaveShortcut(ctx, admin, "", other)
 	check(t, err)

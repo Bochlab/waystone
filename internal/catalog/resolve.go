@@ -11,7 +11,7 @@ import (
 	"github.com/bochlab/waystone/internal/auth"
 )
 
-func (s Store) Resolve(ctx context.Context, user auth.User, provider, input string, count bool) (Resolution, error) {
+func (s Store) Resolve(ctx context.Context, user auth.User, provider, input string, navigate bool) (Resolution, error) {
 	result := Resolution{Suggestions: []Shortcut{}}
 	provider = key(provider)
 	input = strings.TrimSpace(input)
@@ -52,16 +52,17 @@ func (s Store) Resolve(ctx context.Context, user auth.User, provider, input stri
 		result.Message = "No matching shortcut."
 	}
 	if result.URL == "" {
-		if user.ID != "" {
-			list, err := s.Shortcuts(ctx, user, "")
+		// The browser fetches suggestions through /api/resolve after loading a miss.
+		if !navigate && user.ID != "" && len(keyword) <= 64 {
+			list, err := shortcuts(ctx, s.DB, user, "", provider)
 			if err != nil {
 				return result, err
 			}
-			result.Suggestions = suggest(list, provider, keyword)
+			result.Suggestions = suggest(list, keyword)
 		}
 		return result, nil
 	}
-	if count {
+	if navigate {
 		err = s.transaction(ctx, func(tx *sql.Tx) error {
 			if _, err := tx.ExecContext(ctx, "UPDATE providers SET uses=uses+1 WHERE key=$1", provider); err != nil {
 				return err
@@ -76,27 +77,22 @@ func (s Store) Resolve(ctx context.Context, user auth.User, provider, input stri
 	return result, err
 }
 
-func suggest(items []Shortcut, provider, q string) []Shortcut {
+func suggest(items []Shortcut, q string) []Shortcut {
 	type candidate struct {
 		item     Shortcut
 		distance int
 	}
 	var ranked []candidate
 	for _, s := range items {
-		if s.Provider != provider {
-			continue
-		}
 		score := 65
 		for _, k := range append([]string{s.Keyword}, s.Aliases...) {
 			if strings.HasPrefix(k, q) {
 				score = 0
 				break
 			}
-			if len(q) <= 64 {
-				score = min(score, distance(q, k))
-			}
+			score = min(score, distance(q, k))
 		}
-		if score <= max(2, len(q)/3) && len(q) <= 64 {
+		if score <= max(2, len(q)/3) {
 			ranked = append(ranked, candidate{s, score})
 		}
 	}

@@ -124,8 +124,17 @@ func scanShortcut(row interface{ Scan(...any) error }) (Shortcut, error) {
 	return item, err
 }
 
-func shortcuts(ctx context.Context, db reader, user auth.User, query string) ([]Shortcut, error) {
-	rows, err := db.QueryContext(ctx, "SELECT "+shortcutColumns+" FROM shortcuts s WHERE s.owner IS NULL OR s.owner=$1 ORDER BY s.provider,s.keyword,s.owner IS NULL", user.ID)
+func shortcuts(ctx context.Context, db reader, user auth.User, query, suggestFor string) ([]Shortcut, error) {
+	sqlText := "SELECT " + shortcutColumns + " FROM shortcuts s WHERE (s.owner IS NULL OR s.owner=$1)"
+	args := []any{user.ID}
+	if suggestFor != "" {
+		// Suggestions launch by keyword. Exclude destinations hidden by personal overrides.
+		sqlText += ` AND s.provider=$2 AND NOT EXISTS (
+ SELECT 1 FROM keywords k WHERE k.provider=s.provider AND k.keyword=s.keyword
+ AND k.scope=$1 AND k.shortcut<>s.id)`
+		args = append(args, suggestFor)
+	}
+	rows, err := db.QueryContext(ctx, sqlText+" ORDER BY s.provider,s.keyword,s.owner IS NULL", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +154,7 @@ func shortcuts(ctx context.Context, db reader, user auth.User, query string) ([]
 }
 
 func (s Store) Shortcuts(ctx context.Context, user auth.User, query string) ([]Shortcut, error) {
-	return shortcuts(ctx, s.DB, user, query)
+	return shortcuts(ctx, s.DB, user, query, "")
 }
 
 func (s Store) SaveShortcut(ctx context.Context, user auth.User, id string, item Shortcut) (Shortcut, error) {

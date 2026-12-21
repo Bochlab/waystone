@@ -34,7 +34,7 @@ func (s Store) Export(ctx context.Context, user auth.User) (Export, error) {
 				result.Providers = append(result.Providers, p)
 			}
 		}
-		items, err := shortcuts(ctx, tx, user, "")
+		items, err := shortcuts(ctx, tx, user, "", "")
 		if err != nil {
 			return err
 		}
