@@ -96,8 +96,11 @@ writeFileSync(out + '/licenses.txt', read('../web/public/licenses.txt') +
 
 const proxmox = readme.match(/^bash -c .+proxmox\.sh.+$/m)[0]
 assert.ok(guide('../docs/proxmox.md').includes(proxmox), 'Keep the Proxmox command consistent with the README')
+const docker = readme.match(/^docker run .+$/m)[0]
+assert.ok(docker.endsWith('ghcr.io/bochlab/waystone:' + version), 'Check the Docker quick install version')
+assert.ok(proxmox.includes('/waystone/v' + version + '/deploy/'), 'Check the Proxmox quick install version')
 const home = template('home.html', {
-  palette, docker: highlight(readme.match(/^docker run .+$/m)[0], 'sh'), proxmox: highlight(proxmox, 'sh'),
+  palette, docker: highlight(docker, 'sh'), proxmox: highlight(proxmox, 'sh'),
 })
 writeFileSync(out + '/index.html', template('layout.html', {
   title: 'Waystone · Self-hosted browser shortcuts',
@@ -147,6 +150,8 @@ for (const file of [...files, ...helperFiles.map(path => 'deploy/proxmox/' + pat
     : read('../' + file)
   writeFileSync(out + '/files/' + basename(file), content)
 }
+
+assert.ok(read(out + '/files/compose.yaml').includes('ghcr.io/bochlab/waystone:' + version + '}'), 'Check the Compose image version')
 
 const pages = {
   '': '# Waystone docs\n\n' + readme.slice(readme.indexOf('## Quick start'), readme.indexOf('## Add links from scripts'))

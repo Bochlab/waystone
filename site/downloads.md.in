@@ -2,6 +2,8 @@
 
 Waystone **v{{version}}** includes the web interface and SQLite. Pick the build for the machine running Waystone. Clients need only a browser.
 
+Install commands and example files use **v{{version}}**. The guides follow current development and may describe features awaiting release.
+
 ## Docker
 
 The [one-command install](../README.md#quick-start) works on both AMD64 and ARM64. Docker picks the matching image automatically.
