@@ -23,7 +23,8 @@ archives:
         formats: [zip]
     files:
       - LICENSE
-      - README.md
+      - src: deploy/release.md
+        dst: README.md
       - src: web/dist/licenses.txt
         dst: THIRD_PARTY_NOTICES.txt
       - deploy/install.sh
