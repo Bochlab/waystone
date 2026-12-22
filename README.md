@@ -22,7 +22,7 @@ Type <kbd>go</kbd> <kbd>Space</kbd> <kbd>photos</kbd> <kbd>Enter</kbd> to open I
 
 Waystone uses the site search built into Chrome, Edge, Firefox and Brave. Add each provider to your browser once. New shortcuts and aliases work immediately, without an extension or special DNS. One Go executable includes the interface and SQLite.
 
-![Waystone’s Materia dashboard with quick launch, favorites, providers and frequently used shortcuts](docs/assets/dashboard.webp)
+![Waystone’s Materia dashboard previewing the shared go pics alias, with favorites, providers and frequently used shortcuts](docs/assets/dashboard.webp)
 
 The commands below follow this checkout. For the latest published release, use the [online quick start](https://waystone.bochlab.dev/docs/#quick-start).
 
@@ -103,9 +103,9 @@ Materia offers six window colors and optional sound effects. Modern has light an
 <details>
 <summary>Modern dark, mobile, browser setup, guides, API and MCP screenshots</summary>
 
-![Modern dark dashboard](docs/assets/dark.webp)
+![Modern dark dashboard previewing the destination of go pics](docs/assets/dark.webp)
 
-<img src="docs/assets/mobile.webp" alt="Mobile Materia dashboard" width="320">
+<img src="docs/assets/mobile.webp" alt="Mobile Materia dashboard with an optional browser setup tip" width="320">
 <img src="docs/assets/mobile-modern.webp" alt="Modern shortcut directory on a phone" width="320">
 
 ![Browser setup with copyable search provider settings](docs/assets/browser.webp)

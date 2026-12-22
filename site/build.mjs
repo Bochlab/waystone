@@ -77,7 +77,7 @@ const screenshots = {
   'proxmox.webp': [988, 575],
   'shortcut.webp': [718, 899],
   'suggestions.webp': [1200, 462],
-  'token.webp': [1440, 855],
+  'token.webp': [1440, 925],
   'chrome-search.png': [1300, 1024, 'left', 20.7],
   'chrome-add.png': [1300, 1024, 'up', 81.8],
   'edge-search.png': [1488, 808, 'left', 69.1],

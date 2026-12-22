@@ -4,7 +4,7 @@
 
 Open **API tokens & MCP**. Create a named token for one integration and copy it when it appears. Waystone stores a digest. Choose **Read-only** (the initial UI selection) to list, search, preview or export what you can see. This includes your personal entries. Read-only tokens cannot write, change favorites, import or use counted `/s/` routes. Use `/api/resolve` or MCP `resolve_shortcut` instead. Writes return HTTP 403 or an MCP tool error. **Read/write** inherits your current permissions. Existing tokens keep this access. Revoke and replace a token to change access. Use a regular account for personal shortcuts. Reserve administrator tokens for shared links and provider changes.
 
-![API tokens and MCP setup with the server URL and a copyable Codex configuration](assets/token.webp)
+![API tokens showing read-only and read/write access, with an MCP server URL and copyable Codex configuration](assets/token.webp)
 
 Set `WAYSTONE_URL` to your origin, such as `https://go.example.com`. Load `WAYSTONE_TOKEN` from a secret manager or interactive prompt. Use HTTPS outside loopback. Keep tokens out of URLs, screenshots, shell history and committed files.
 
