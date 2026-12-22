@@ -13,7 +13,7 @@
   "repository": "https://github.com/bochlab/waystone",
   "architectures": ["amd64", "arm64"],
   "platforms": ["pve"],
-  "logo": "https://raw.githubusercontent.com/bochlab/waystone/v0.4.0/web/public/waystone.svg",
+  "logo": "https://raw.githubusercontent.com/bochlab/waystone/v0.4.1/web/public/waystone.svg",
   "description": "Waystone turns browser address-bar keywords into shortcuts and searches. Manage shared links, aliases and personal favorites from one self-hosted directory.",
   "install_methods": [
     {
