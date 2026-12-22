@@ -71,7 +71,7 @@ For a forgotten owner password use [local recovery in the guest](backup.md#recov
 
 [Back up](backup.md#standalone-systemd-and-kubernetes) the SQLite directory `/var/lib/waystone` and the root-only environment file `/etc/waystone/waystone.env` before updating.
 
-For manual installations, run `/usr/local/sbin/waystone-update` to fetch the latest release or pass a release tag. The updater checks the archive against that release’s SHA-256 checksum before installation. With GitHub CLI (`gh`) available to root, the updated script also verifies the repository, release workflow and tag. A failed check stops the update. Without `gh`, it warns and continues with the checksum alone. For a first install or an older updater, [verify the archive manually](https://waystone.bochlab.dev/docs/downloads/#verify-release-provenance) before extracting it.
+For manual installations, run `/usr/local/sbin/waystone-update` to fetch the latest release or pass a release tag. The updater checks the archive against that release’s SHA-256 checksum before installation. With GitHub CLI (`gh`) available to root, the updated script also verifies the repository, release workflow and tag. A failed check stops the update. Without `gh`, it warns and continues with the checksum alone. For a first install or an older updater, [verify the archive manually](https://github.com/Bochlab/waystone/blob/main/SECURITY.md#verify-a-release) before extracting it.
 
 The systemd service protects system files and kernel settings and uses private temporary and device directories. Keep persistent data under `/var/lib/waystone` or another writable data directory. Each update replaces the unit file. Use `systemctl edit waystone` for local changes.
 

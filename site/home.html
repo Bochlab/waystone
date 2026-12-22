@@ -12,7 +12,12 @@
 <section class="window demo" id="demo">
   <div class="row">
     <h2>Try the address bar</h2>
-    {{palette}}
+    <label class="palette">Window color
+      <select id="palette">
+        <option>Classic</option><option>Mako</option><option>Crimson</option>
+        <option>Amethyst</option><option>Midnight</option><option>Gold</option>
+      </select>
+    </label>
   </div>
   <div class="examples" role="group" aria-label="Example shortcuts">
     <button type="button">go photos</button>
@@ -95,7 +100,7 @@
     <p>Confirm <strong>Bochlab/waystone</strong> in the Community Scripts wizard. Choose <strong>Default Install</strong> for an unprivileged Debian LXC or <strong>Advanced Install</strong> to customize it. Follow the printed <a href="docs/proxmox/#finish-setup">setup instructions</a>.</p>
   </div>
   <div class="actions">
-    <a href="docs/downloads/">Downloads →</a>
+    <a href="https://github.com/Bochlab/waystone/releases/latest">GitHub Releases →</a>
     <a href="docs/deployment/#docker-compose">Compose →</a>
     <a href="docs/kubernetes/">Kubernetes →</a>
     <a href="api/">API &amp; MCP →</a>

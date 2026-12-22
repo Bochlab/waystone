@@ -22,7 +22,7 @@ Open <http://127.0.0.1:8080> and complete setup. Use a clean shell with `WAYSTON
 
 For live UI changes, leave Go running and start `npm run dev --prefix web` in another terminal. Vite proxies API, sign-in and resolver requests to port 8080. A resolver miss loads Go’s embedded UI and assets. Rebuild the UI and binary and restart Go to test changes on that page.
 
-The [public address-bar preview and documentation](https://waystone.bochlab.dev/) are a separate static site. Edit the guides in `docs/` and the quick start in `README.md`. To preview them, run the site build below and serve `dist/pages` at the root of a static HTTP server.
+The [public address-bar preview and documentation](https://waystone.bochlab.dev/) are a separate static site. Edit the guides in `docs/` and the quick start in `README.md`. Only the guides listed in [the site builder](site/build.mjs) appear in navigation and search. Keep project policies and test procedures in the repository. To preview them, run the site build below and serve `dist/pages` at the root of a static HTTP server.
 
 ### Application icons
 
@@ -47,7 +47,7 @@ Go tests use temporary SQLite databases. To include PostgreSQL, point `WAYSTONE_
 
 The public site builds guides from Markdown and the [REST and MCP reference](site/reference.mjs) from shared examples. When changing an endpoint or tool, update its fields and examples, check the rendered request against a disposable instance and compare MCP arguments with `tools/list`. Keep samples fictional. Search runs in the browser and loads its local index on first use.
 
-For resolver, storage or large-directory changes, run the [opt-in latency and transfer measurements](docs/profiling.md) locally. The [readiness report](docs/reports/17.md) includes reference results and test conditions.
+For resolver, storage or large-directory changes, run the [opt-in latency and transfer measurements](docs/performance.md#reproduce-the-workload) locally. The [readiness report](docs/reports/17.md) includes reference results and test conditions.
 
 ### Accessibility checks
 
@@ -70,7 +70,7 @@ Start a branch from the latest `main` and open a pull request against `main`. Ke
 
 For directory transfer changes, run `go test ./internal/catalog -run '^$' -bench '^BenchmarkTransfer$' -benchtime=1x` with the disposable PostgreSQL URL. This round-trips 10,001 providers and large escaped files in both formats without slowing every pull request.
 
-Follow the [native browser checklist](docs/browser.md#native-browser-release-check) before a release. Use isolated test profiles.
+Run the [native browser check](#native-browser-release-check) before a release.
 
 Before tagging, run `go list -m -u all` and `npm outdated --prefix web`, repeating the npm check for `site` and `e2e`. Refresh compatible versions and lockfiles together. Check image index digests and action commit pins when updating them.
 
@@ -79,6 +79,15 @@ The Release workflow runs `scripts/test-upgrade.sh` in the existing Docker job b
 With the frontend built, Helm and GoReleaser installed, run `goreleaser release --snapshot --clean` to package locally. Inspect the archives in `dist/release` and the chart in `dist`. Running the Release workflow manually tests the archives on all six native platforms without publishing.
 
 After checks pass, merge the release pull request and tag the merged commit on `main`. The [release workflow](.github/workflows/release.yml) publishes from an annotated `vX.Y.Z` tag. Use `git tag -a --cleanup=whitespace -F notes.md vX.Y.Z` to preserve Markdown headings in the release notes. Keep the chart version, default image, examples, Proxmox launcher and install instructions aligned. Verify the published checksums, attestations and an anonymous container pull.
+
+### Native browser release check
+
+Playwright cannot verify browser settings, address-bar dispatch or managed policy. Use fictional shortcuts and fresh Chrome, Edge, Firefox and Brave desktop profiles.
+
+1. Follow [Browser setup](docs/browser.md). Restart and check that the URL still ends in `%s`.
+2. Try `go` with Space and, where supported, Tab. Test a keyword, an alias, `café & #1` arguments and a typo. A default-provider miss should stay local.
+3. Check sign-in return, a personal override and an edited destination without re-registering. Expect one uncached Waystone 302 on a signed-in hit.
+4. Record browser and OS versions, activation method, outcome and delays. Omit private addresses and profile data.
 
 ### Publishing the guides
 

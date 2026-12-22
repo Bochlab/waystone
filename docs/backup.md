@@ -60,17 +60,13 @@ Test a separate process with `WAYSTONE_DATABASE_URL` pointing at the restored da
 
 ## Upgrades and changing engines
 
-Check [release support](support.md) and the [upgrade guide](deployment.md#health-and-upgrades).
+Before [upgrading](deployment.md#health-and-upgrades), back up the database and configuration. At startup Waystone checks `schema_versions` and runs pending schema changes in a transaction. A newer schema stops an older executable from starting. To roll back, restore the matching database and previous executable together.
 
-At startup Waystone checks `schema_versions` and runs pending schema changes in a transaction. A newer schema stops an older executable from starting. Back up before upgrades. To roll back, restore the matching database and previous executable together.
+- **Schemas 5 and 6** add account suspension and a directory index. Existing accounts start active. Allow extra disk space and startup time for large indexes.
+- **Schema 7** protects the search destination of a used `go` provider during [imports](#portable-directory-files). The migration treats a positive visit count as prior use.
+- **Schema 8** in v0.4.0 adds `icon` to shortcuts and providers on both engines. Existing rows use automatic matching. Manual choices store an icon ID. Ownership, favorites and counters stay intact.
 
-Schema version 5 adds account suspension. Existing users start active. Version 6 replaces the provider-only shortcut index with one that also orders directory pages. Allow space and startup time for an index build on large installations. Restoring an older backup also restores its previous access state. Review suspended accounts and revoke obsolete credentials before reconnecting users.
-
-Schema version 7 records when the default `go` provider has been used so a later [directory import](#portable-directory-files) cannot silently change its search destination. The migration marks an existing `go` provider as used if it already has a positive visit count.
-
-Waystone v0.4.0 adds an `icon` text column to shortcuts and providers in schema version 8 on SQLite and PostgreSQL. Existing rows get an empty identifier for automatic matching. Only manual selections store an icon ID. Ownership, favorites and counters stay intact. Keep the pre-upgrade backup for rollback, since an older executable will refuse schema 8.
-
-Rehearse on a separate copy. Sign in as an administrator and a regular user, compare shortcut IDs, aliases, favorites and counts, and check that a personal override still takes priority only for its owner. Test rollback independently with the original version and another restore of the pre-upgrade backup. The release workflow rehearses this with synthetic data on both engines. Keep your own tested backup.
+Test upgrade and rollback on separate copies. Check shared and personal links, aliases, favorites and counts as both an administrator and a regular user. Restoring a backup also restores its access state. Review suspended accounts and revoke obsolete credentials before reconnecting users.
 
 To switch between SQLite and PostgreSQL, use directory exports. A connection URL alone does not migrate data.
 

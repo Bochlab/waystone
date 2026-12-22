@@ -14,7 +14,17 @@ Waystone supports the latest stable 0.x release. Older releases receive no routi
 
 Use the [latest stable release](https://github.com/Bochlab/waystone/releases/latest). [Back up your data](docs/backup.md) and read the release notes before upgrading.
 
-Starting with v0.2.1, you can [verify GitHub build attestations](https://waystone.bochlab.dev/docs/downloads/#verify-release-provenance) for the standalone archives, Docker image, Helm chart, Compose file and checksums. This ties each download to the [release workflow](.github/workflows/release.yml) and the Git tag that produced it.
+Since v0.2.1, GitHub attestations identify the [workflow](.github/workflows/release.yml) and tag that built each release. Sign in with `gh auth login` and set `TAG` to the release tag, including the leading `v`. Run the command for your archive or image. You can also substitute the chart, `compose.yaml` or `checksums.txt` for the archive.
+
+```sh
+gh attestation verify waystone_linux_amd64.tar.gz \
+  --repo Bochlab/waystone --source-ref "refs/tags/$TAG" \
+  --signer-workflow Bochlab/waystone/.github/workflows/release.yml
+
+gh attestation verify "oci://ghcr.io/bochlab/waystone:${TAG#v}" \
+  --repo Bochlab/waystone --source-ref "refs/tags/$TAG" \
+  --signer-workflow Bochlab/waystone/.github/workflows/release.yml
+```
 
 ## Protect a shared installation
 

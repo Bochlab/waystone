@@ -1,46 +1,44 @@
 # Redirect performance
 
-A working shortcut takes **one request to Waystone**. It returns an uncached HTTP 302. Your browser opens the destination without running any Waystone JavaScript.
+A successful address-bar lookup returns one uncached 302 without JavaScript. The resolver reads the current destination on every hit. Previews never count visits.
 
 ## Investigate a slow lookup
 
-1. Create a test shortcut to a small page on your network. Open the page directly, then use the shortcut in the same browser.
-2. In the browser’s Network panel, enable **Preserve log**. Check that Waystone redirects straight to the expected page. An extra redirect to HTTPS or sign-in adds another trip.
-3. Compare the first lookup after a pause with 20 repeat lookups. Find where the time goes.
+In the browser’s Network panel, enable **Preserve log**. Compare a synthetic shortcut with its direct destination, once cold and over 20 repeats. Check [browser setup](browser.md), DNS, TLS and proxy redirects before measuring the resolver. Measure the destination separately.
 
-| Slow stage | What to check |
-| --- | --- |
-| Before the request | Try a clean browser profile and verify the [search URL](browser.md). |
-| Connection | Check DNS, IPv6, TLS and proxy authentication. |
-| Waiting for Waystone | Compare proxy and backend timings with [lookup metrics](#operational-metrics). Check database waits, disk latency and CPU limits. |
-| After the 302 | Time the destination directly. Check its DNS and page load. |
-
-If anonymous access is **already enabled**, time a shared shortcut without following the redirect. Otherwise use the signed-in browser.
+If anonymous navigation is already enabled, time a shared shortcut without following the redirect. Otherwise use the signed-in browser.
 
 ```sh
 curl -sS -o /dev/null -w 'status=%{response_code} first=%{time_starttransfer} total=%{time_total}\n' \
   'https://go.example.com/s/go?q=photos'
 ```
 
-Share only the version, browser, database engine, approximate directory size and timing summaries. Keep addresses, queries, credentials, logs and recordings private.
+Share only versions, engine, directory size and timings. Keep addresses, queries, logs and credentials private.
 
 ## Visit counts
 
-Waystone reads the current destination on every lookup. Successful visits update both counters in 25 ms batches. Rankings may briefly lag. Previews never count.
-
-Graceful shutdown flushes pending visits. A crash, failed write, deleted shortcut or full queue (1,024 distinct pairs) can lose counts. After a crash or storage failure, check the default `go` provider before importing a directory.
+Writes batch every 25 ms. Graceful shutdown flushes pending visits. Crashes, failed writes, deletion or a full queue (1,024 distinct pairs) can lose counts. After failures, check the default provider before importing.
 
 ## Operational metrics
 
-Set `WAYSTONE_METRICS=true` (Helm `metrics: true`) and restart. Open `/api/metrics` as a signed-in administrator. Open mode is excluded. The endpoint returns 404 when disabled.
+Enable `WAYSTONE_METRICS=true` (Helm `metrics: true`) and restart. Compare two administrator samples from `/api/metrics` in the same process. Open mode is excluded. Disabled servers return 404.
 
-Compare two samples from the same process. The counters reset on restart.
-
-- `navigation` tracks browser hits, misses and errors. `preview` tracks REST and MCP previews.
-- `latency` counts requests in separate buckets. `boundsMs` gives each upper limit. The last bucket holds requests over 100 ms. Timings exclude the destination and visit writes.
-- `counterFailures` counts lost visits from overload or failed writes. Rising `database.waits` and `waitMs` indicate competition for connections.
-- `discovery` shows source status and the last successful sync.
+- `navigation` tracks browser lookups and `preview` tracks REST and MCP. Latency buckets exclude destinations and visit writes. Each `boundsMs` value is an inclusive upper limit. The last bucket covers over 100 ms.
+- `counterFailures` tracks dropped visits. Rising `database.waits` and `waitMs` signal pool contention. `discovery` includes the last successful sync.
 
 ## Reproduce the workload
 
-[Run the local benchmarks](profiling.md) to compare SQLite and PostgreSQL, cold and warm requests, and directories of up to 50,000 shortcuts.
+Follow [local development and test setup](../CONTRIBUTING.md#local-development) for the embedded UI and Playwright. Set `WAYSTONE_TEST_DATABASE_URL` only for a disposable PostgreSQL database with schema creation rights. Otherwise PostgreSQL skips. Use disk-backed temporary storage and compare builds on the same host, outside CI.
+
+```sh
+export TMPDIR="$(mktemp -d "$HOME/waystone-profile.XXXXXX")"
+CGO_ENABLED=0 go test -c -o "$TMPDIR/profile" .
+WAYSTONE_PROFILE=http "$TMPDIR/profile" -test.run TestRedirectProfile -test.v
+WAYSTONE_PROFILE=browser "$TMPDIR/profile" -test.run 'TestRedirectProfile/.*/^(10|1000|10000)$' -test.v
+```
+
+- HTTP tests 10 through 50,000 entries. Compare handler, first-byte and completed-request p50/p95/p99. Cold closes idle connections while preserving system caches. Warm reuses them. `miss` and `suggest` time the initial page and signed-in preview separately.
+- `mixed` runs eight readers alongside favorite edits and discovery changes. At 10,000 entries, `writes8` adds eight writers. Alternate `WAYSTONE_METRICS=true` and `false` to measure overhead.
+- Chromium compares direct, redirected and proxied navigation with JavaScript disabled. Handoff ends when the destination request starts. The dashboard pass enables JavaScript and measures API time and uncompressed body bytes. Set `WAYSTONE_DASHBOARD_ONLY=true` for initial loads alone.
+
+Remove the size filter for all browser workloads. See [reference measurements](reports/17.md) for conditions and interpretation.

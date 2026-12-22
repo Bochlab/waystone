@@ -1,6 +1,6 @@
 # REST API and MCP
 
-[REST reference](https://waystone.bochlab.dev/api/) · [MCP tools](https://waystone.bochlab.dev/api/mcp/) · [Connect an AI client](#optional-mcp-server) · [Compatibility](compatibility.md)
+[REST reference](https://waystone.bochlab.dev/api/) · [MCP tools](https://waystone.bochlab.dev/api/mcp/) · [Connect an AI client](#optional-mcp-server)
 
 Open **API tokens & MCP**. Create a named token for one integration and copy it when it appears. Waystone stores a digest. Tokens inherit their owner’s current permissions until revoked. Use a regular account for personal shortcuts. Reserve administrator tokens for shared links and provider changes.
 
@@ -38,7 +38,7 @@ The [REST reference](https://waystone.bochlab.dev/api/) includes methods, parame
 | Find or edit a link | [List shortcuts](https://waystone.bochlab.dev/api/), [resolve a query](https://waystone.bochlab.dev/api/resolve-shortcut/) or [set a favorite](https://waystone.bochlab.dev/api/set-favorite/) |
 | Manage searches | [List providers](https://waystone.bochlab.dev/api/list-providers/) or [add a provider](https://waystone.bochlab.dev/api/create-provider/) |
 | Move a directory | [Export](https://waystone.bochlab.dev/api/export-directory/), [preview an import](https://waystone.bochlab.dev/api/preview-import/) and [import](https://waystone.bochlab.dev/api/import-directory/) |
-| Check an installation | [Session](https://waystone.bochlab.dev/api/get-session/), [discovery](#discovered-shortcuts), [diagnostics](support.md#collect-diagnostics), [metrics](performance.md#operational-metrics) or [readiness](https://waystone.bochlab.dev/api/check-readiness/) |
+| Check an installation | [Session](https://waystone.bochlab.dev/api/get-session/), [discovery](#discovered-shortcuts), [diagnostics](https://waystone.bochlab.dev/api/get-diagnostics/), [metrics](https://waystone.bochlab.dev/api/get-metrics/) or [readiness](https://waystone.bochlab.dev/api/check-readiness/) |
 
 Send JSON on POST and PUT. Use the string `id` from a list or save response in item paths. **PUT replaces editable fields** except for [icons](#icons). Include `personal` explicitly to preserve visibility. The default is personal for regular users and shared for administrators. Successful saves return the stored item. Favorites and deletions return 204.
 

@@ -1,3 +1,11 @@
+const demo = document.querySelector('#demo')
+const palette = document.querySelector('#palette')
+function previewColor() {
+  demo.dataset.palette = palette.value
+}
+palette.addEventListener('change', previewColor)
+window.addEventListener('pageshow', previewColor)
+
 const address = document.querySelector('#address')
 const examples = document.querySelectorAll('.examples button')
 const shortcuts = {

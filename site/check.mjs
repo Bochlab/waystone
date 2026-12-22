@@ -7,20 +7,31 @@ const read = path => readFileSync(path, 'utf8')
 const pages = new Map()
 for (const path of globSync('**/index.html')) {
   const html = read(path)
+  if (html.includes('name="robots" content="noindex"')) {
+    const key = path.replaceAll('\\', '/').split('/')[1]
+    const file = key === 'downloads' ? 'SECURITY.md#verify-a-release' : `docs/${key}.md`
+    const target = 'https://github.com/Bochlab/waystone/blob/main/' + file
+    assert.ok(existsSync('../../' + file.split('#')[0]), `Missing repository destination for ${path}`)
+    assert.ok(html.includes(`http-equiv="refresh" content="0;url=${target}"`), `Broken redirect in ${path}`)
+    assert.ok(html.includes(`href="${target}"`), `Missing redirect link in ${path}`)
+    continue
+  }
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1])
   assert.equal(ids.length, new Set(ids).size, `Duplicate id in ${path}`)
+  assert.equal(ids.includes('palette'), path === 'index.html', 'Only the home demo can change color')
   pages.set(path.replaceAll('\\', '/'), { html, ids })
 }
 
 function check(from, href) {
   const url = new URL(href, root + from)
   if (url.hostname === 'github.com') {
-    assert.match(href, /^https:\/\/github\.com\/Bochlab\/waystone(?:$|\/security\/advisories\/new$|\/issues\/[1-9]\d*$|\/releases\/download\/v[\d.]+\/[\w.-]+$)/)
+    assert.match(href, /^https:\/\/github\.com\/Bochlab\/waystone(?:$|\/security\/advisories\/new$|\/issues\/[1-9]\d*$|\/releases\/latest$|\/blob\/main\/SECURITY\.md#verify-a-release$)/)
   }
   if (url.hostname !== new URL(root).hostname) return
   assert.ok(url.href.startsWith(root), `Link outside the Pages site in ${from}: ${href}`)
   const path = url.pathname.slice(1) + (url.pathname.endsWith('/') ? 'index.html' : '')
   assert.ok(existsSync(path), `Broken link in ${from}: ${href}`)
+  if (path.endsWith('/index.html')) assert.ok(pages.has(path), `Link to retired page in ${from}: ${href}`)
   if (url.hash) assert.ok(pages.get(path)?.ids.includes(url.hash.slice(1)), `Missing anchor in ${from}: ${href}`)
 }
 

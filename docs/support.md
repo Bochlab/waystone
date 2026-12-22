@@ -1,28 +1,20 @@
 # Release support
 
-Use the [latest stable release](https://github.com/Bochlab/waystone/releases/latest). [Report security concerns privately](https://github.com/Bochlab/waystone/security/advisories/new), including on older versions. Remove credentials, URLs, search terms and identifying details.
+[Report security concerns privately](https://github.com/Bochlab/waystone/security/advisories/new), including on older versions. Omit credentials, addresses, queries and identifying details.
 
 ## Collect diagnostics
 
-Sign in as an administrator, open **Settings → Diagnostics** and choose **Show diagnostics**. Review the version, database engine and readiness, sign-in methods, MCP setting and discovery status. The last successful discovery times are UTC and reset on restart. A custom build may show `dev`. Choose **Copy Diagnostics summary** or use your device’s copy command on the selected text if the clipboard is unavailable. Nothing is submitted automatically.
+As a signed-in administrator, open **Settings → Diagnostics → Show diagnostics** and review the summary before sharing it. **Copy Diagnostics summary** copies the version, database status, sign-in methods, MCP setting and discovery status. Discovery times are UTC and reset on restart. Custom builds may report `dev`.
 
-This view requires a working authenticated session and is unavailable in open mode. If the database cannot authenticate you, use `waystone version` on the host and check `/readyz`. For a browser issue include the browser version and installation method separately. For slow lookups, collect [timings with a synthetic shortcut](performance.md#investigate-a-slow-lookup). Leave out addresses, credentials, account names, real queries, raw configuration and logs.
+In open mode or if sign-in fails, use `waystone version` and `/readyz`. Include the installation method and relevant browser version. For slow lookups, [time a synthetic shortcut](performance.md#investigate-a-slow-lookup). Omit logs and raw configuration.
 
 ## Maintenance policy
 
-Waystone supports the latest stable 0.x release until the next stable release replaces it. There is no promised response time or long-term support period.
-
-| Installation | Recommended action | Maintenance |
-| --- | --- | --- |
-| Latest stable 0.x | Follow release notes and apply updates | Test fixes here and ship them in the next stable release. |
-| Earlier 0.x | Reproduce on an upgraded copy | No routine backports. Consider an exceptional patch for a serious issue when an immediate upgrade is unsafe. Announce any exception in the advisory or release notes. |
-| Branches, snapshots and prereleases | Use isolated test data | Development builds may change without notice. Rebuild from current source or return to a stable backup. |
-| Deprecated installation methods | Follow the published migration path | Announce the replacement, last tested version and removal conditions in the guide and release notes. No maintenance after removal. |
+- Support the [latest stable 0.x release](https://github.com/Bochlab/waystone/releases/latest) until its replacement. Test fixes there and ship them in the next stable release. No response time or long-term support period is guaranteed.
+- Reproduce older issues on an upgraded copy. Backport only by exception for serious issues when immediate upgrades are unsafe. Announce exceptions in the advisory or release notes.
+- Test development builds with isolated data. They may change without notice.
+- For retired installation methods, document the replacement, last tested version and removal conditions in the guide and release notes. Maintenance ends at removal.
 
 ## Before updating
 
-Review the [integration compatibility and deprecation policy](compatibility.md) before changing browser registrations or automation.
-
-1. Read the release notes for breaking changes and installation-specific steps. [Verify the downloads](https://waystone.bochlab.dev/docs/downloads/#verify-release-provenance).
-2. [Back up](backup.md) the database, executable and configuration. Test the [upgrade](deployment.md#health-and-upgrades) on a copy. For a large jump, follow any required intermediate versions.
-3. If necessary, [roll back](backup.md#upgrades-and-changing-engines) with the previous executable **and** its matching backup. Recheck sessions and tokens after restore.
+Check the [compatibility policy](compatibility.md), required intermediate versions and release notes. [Verify the release](../SECURITY.md#verify-a-release) and test the [upgrade](deployment.md#health-and-upgrades) on a copy. For [rollback](backup.md#upgrades-and-changing-engines), restore the previous executable, configuration and matching database backup. Review sessions and tokens.

@@ -18,7 +18,6 @@ const stable = process.argv.includes('--stable')
 const version = stable ? publishedVersion() : read('../charts/waystone/Chart.yaml').match(/^appVersion: "([\d.]+)"$/m)[1]
 const guide = path => stable ? pin(read(path), version) : read(path)
 const readme = guide('../README.md')
-const release = `https://github.com/Bochlab/waystone/releases/download/v${version}/`
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 const icon = name => icons[name].toSVG({ width: name === 'mark-github' ? 21 : 18 })
@@ -55,13 +54,6 @@ function diagram(text, root) {
   writeFileSync(out + '/' + filename, svg)
   return `<img class="diagram" src="${root}${filename}" alt="${escape(alt)}">`
 }
-
-const palette = `<label class="palette">Window color
-  <select id="palette">
-    <option>Classic</option><option>Mako</option><option>Crimson</option>
-    <option>Amethyst</option><option>Midnight</option><option>Gold</option>
-  </select>
-</label>`
 
 function template(name, values) {
   return read(name).replace(/\{\{([\w:-]+)\}\}/g, (_, key) => {
@@ -118,7 +110,7 @@ const docker = readme.match(/^docker run .+$/m)[0]
 assert.ok(docker.endsWith('ghcr.io/bochlab/waystone:' + version), 'Check the Docker quick install version')
 assert.ok(proxmox.includes('/waystone/v' + version + '/deploy/'), 'Check the Proxmox quick install version')
 const home = template('home.html', {
-  palette, docker: highlight(docker, 'sh'), proxmox: highlight(proxmox, 'sh'),
+  docker: highlight(docker, 'sh'), proxmox: highlight(proxmox, 'sh'),
 })
 writeFileSync(out + '/index.html', template('layout.html', {
   title: 'Waystone · Self-hosted browser shortcuts',
@@ -129,13 +121,12 @@ writeFileSync(out + '/index.html', template('layout.html', {
 // Only the listed guides and sample files belong in the public site.
 const groups = {
   'Getting started': [
-    ['', 'Quick start', 'rocket'],
+    ['', 'Quick start', 'zap'],
     ['browser', 'Browser setup', 'browser'],
     ['shortcuts', 'Shortcuts & providers', 'link'],
   ],
   Installation: [
-    ['downloads', 'Downloads', 'download'],
-    ['deployment', 'Install and upgrade', 'package'],
+    ['deployment', 'Install and upgrade', 'download'],
     ['proxmox', 'Proxmox VE', 'server'],
     ['kubernetes', 'Kubernetes', 'stack'],
   ],
@@ -144,14 +135,9 @@ const groups = {
     ['sso', 'Single sign-on', 'lock'],
     ['authentik', 'Authentik setup', 'key'],
     ['backup', 'Backup and restore', 'database'],
-    ['performance', 'Redirect performance', 'pulse'],
   ],
   Reference: [
     ['api', 'API and MCP', 'terminal'],
-    ['profiling', 'Benchmarks', 'graph'],
-    ['compatibility', 'Compatibility', 'versions'],
-    ['roadmap', 'Principles and roadmap', 'milestone'],
-    ['support', 'Release support', 'shield'],
     ['examples', 'Example files', 'file-code'],
     ['license', 'License and credits', 'law'],
   ],
@@ -177,7 +163,6 @@ assert.ok(read(out + '/files/compose.yaml').includes('ghcr.io/bochlab/waystone:'
 const pages = {
   '': '# Waystone docs\n\n' + readme.slice(readme.indexOf('## Quick start'), readme.indexOf('## Add links from scripts'))
     .replaceAll('](docs/', ']('),
-  downloads: template('downloads.md.in', { release, version }),
   license: `# License and credits
 
 ## MIT license
@@ -215,7 +200,6 @@ ${helperFiles.map(file => `[${file}](../../files/${basename(file)})`).join(' · 
 const route = key => key ? `docs/${key}/` : 'docs/'
 function link(href, root) {
   const [path, hash = ''] = href.split('#')
-  if (path === 'https://github.com/Bochlab/waystone/releases/latest') return root + route('downloads')
   if (path.startsWith('https://waystone.bochlab.dev/')) return root + href.slice('https://waystone.bochlab.dev/'.length)
   if (!path || /^https?:\/\//.test(path)) return href
   if (path.startsWith('../../files/') || path === '../../licenses.txt') return href
@@ -229,6 +213,17 @@ function link(href, root) {
   return root + target + (hash ? '#' + hash : '')
 }
 
+// Keep old bookmarks and verification links in published releases working.
+for (const key of ['downloads', 'performance', 'compatibility', 'roadmap', 'support']) {
+  const file = key === 'downloads' ? 'SECURITY.md#verify-a-release' : `docs/${key}.md`
+  const url = 'https://github.com/Bochlab/waystone/blob/main/' + file
+  mkdirSync(out + '/' + route(key), { recursive: true })
+  writeFileSync(out + '/' + route(key) + 'index.html', `<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="0;url=${url}">
+<title>Waystone on GitHub</title><a href="${url}">Continue to GitHub</a></html>`)
+}
+
 const current = 'aria-current="page"'
 function writePage(url, root, heading, description, body) {
   const api = url.startsWith('api/')
@@ -240,10 +235,18 @@ function writePage(url, root, heading, description, body) {
   }))
 }
 
-function groupLinks(groups, render) {
-  return Object.entries(groups).map(([name, entries]) =>
-    `<details open><summary>${escape(name)}${icon('chevron-down')}</summary>` +
-    entries.map(render).join('') + '</details>').join('')
+const groupIcons = {
+  'Getting started': 'rocket', Installation: 'package', Administration: 'gear', Reference: 'book',
+  Shortcuts: 'link', Providers: 'globe', 'Import and export': 'arrow-switch', Server: 'server',
+}
+
+function groupLinks(catalog, render) {
+  return Object.entries(catalog).map(([name, entries]) => {
+    const heading = icon(groupIcons[name]) + escape(name)
+    const links = entries.map(render).join('')
+    if (catalog !== groups) return `<section><h2>${heading}</h2>${links}</section>`
+    return `<details data-group="${slug(name)}" open><summary>${heading}${icon('chevron-down')}</summary>${links}</details>`
+  }).join('')
 }
 
 const search = []
@@ -268,7 +271,7 @@ for (const [index, [key, label]] of guides.entries()) {
       },
       link({ href, tokens }) {
         const dest = link(href, root)
-        const download = dest.startsWith(release) || dest.startsWith('../../files/') || dest === '../../licenses.txt'
+        const download = dest.startsWith('../../files/') || dest === '../../licenses.txt'
         return `<a href="${escape(dest)}"${download ? ' download' : ''}>${this.parser.parseInline(tokens)}</a>`
       },
       image({ href, text }) {
@@ -304,7 +307,7 @@ for (const [index, [key, label]] of guides.entries()) {
     <summary>On this page</summary><nav aria-label="On this page">${contents.join('')}</nav>
   </details>`
   const body = template('guide.html', {
-    palette, links, group, heading: escape(heading), banner: key ? '' : 'landscape',
+    links, group, heading: escape(heading), banner: key ? '' : 'landscape',
     content, pager, jump, contents: contents.join(''),
   })
   writePage(url, root, heading, heading + ' · ' + label + ' for Waystone, a self-hosted browser shortcut manager.', body)
@@ -358,7 +361,7 @@ for (const catalog of [rest, mcp]) {
       const url = route(op)
       const root = '../'.repeat(url.split('/').length - 1)
       const links = groupLinks(catalog, item =>
-        `<a href="${root}${route(item)}" ${op === item ? current : ''}>${escape(item.title)}${tools ? '' : method(item.method)}</a>`)
+        `<a href="${root}${route(item)}" ${op === item ? current : ''}>${escape(item.title)}${method(item.method ?? 'MCP')}</a>`)
       const variable = group === 'Providers' ? 'PROVIDER_ID' : 'SHORTCUT_ID'
       const setup = tools ? '#optional-mcp-server' : ''
       const [details, more] = tools ? ['#tools', 'Read MCP results'] :
@@ -367,7 +370,7 @@ for (const catalog of [rest, mcp]) {
         `<a href="${root}docs/api/${setup}">${tools ? 'Connect an MCP client' : 'Set up a token'}</a> · ${op.admin ? 'Administrator' : 'Any account'}`
       const endpoint = `${method(op.method ?? 'MCP')}<code>${escape(op.tool ?? op.path)}</code>`
       const body = template('reference.html', {
-        root, palette, links, section, group, menu: tools ? 'Tools' : 'Endpoints',
+        root, links, section, group, menu: tools ? 'Tools' : 'Endpoints',
         restCurrent: tools ? '' : current, mcpCurrent: tools ? current : '',
         heading: escape(op.title), endpoint, description: escape(op.description), access,
         parameters: parameters(op, variable), samples: samples(op, variable),
