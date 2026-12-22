@@ -161,6 +161,26 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     await expect(draft.getByLabel('Name', { exact: true })).toHaveValue('My draft')
     expect((await api.get('/s/lab?q=backup', { maxRedirects: 0 })).headers().location).toBe(destination + 'latest')
 
+    expect((await api.post('/api/shortcuts', { data: {
+      name: 'Repository', keyword: 'repo', aliases: ['code'], url: destination + '{1}/{2}', personal: true,
+    } })).ok()).toBe(true)
+    const repo = page.getByRole('button', { name: /Repository go repo/ })
+    const args = page.getByRole('textbox', { name: 'Arguments' })
+    for (const word of ['repo', 'code', 'reop']) {
+      await page.goto('/s/go?q=' + word + '+bochlab')
+      await repo.press('Enter')
+      await expect(args).toHaveValue('bochlab')
+      await args.press('Escape')
+      await expect(repo).toBeFocused()
+    }
+    await repo.press('Enter')
+    await expect(args).toBeFocused()
+    expect(await shortcuts('repo')).toMatchObject([{ uses: 0 }])
+    await page.keyboard.insertText(' café/#1')
+    await args.press('Enter')
+    await expect(page).toHaveURL(destination + 'bochlab/caf%C3%A9%2F%231')
+    await expect.poll(() => shortcuts('repo')).toMatchObject([{ uses: 1 }])
+
     // Another tab switches accounts, then saves the missing keyword.
     const returnToTab = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await page.goto('/s/lab?q=backp')

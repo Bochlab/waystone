@@ -6,7 +6,7 @@ import {
 import { NameField, SiteIcon } from './icon-picker'
 import { api } from './api'
 import { read, save } from './preferences'
-import { commaList, parseCommand, exampleQuery, exampleShortcut, launchBlock, keywordPattern, matches, needsInput, searchPath, shortcutAction, sourceNames,
+import { commaList, parseCommand, exampleQuery, exampleShortcut, launchBlock, keywordPattern, matches, needsInput, requiredArguments, searchPath, shortcutAction, sourceNames,
   type Catalog, type Resolution, type Session, type Shortcut } from './model'
 import { Alert, Brand, Button, Confirm, Dialog, Form, keepListFocus } from './ui'
 
@@ -111,11 +111,12 @@ function ShortcutEditor({ shortcut, catalog, close, favorite, created }: {
   </Dialog>
 }
 
-function Launch({ item, children, className = '', reason }: {
+function Launch({ item, children, className = '', reason, args = '' }: {
   item: Shortcut
   children: ReactNode
   className?: string
   reason?: string
+  args?: string
 }) {
   const [asking, setAsking] = useState(false)
   return <>
@@ -129,7 +130,10 @@ function Launch({ item, children, className = '', reason }: {
         location.assign(searchPath(item.provider, item.keyword + ' ' + String(data.get('arguments')).trim()))
       }}>
         <code>{item.url}</code>
-        <label>Arguments<input required name="arguments" data-focus placeholder="Enter your search or parameters" /></label>
+        <label>Arguments<input required name="arguments" data-focus defaultValue={args}
+          onFocus={e => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
+          placeholder="Enter your search or parameters" aria-describedby={args ? 'remaining' : undefined} /></label>
+        {args && <small id="remaining">Add a space and the remaining arguments.</small>}
         <div className="actions"><Button type="submit">Open <ArrowUpRight /></Button></div>
       </Form>
     </Dialog>}
@@ -407,9 +411,11 @@ function Suggestion({ item, args }: { item: Shortcut, args: string }) {
     <small>{host}</small>
     <ArrowUpRight />
   </>
-  const template = needsInput(item)
-  if (template && !args) return <Launch item={item} className="suggestion">{label}</Launch>
-  return <a className="suggestion" href={searchPath(item.provider, item.keyword + (template ? args : ''))}>{label}</a>
+  const required = requiredArguments(item)
+  if (required > (args ? args.split(/\s+/).length : 0)) {
+    return <Launch item={item} args={args} className="suggestion">{label}</Launch>
+  }
+  return <a className="suggestion" href={searchPath(item.provider, item.keyword + (required ? ' ' + args : ''))}>{label}</a>
 }
 
 const suggestionLimit = 50
@@ -435,7 +441,7 @@ export function Missing({ session }: { session: Session }) {
   const suggestions = result?.suggestions ?? []
   const title = result?.missingKeyword && suggestions.length ? 'Did you mean?'
     : result?.message || (result?.url ? 'Shortcut found' : 'Find a shortcut')
-  const args = result?.missingKeyword ? query.trim().replace(/^\S+/, '') : ''
+  const args = result?.missingKeyword || result?.match ? query.trim().replace(/^\S+\s*/, '') : ''
   return <main className="lookup">
     <header>
       <Brand />

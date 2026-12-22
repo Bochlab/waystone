@@ -128,7 +128,11 @@ export function exampleShortcut(catalog: Catalog, provider?: string) {
   return catalog.shortcuts.find(s => !needsInput(s) && available(s)) ?? catalog.shortcuts.find(available)
 }
 
+export function requiredArguments(item: Shortcut) {
+  return Math.max(0, ...Array.from(item.url.matchAll(/\{([1-9q])\}/g), match => Number(match[1]) || 1))
+}
+
 export function exampleQuery(item: Shortcut) {
-  const count = Math.max(0, ...Array.from(item.url.matchAll(/\{([1-9q])\}/g), match => Number(match[1]) || 1))
+  const count = requiredArguments(item)
   return [item.keyword, ...['sample', 'project', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'].slice(0, count)].join(' ')
 }

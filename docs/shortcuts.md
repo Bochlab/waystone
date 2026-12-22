@@ -52,6 +52,8 @@ For a custom search, use **New provider** and replace the query in the destinati
 
 ## URL parameters
 
+If you enter only `go repo bochlab`, choose the repository suggestion and append a space and `waystone` in **Arguments**. You can cancel without counting a visit.
+
 Use placeholders after the hostname. Waystone encodes each value before inserting it. Use literal slashes between path segments.
 
 | Keyword under `go` | Destination URL | Try it |
