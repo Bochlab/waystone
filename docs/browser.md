@@ -79,7 +79,7 @@ Open **Browser setup** on your Waystone server. Choose your browser and select t
 ## Check your setup
 
 - **Your usual search site opened.** Check that `go` is unique in this browser profile. Use the address bar at the top of the window. In Chrome, Edge or Brave, try Tab after `go`.
-- **Waystone opened.** Sign in with the account that owns the shortcut. Check the provider, keyword and aliases under **Shortcuts**.
+- **Waystone opened.** Sign in with the account that owns the shortcut. If you mistyped the keyword, [choose a suggestion or add a shortcut](shortcuts.md#unknown-keywords). Check the provider, keyword and aliases under **Shortcuts**.
 - **The server is unreachable.** Use an address you can open from this device. A browser on another machine cannot use the server’s `localhost`. Use HTTPS for shared access.
 
 In Waystone, expand **Browser setup → Troubleshoot a shortcut** and paste the test URL into a new tab. If it opens the right destination, check the three fields saved in the browser. Add another provider, such as `git`, by selecting it in Waystone and repeating the steps with its own values.

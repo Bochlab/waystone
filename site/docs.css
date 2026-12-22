@@ -39,7 +39,7 @@ article li{padding-left:5px;margin-bottom:9px}
 article li::marker{color:var(--aqua);font-weight:bold}
 article b,article strong{color:white}
 article img{display:block;width:100%;height:auto;border:1px solid var(--rule);border-radius:10px}
-article img[src$="icons-modern.webp"]{max-width:390px}
+article img:is([src$="icons-modern.webp"],[src$="new-keyword.webp"]){max-width:390px}
 .browser-shot{display:block;position:relative;max-width:590px;cursor:zoom-in;--gutter:38px}
 .browser-shot img{border:0;border-radius:0}
 .browser-shot span{position:absolute;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#ffdf83;color:#161b38}

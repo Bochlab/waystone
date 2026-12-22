@@ -63,4 +63,14 @@ The Docker or Kubernetes label under a keyword identifies a [discovered shortcut
 
 ## Unknown keywords
 
-Leave a provider’s **Search URL** empty to see suggestions for unknown keywords when signed in. Set a search URL to forward the full unmatched query, including any typos, to that site. The provider editor shows the receiving hostname before you save. That site can also receive [unavailable discovered keywords](discovery.md#check-the-result) when there is no active personal or shared match. Keep the default `go` provider local if your keywords are private.
+Try `go potos` after saving `go photos`. With the default local provider, **Did you mean?** offers the saved Immich shortcut. Select it to open your photo library, or edit the search and choose **Try again**. Waystone waits for your choice. Only opening a destination counts a visit.
+
+![Waystone suggests Immich for go potos and offers to add potos as a new shortcut](assets/suggestions.webp)
+
+If you meant `potos`, choose **Add “potos” as a new shortcut**. This works even when there are no suggestions. Check the provider and keyword, enter a name and destination, then choose **Create shortcut**. For `go potos summer album`, the editor fills in only `go` and `potos`. Cancelling leaves your directory unchanged.
+
+![The add shortcut link on a phone in Modern dark with no matching keyword](assets/new-keyword.webp)
+
+Suggestions use the current provider’s keywords and aliases. Sign in to see up to five matches you can open. Your personal shortcuts take precedence over shared ones. If a suggested shortcut uses [parameters](#url-parameters), Waystone keeps the words after the misspelled keyword or asks for arguments when needed.
+
+Leave a provider’s **Search URL** empty to keep misses local. Setting a search URL forwards the full unmatched query, including any typos, to that site. The provider editor shows the receiving hostname before you save. That site can also receive [unavailable discovered keywords](discovery.md#check-the-result) when there is no active personal or shared match.

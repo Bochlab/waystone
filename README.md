@@ -61,6 +61,7 @@ Other options include [Docker Compose](docs/deployment.md#docker-compose), a [st
 | --- | --- | --- |
 | `go nas` | Shortcut `nas` → `https://nas.example.net` | Open your NAS |
 | `go files` | Alias of `nas` | Open the same NAS |
+| `go potos` | Save `photos` under the default `go` provider and sign in | [Open the suggested `go photos` or add `potos`](docs/shortcuts.md#unknown-keywords) |
 | `go repo bochlab waystone` | Shortcut `repo` → `https://github.com/{1}/{2}` | Open a repository |
 | `git kubernetes` | Enable the GitHub provider template | Search GitHub |
 | `yt home automation` | Enable the YouTube provider template | Search YouTube |

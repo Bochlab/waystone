@@ -84,7 +84,8 @@ for (const file of [
   'style.css', 'common.js', 'demo.js', 'docs.js', 'docs.css', 'bochlab.webp',
   '../web/public/waystone.svg', '../web/src/scenery.webp', '../web/src/clipboard.js',
   ...Object.keys(browserShots).map(name => `../docs/assets/${name}`),
-  ...['banner', 'browser', 'dashboard', 'discovery', 'icons', 'icons-modern', 'modern', 'providers', 'proxmox', 'shortcut', 'token'].map(name => `../docs/assets/${name}.webp`),
+  ...['banner', 'browser', 'dashboard', 'discovery', 'icons', 'icons-modern', 'modern', 'new-keyword', 'providers', 'proxmox',
+    'shortcut', 'suggestions', 'token'].map(name => `../docs/assets/${name}.webp`),
 ]) copyFileSync(file, out + '/' + basename(file))
 copyFileSync('node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2', out + '/jersey.woff2')
 copyFileSync('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2', out + '/inter.woff2')
