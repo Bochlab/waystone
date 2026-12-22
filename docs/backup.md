@@ -68,7 +68,7 @@ Before [upgrading](deployment.md#health-and-upgrades), back up the database and 
 - **Schema 9** adds edit versions to existing providers and shortcuts. Visits leave these versions unchanged.
 - **Schema 10** adds token access levels. Existing tokens retain read/write access within their owner’s permissions.
 
-The direct upgrade from v0.4.1 (schema 8) to this schema needs no intermediate release. Keep the same origin and provider keys to reuse saved browser URLs. Check the release notes before upgrading from another version.
+The direct upgrade from v0.4.1 (schema 8) to v0.9.0 (schema 10) needs no intermediate release. Keep the same origin and provider keys to reuse saved browser URLs. Check the release notes before upgrading from another version.
 
 Test upgrade and rollback on separate copies. Check shared and personal links, aliases, favorites and counts as both an administrator and a regular user. Restoring a backup also restores its access state. Review suspended accounts and revoke obsolete credentials before reconnecting users.
 
