@@ -5,7 +5,7 @@ const admin = { id: 'admin', username: 'Jane', admin: true, local: true, owner: 
 const member = { id: 'member', username: 'Alex', admin: false, local: true, owner: false }
 
 async function directory(page: Page, revision?: string) {
-  const state = { user: admin as typeof admin | null, provider: 'lab', unavailable: false, revision, usageRevision: '' }
+  const state = { user: admin as typeof admin | null, provider: 'lab', empty: false, unavailable: false, revision, usageRevision: '' }
   await page.route('**/api/session', route => route.fulfill({
     json: { user: state.user, directoryRevision: state.revision, usageRevision: state.usageRevision },
   }))
@@ -13,6 +13,7 @@ async function directory(page: Page, revision?: string) {
     { id: 'lab', key: state.provider, name: 'Lab', enabled: true, template: '', uses: 0 },
   ] }))
   await page.route('**/api/shortcuts?*', route => {
+    if (state.empty) return route.fulfill({ json: [] })
     if (state.unavailable) return route.fulfill({ status: 503, json: { error: 'Directory offline' } })
     return route.fulfill({ json: [{
       id: 'photos', provider: state.provider, name: 'Photos', keyword: 'photos', url: 'https://photos.example.com',
@@ -294,6 +295,8 @@ test('contrast in every palette and both Modern themes', async ({ page }) => {
 test('browser setup after saving and when joining a directory', async ({ page }) => {
   const state = await directory(page, 'start')
   await page.route('**/api/shortcuts', route => {
+    expect(route.request().postDataJSON()).toMatchObject({ provider: 'lab', keyword: 'photos', personal: false })
+    state.empty = false
     state.revision += 'a'
     return route.fulfill({ json: { id: 'photos' } })
   })
@@ -301,9 +304,12 @@ test('browser setup after saving and when joining a directory', async ({ page })
   const setup = tip.getByRole('link', { name: 'Set up lab in your browser' })
   for (const theme of ['materia', 'light']) {
     for (const width of [320, 1280]) {
+      state.user = admin
+      state.empty = true
       await page.setViewportSize({ width, height: 800 })
       await page.evaluate(t => { localStorage.clear(); localStorage.setItem('waystone.theme', t) }, theme)
       await page.reload()
+      await expect(page.getByText('0 shortcuts', { exact: true })).toBeVisible()
       await page.getByRole('button', { name: 'New shortcut' }).press('Enter')
       const dialog = page.getByRole('dialog')
       await dialog.getByLabel('Provider').selectOption('lab')
@@ -318,10 +324,19 @@ test('browser setup after saving and when joining a directory', async ({ page })
       await page.getByText('Troubleshoot a shortcut').press('Enter')
       await expect(page.getByLabel('Test URL', { exact: true })).toHaveValue(/\/s\/lab\?q=photos$/)
       await expect(page.getByText(/Only typing the command/)).toBeVisible()
+      state.user = member
       await page.goto('/#dashboard')
+      await expect(page.getByText('Alex', { exact: true })).toBeAttached()
+      await expect(page.getByRole('button', { name: 'Edit Photos' })).toHaveCount(0)
       await expect(tip).toContainText('lab photos')
       await checkReflow(page, 'Joining a directory')
+      await setup.press('Enter')
+      await expect(page.getByRole('combobox', { name: 'Provider' })).toHaveValue('lab')
+      await page.goto('/#dashboard')
       await tip.getByRole('button', { name: 'Dismiss' }).press('Space')
+      await expect(tip).toHaveCount(0)
+      await page.reload()
+      await expect(page.getByRole('button', { name: 'Favorite Photos' })).toBeVisible()
       await expect(tip).toHaveCount(0)
       await page.goto('/#shortcuts')
     }
