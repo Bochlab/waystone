@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseCommand, chromePolicy, exampleQuery, exampleShortcut, commaList, launchBlock, loginReturn, matches, needsInput, searchPath, shortcutAction } from '../src/model.ts'
+import { parseCommand, chromePolicy, exampleQuery, exampleShortcut, commaList, launchBlock, loginReturn, matches, requiredArguments, searchPath, shortcutAction } from '../src/model.ts'
 
 test('browser queries survive punctuation and Unicode', () => {
   const path = searchPath('go', 'lookup a/b?c&q=1 + ☕#page')
@@ -33,8 +33,9 @@ test('directory searches aliases, tags and commands across fields', () => {
 })
 
 test('launching dynamic links prompts for their arguments', () => {
-  for (const url of ['https://git.test/{1}/{2}', 'https://go.test/?q={q}']) assert.ok(needsInput({url}))
-  assert.ok(!needsInput({ url: 'https://go.test/?q=static' }))
+  assert.equal(requiredArguments({ url: 'https://git.test/{1}/{2}' }), 2)
+  assert.equal(requiredArguments({ url: 'https://go.test/?q={q}' }), 1)
+  assert.equal(requiredArguments({ url: 'https://go.test/?q=static' }), 0)
 })
 
 test('launcher recognizes explicit providers, otherwise defaults to go', () => {

@@ -91,10 +91,6 @@ export function matches(s: Shortcut, query: string) {
   return query.toLowerCase().split(/\s+/).every(word => text.includes(word))
 }
 
-export function needsInput(s: Shortcut) {
-  return /\{[q1-9]\}/.test(s.url)
-}
-
 export function parseCommand(command: string, providers: Provider[]) {
   const trimmed = command.trim()
   const [key, rest] = trimmed.split(/\s+(.+)/s)
@@ -126,7 +122,7 @@ export function launchBlock(item: Shortcut, catalog: Catalog) {
 
 export function exampleShortcut(catalog: Catalog, provider?: string) {
   const available = (s: Shortcut) => (!provider || s.provider === provider) && !launchBlock(s, catalog)
-  return catalog.shortcuts.find(s => !needsInput(s) && available(s)) ?? catalog.shortcuts.find(available)
+  return catalog.shortcuts.find(s => !requiredArguments(s) && available(s)) ?? catalog.shortcuts.find(available)
 }
 
 export function requiredArguments(item: Shortcut) {

@@ -153,15 +153,16 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     expect((await api.post('/api/shortcuts', { data: {
       name: 'Repository', keyword: 'repo', aliases: ['code'], url: destination + '{1}/{2}', personal: true,
     } })).ok()).toBe(true)
-    const repo = page.getByRole('button', { name: /Repository go repo/ })
+    const repo = page.getByRole('button', { name: /Repository go (repo|code)/ })
     const args = page.getByRole('textbox', { name: 'Arguments' })
-    for (const word of ['repo', 'code', 'reop']) {
+    for (const word of ['repo', 'reop', 'repo!', 'code']) {
       await page.goto('/s/go?q=' + word + '+bochlab')
       await repo.press('Enter')
       await expect(args).toHaveValue('bochlab')
       await args.press('Escape')
       await expect(repo).toBeFocused()
     }
+    await expect(repo).toContainText('go code')
     await repo.press('Enter')
     await expect(args).toBeFocused()
     expect(await shortcuts('repo')).toMatchObject([{ uses: 0 }])

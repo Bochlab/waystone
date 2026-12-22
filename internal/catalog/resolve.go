@@ -90,7 +90,7 @@ func (s Store) resolve(ctx context.Context, user auth.User, provider, input stri
 	if result.URL == "" {
 		// The browser fetches suggestions through /api/resolve after loading a miss.
 		if !navigate && user.ID != "" && len(keyword) <= 64 {
-			result.Suggestions, err = s.suggestions(ctx, user, provider, keyword, limit)
+			result.Suggestions, err = s.suggestions(ctx, user, provider, keyword, id, limit)
 			return result, err
 		}
 		return result, nil
@@ -101,16 +101,17 @@ func (s Store) resolve(ctx context.Context, user auth.User, provider, input stri
 	return result, nil
 }
 
-func (s Store) suggestions(ctx context.Context, user auth.User, provider, q string, size int) ([]Shortcut, error) {
+func (s Store) suggestions(ctx context.Context, user auth.User, provider, q, matchID string, size int) ([]Shortcut, error) {
 	threshold := max(2, len(q)/3)
 	// Skip impossible edit distances before sorting and decoding full rows.
-	// Long prefixes and aliases still qualify. Exclude shadowed destinations.
+	// Rank an incomplete exact match first. Its alias can still be used
+	// when a personal entry shadows the canonical keyword.
 	rows, err := s.DB.Read.QueryContext(ctx, "SELECT "+shortcutColumns+` FROM shortcuts s
  WHERE s.provider=$2 AND NOT s.stale
  AND (s.aliases<>'[]' OR length(s.keyword) BETWEEN $3 AND $4 OR substr(s.keyword,1,length($5))=$5)
- AND (s.owner=$1 OR (s.owner IS NULL AND s.keyword NOT IN (
-   SELECT keyword FROM keywords WHERE provider=$2 AND scope=$1)))
- ORDER BY s.uses DESC,s.keyword,s.owner IS NULL,s.id`, user.ID, provider, len(q)-threshold, len(q)+threshold, q)
+ AND (s.owner=$1 OR (s.owner IS NULL AND (s.id=$6 OR s.keyword NOT IN (
+   SELECT keyword FROM keywords WHERE provider=$2 AND scope=$1))))
+ ORDER BY s.id=$6 DESC,s.uses DESC,s.keyword,s.owner IS NULL,s.id`, user.ID, provider, len(q)-threshold, len(q)+threshold, q, matchID)
 	if err != nil {
 		return nil, err
 	}
