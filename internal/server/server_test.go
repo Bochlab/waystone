@@ -63,6 +63,9 @@ func exercise(t *testing.T, dsn string) {
 		}
 		r.Header.Set("Accept", "application/json, text/event-stream")
 		r.Header.Set("X-Waystone-Account", account)
+		if path == "/mcp" {
+			r.Header.Set("MCP-Protocol-Version", "2025-11-25")
+		}
 		if method == "POST" || method == "PUT" {
 			r.Header.Set("Content-Type", "application/json")
 		}
@@ -309,7 +312,21 @@ func exercise(t *testing.T, dsn string) {
 	}
 	call := func(name, args string) string {
 		t.Helper()
-		return rpc("tools/call", `{"name":"`+name+`","arguments":`+args+`}`)
+		data := rpc("tools/call", `{"name":"`+name+`","arguments":`+args+`}`)
+		// Clients using the 2025 protocol reject non-object structuredContent.
+		var reply struct {
+			Result struct {
+				Content           []struct{ Text string }
+				StructuredContent map[string]json.RawMessage
+			}
+		}
+		if err := json.Unmarshal([]byte(data), &reply); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(reply.Result.Content) != 1 || !json.Valid([]byte(reply.Result.Content[0].Text)) {
+			t.Fatalf("%s: missing JSON text result", name)
+		}
+		return reply.Result.Content[0].Text
 	}
 	if !strings.Contains(call("list_icons", "{}"), "Proxmox VE") {
 		t.Fatal("missing MCP icon catalog")

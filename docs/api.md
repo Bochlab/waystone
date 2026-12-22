@@ -85,7 +85,7 @@ An account can have 1,000 personal shortcuts. Existing entries above the limit r
 
 The server enforces same-origin browser writes. The encoded JSON body is limited to 128 KiB, or 1 MiB for imports. Larger requests return 413. Use the dedicated preview path to check a file. Older servers ignore unknown query parameters on `POST /api/import` and commit the file. One export and one import (including previews) can run at the same time. A second transfer of the same kind or a sign-in rate limit returns 429 with `Retry-After` in seconds. An unrecognized hostname returns 421. See [network access](deployment.md#network-access).
 
-Provider fields are `key`, `name`, `enabled` and `template`. Leave the template empty for suggestions or use an HTTP(S) search URL containing `{q}`. A shortcut takes `provider` (key), `keyword`, `name`, `url`, optional `category`, string arrays `aliases` and `tags`, and booleans `personal` and `favorite`. The server assigns `id` and `uses`. Keywords, aliases and provider keys use 1–64 ASCII letters, digits, dots, underscores and hyphens, starting with a letter or digit. They are saved lowercase. Use at most 20 tags and 20 aliases. Names are at most 120 bytes, categories and tags 64 bytes, URLs and queries 4096 bytes. URL placeholders can only appear after the host. [Template examples](shortcuts.md#url-parameters).
+Providers and shortcuts accept an optional [`icon` ID](#icons). Provider fields are `key`, `name`, `enabled` and `template`. Leave the template empty for suggestions or use an HTTP(S) search URL containing `{q}`. A shortcut takes `provider` (key), `keyword`, `name`, `url`, optional `category`, string arrays `aliases` and `tags`, and booleans `personal` and `favorite`. The server assigns `id` and `uses`. Keywords, aliases and provider keys use 1–64 ASCII letters, digits, dots, underscores and hyphens, starting with a letter or digit. They are saved lowercase. Use at most 20 tags and 20 aliases. Names are at most 120 bytes, categories and tags 64 bytes, URLs and queries 4096 bytes. URL placeholders can only appear after the host. [Template examples](shortcuts.md#url-parameters).
 
 For an unfiltered walk, use `?limit=500&after=LAST_ID` instead of an offset after the first page. Supply the final visible item ID from the preceding page. Omit `q` and `offset`. A missing or no-longer-visible position returns 409. Restart the walk after a concurrent change.
 
@@ -171,6 +171,8 @@ Use the [Copilot user configuration](https://code.visualstudio.com/docs/agents/r
 ```
 
 ### Tools
+
+For a successful call, read the JSON in the first text block. Object results such as `list_icons` also include `structuredContent`. With the [2025 protocol](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#structured-content), clients expect that field to be an object. Waystone includes structured arrays and strings for list, search and delete results starting with [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog).
 
 | Tool | Arguments |
 | --- | --- |

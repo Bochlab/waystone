@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -13,7 +14,7 @@ import (
 type identityKey struct{}
 
 func tool[In any](srv *mcp.Server, name, description string, call func(context.Context, auth.User, In) (any, error)) {
-	mcp.AddTool(srv, &mcp.Tool{Name: name, Description: description}, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+	mcp.AddTool(srv, &mcp.Tool{Name: name, Description: description}, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
 		user, ok := ctx.Value(identityKey{}).(auth.User)
 		if !ok {
 			return nil, nil, errors.New("missing identity")
@@ -21,6 +22,18 @@ func tool[In any](srv *mcp.Server, name, description string, call func(context.C
 		out, err := call(ctx, user, in)
 		if err != nil {
 			return nil, nil, safeError(err)
+		}
+		// Before SEP-2106 only objects are valid structuredContent. Keep the
+		// same JSON text for clients that read lists and deletion results.
+		switch out.(type) {
+		case []catalog.Shortcut, []catalog.Provider, string:
+			if req.ProtocolVersion() < "2026-07-28" {
+				data, err := json.Marshal(out)
+				if err != nil {
+					return nil, nil, safeError(err)
+				}
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(data)}}}, nil, nil
+			}
 		}
 		return nil, out, nil
 	})
