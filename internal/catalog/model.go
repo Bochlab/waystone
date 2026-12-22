@@ -42,7 +42,17 @@ type Shortcut struct {
 	Stale       bool     `json:"stale,omitzero" yaml:"-"`
 }
 
+type Match struct {
+	Name     string `json:"name"`
+	Keyword  string `json:"keyword"`
+	Alias    string `json:"alias,omitempty"`
+	Personal bool   `json:"personal"`
+	Source   string `json:"source,omitempty"`
+}
+
 type Resolution struct {
+	Match          *Match     `json:"match,omitempty"`
+	Fallback       bool       `json:"fallback,omitempty"`
 	URL            string     `json:"url"`
 	Suggestions    []Shortcut `json:"suggestions"`
 	Message        string     `json:"message"`

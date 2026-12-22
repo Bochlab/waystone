@@ -52,6 +52,8 @@ Keep the integer `editVersion` returned with each shortcut or provider. Include 
 
 `GET /api/resolve` and MCP `resolve_shortcut` return a shortcut or fallback destination in `url`. Without a destination, check `message` and `suggestions`. The default limit is five suggestions. Pass `limit` from 1 to 50 to change it.
 
+Signed-in previews include `match` for an effective shortcut, even when arguments are missing. It gives `name`, canonical `keyword`, `personal`, the matched `alias` if used, and discovery `source` if present. A provider search returns `fallback: true` instead. Neither exposes these details to anonymous callers.
+
 A signed-in [local miss](shortcuts.md#unknown-keywords) can include `missingKeyword`. For example, `Potos holiday album` returns `"missingKeyword":"potos"` when no active entry matches. Use it to prefill a new shortcut after the user chooses to create one. Invalid keywords, unavailable providers, external fallbacks and existing shortcuts missing arguments omit this field.
 
 ### Icons

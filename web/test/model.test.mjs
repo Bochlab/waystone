@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { commandPath, chromePolicy, exampleQuery, exampleShortcut, commaList, launchBlock, loginReturn, matches, needsInput, searchPath, shortcutAction } from '../src/model.ts'
+import { parseCommand, chromePolicy, exampleQuery, exampleShortcut, commaList, launchBlock, loginReturn, matches, needsInput, searchPath, shortcutAction } from '../src/model.ts'
 
 test('browser queries survive punctuation and Unicode', () => {
   const path = searchPath('go', 'lookup a/b?c&q=1 + ☕#page')
@@ -39,10 +39,10 @@ test('launching dynamic links prompts for their arguments', () => {
 
 test('launcher recognizes explicit providers, otherwise defaults to go', () => {
   const providers = [{ key: 'git' }, { key: 'go' }]
-  assert.equal(commandPath(' nas ', providers), '/s/go?q=nas')
-  assert.equal(commandPath('go docs waystone', providers), '/s/go?q=docs+waystone')
-  assert.equal(commandPath('GIT   Go 1.27', providers), '/s/git?q=Go+1.27')
-  assert.equal(commandPath('docs go', providers), '/s/go?q=docs+go')
+  assert.deepEqual(parseCommand(' nas ', providers), { provider: 'go', q: 'nas' })
+  assert.deepEqual(parseCommand('go docs waystone', providers), { provider: 'go', q: 'docs waystone' })
+  assert.deepEqual(parseCommand('GIT   Go 1.27', providers), { provider: 'git', q: 'Go 1.27' })
+  assert.deepEqual(parseCommand('docs go', providers), { provider: 'go', q: 'docs go' })
 })
 
 test('address bar hints skip keywords shadowed by personal templates', () => {

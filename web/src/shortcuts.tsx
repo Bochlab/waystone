@@ -6,7 +6,7 @@ import {
 import { NameField, SiteIcon } from './icon-picker'
 import { api } from './api'
 import { read, save } from './preferences'
-import { commaList, commandPath, exampleQuery, exampleShortcut, launchBlock, keywordPattern, matches, needsInput, searchPath, shortcutAction, sourceNames,
+import { commaList, parseCommand, exampleQuery, exampleShortcut, launchBlock, keywordPattern, matches, needsInput, searchPath, shortcutAction, sourceNames,
   type Catalog, type Resolution, type Session, type Shortcut } from './model'
 import { Alert, Brand, Button, Confirm, Dialog, Form, keepListFocus } from './ui'
 
@@ -136,8 +136,36 @@ function Launch({ item, children, className = '', reason }: {
   </>
 }
 
+function Preview({ result, provider }: { result: Resolution, provider: string }) {
+  const { match, fallback, url, message } = result
+  let host = ''
+  try { if (url) host = new URL(url).host } catch { /* Still show the complete destination. */ }
+  return <div className="inset max-w-full">
+    {match && <p><strong>{match.name}</strong> · {match.personal ? 'Personal' : 'Shared'}
+      {match.source && ' · ' + sourceNames[match.source]} · <kbd>{provider} {match.keyword}</kbd>
+      {match.alias && <> via alias <kbd>{match.alias}</kbd></>}</p>}
+    {fallback && <p><strong>External search</strong> · The full query goes to {host || 'the search provider'}.</p>}
+    {message && <p>{message} {!match && !fallback && 'This stays in Waystone.'}</p>}
+    {url && <p><code>{url}</code></p>}
+  </div>
+}
+
 function Launcher({ catalog }: { catalog: Catalog }) {
   const input = useRef<HTMLInputElement>(null)
+  const [command, setCommand] = useState<ReturnType<typeof parseCommand>>()
+  const [result, setResult] = useState<Resolution>()
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!command) return
+    const controller = new AbortController()
+    const { signal } = controller
+    setResult(undefined)
+    setError('')
+    api<Resolution>('resolve?' + new URLSearchParams(command), 'GET', undefined, { signal, account: catalog.account })
+      .then(data => { if (!signal.aborted) setResult(data) })
+      .catch(err => { if (!signal.aborted) setError(err.message) })
+    return () => controller.abort()
+  }, [command, catalog.account, catalog.shortcuts])
   useEffect(() => {
     function focus(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
@@ -152,14 +180,21 @@ function Launcher({ catalog }: { catalog: Catalog }) {
     <h2>Quick launch</h2>
     <form className="launcher" role="search" onSubmit={event => {
       event.preventDefault()
-      if (input.current?.value.trim()) location.assign(commandPath(input.current.value, catalog.providers))
+      if (!input.current?.value.trim()) return
+      const query = parseCommand(input.current.value, catalog.providers)
+      if ((event.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'preview') setCommand(query)
+      else location.assign(searchPath(query.provider, query.q))
     }}>
       <Search />
       <input name="q" type="text" autoComplete="off" aria-label="Quick launch" ref={input}
-        placeholder="Enter a shortcut or search…" required />
+        placeholder="Enter a shortcut or search…" onInput={() => setCommand(undefined)} required />
       <kbd>Ctrl K</kbd>
       <Button type="submit" aria-label="Launch"><ArrowRight /></Button>
+      <Button type="submit" name="preview" variant="ghost">Preview</Button>
     </form>
+    <div role="status" className="max-w-full empty:hidden">
+      {command && (error ? <Alert>{error}</Alert> : result ? <Preview result={result} provider={command.provider} /> : 'Checking…')}
+    </div>
   </section>
 }
 
@@ -387,7 +422,7 @@ export function Missing({ session }: { session: Session }) {
   useEffect(() => {
     const controller = new AbortController()
     const path = 'resolve?' + new URLSearchParams({ provider, q: query, limit: String(suggestionLimit) })
-    api<Resolution>(path, 'GET', undefined, { signal: controller.signal }).then(current => {
+    api<Resolution>(path, 'GET', undefined, { signal: controller.signal, account: session.user?.id }).then(current => {
       setResult(current)
       setError('')
     }).catch(err => {

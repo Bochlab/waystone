@@ -43,6 +43,16 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     expect((await api.post('/api/providers', { data: {
       name: 'Search', key: 'find', template: 'https://search.example.org/?q={q}', enabled: true,
     } })).ok()).toBe(true)
+    const launch = page.getByRole('textbox', { name: 'Quick launch' })
+    const preview = async (q: string) => {
+      await launch.fill(q)
+      await page.getByRole('button', { name: 'Preview', exact: true }).press('Enter')
+      return page.locator('.hero').getByRole('status')
+    }
+    const outgoing: string[] = []
+    page.on('request', request => {
+      if (request.url().startsWith(destination) || request.url().startsWith('https://search.example.org')) outgoing.push(request.url())
+    })
     for (const [theme, choice] of [['materia', 'Server'], ['light', 'Cloud']]) {
       await page.goto('/#providers')
       await page.evaluate(value => localStorage.setItem('waystone.theme', value), theme)
@@ -72,7 +82,19 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
       await expect(dialog.getByRole('status')).toContainText('typos and unavailable')
       expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
       await page.keyboard.press('Escape')
-      await page.goto('/s/go?' + new URLSearchParams({ q: 'potos ' + terms }))
+      await page.goto('/')
+      const result = await preview('go pics ' + terms)
+      await expect(result).toContainText('Shared')
+      await expect(result).toContainText('go photos via alias pics')
+      await expect(result).toContainText(expected)
+      await expect(await preview('pics')).toContainText('Enter a search term')
+      await expect(await preview('potos')).toContainText('stays in Waystone')
+      await expect(await preview('find photo album')).toContainText('full query goes to search.example.org')
+      await expect(result).toContainText('https://search.example.org/?q=photo%20album')
+      expect(outgoing).toHaveLength(0)
+      await launch.fill('go potos ' + terms)
+      await expect(result).toBeHidden()
+      await launch.press('Enter')
       const suggested = page.getByRole('link', { name: /Photos go photos/ })
       await expect(suggested).toHaveAttribute('href', '/s/go?' + new URLSearchParams({ q: 'photos ' + terms }))
       const loaded = page.waitForResponse(expected)
@@ -83,6 +105,7 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
       expect(hop.status()).toBe(302)
       expect(hop.headers()['cache-control']).toBe('no-store')
       await expect(page).toHaveURL(expected)
+      outgoing.length = 0
     }
     const shortcuts = async (query: string) => (await api.get('/api/shortcuts?q=' + query)).json()
     await expect.poll(() => shortcuts('photos')).toMatchObject([{ uses: 3 }])
@@ -118,6 +141,9 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     await expect(tip.getByRole('link')).toHaveAttribute('href', '#browser/lab')
     await expect(tip).toContainText('lab backup')
     expect(await shortcuts('backup')).toMatchObject([{ provider: 'lab', keyword: 'backup', personal: true, uses: 0 }])
+    await page.goto('/')
+    await expect(await preview('lab backup')).toContainText('Personal')
+    expect(await shortcuts('backup')).toMatchObject([{ uses: 0 }])
     const personal = page.getByRole('link', { name: /Backups lab backup/ })
     await page.goto('/s/lab?q=backp')
     await personal.click()

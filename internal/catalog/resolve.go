@@ -41,12 +41,28 @@ func (s Store) resolve(ctx context.Context, user auth.User, provider, input stri
 	// Read the fallback and effective shortcut in one snapshot. A rename must
 	// never turn a saved keyword into an external search.
 	var providerID, template, id, target string
-	err := s.DB.Read.QueryRowContext(ctx, `SELECT p.id,p.template,COALESCE(s.id,''),COALESCE(s.url,'')
+	const lookup = `SELECT p.id,p.template,COALESCE(s.id,''),COALESCE(s.url,'')`
+	const from = `
  FROM providers p
  LEFT JOIN keywords k ON k.provider=p.key AND k.keyword=$2 AND k.scope IN ('',$3)
  LEFT JOIN shortcuts s ON s.id=k.shortcut AND NOT s.stale AND (s.owner IS NULL OR s.owner=$3)
  WHERE p.key=$1 AND p.enabled
- ORDER BY s.id IS NULL,k.scope DESC LIMIT 1`, provider, keyword, user.ID).Scan(&providerID, &template, &id, &target)
+ ORDER BY s.id IS NULL,k.scope DESC LIMIT 1`
+	var err error
+	if navigate || user.ID == "" {
+		err = s.DB.Read.QueryRowContext(ctx, lookup+from, provider, keyword, user.ID).Scan(&providerID, &template, &id, &target)
+	} else {
+		const details = `,COALESCE(s.name,''),COALESCE(s.keyword,''),s.owner IS NOT NULL,COALESCE(s.source,'')`
+		var m Match
+		err = s.DB.Read.QueryRowContext(ctx, lookup+details+from, provider, keyword, user.ID).
+			Scan(&providerID, &template, &id, &target, &m.Name, &m.Keyword, &m.Personal, &m.Source)
+		if id != "" {
+			if keyword != m.Keyword {
+				m.Alias = keyword
+			}
+			result.Match = &m
+		}
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		result.Message = "This provider is unavailable."
 		return result, nil
@@ -60,6 +76,7 @@ func (s Store) resolve(ctx context.Context, user auth.User, provider, input stri
 	case input == "":
 		result.Message = "Enter a keyword to continue."
 	case template != "":
+		result.Fallback = !navigate && user.ID != ""
 		result.URL, result.Message = expand(template, input)
 	default:
 		result.Message = "No matching shortcut."

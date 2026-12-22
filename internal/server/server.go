@@ -240,6 +240,10 @@ func (s server) resolve(w http.ResponseWriter, r *http.Request) {
 	if session.User != nil {
 		user = *session.User
 	}
+	if account := r.Header.Get("X-Waystone-Account"); !navigate && account != "" && account != user.ID {
+		httpjson.Error(w, 409, "Account changed. Reload the directory.")
+		return
+	}
 	query := r.URL.Query()
 	var result catalog.Resolution
 	if navigate {

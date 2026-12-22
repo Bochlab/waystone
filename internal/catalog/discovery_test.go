@@ -91,12 +91,12 @@ func exerciseDiscovery(t *testing.T, postgres bool) {
 	sync("kubernetes", 0, photos)
 	res, err = s.Resolve(ctx, guest, "go", "photos", false)
 	check(t, err)
-	if res.URL != private.URL {
+	if res.URL != private.URL || res.Match == nil || !res.Match.Personal || res.Match.Source != "" {
 		t.Fatal("personal override was lost", res)
 	}
 	res, err = s.Resolve(ctx, admin, "go", "photos", false)
 	check(t, err)
-	if res.URL != photos.Shortcut.URL {
+	if res.URL != photos.Shortcut.URL || res.Match == nil || res.Match.Personal || res.Match.Source != "kubernetes" {
 		t.Fatal("URL change was not applied", res)
 	}
 	backup, err := s.Export(ctx, admin)

@@ -52,6 +52,8 @@ export interface Shortcut {
 }
 
 export interface Resolution {
+  match?: Pick<Shortcut, 'name' | 'keyword' | 'personal' | 'source'> & { alias?: string }
+  fallback?: boolean
   url: string
   message: string
   suggestions: Shortcut[]
@@ -93,11 +95,11 @@ export function needsInput(s: Shortcut) {
   return /\{[q1-9]\}/.test(s.url)
 }
 
-export function commandPath(command: string, providers: Provider[]) {
+export function parseCommand(command: string, providers: Provider[]) {
   const trimmed = command.trim()
   const [key, rest] = trimmed.split(/\s+(.+)/s)
   const provider = rest && providers.find(p => p.key === key.toLowerCase())
-  return provider ? searchPath(provider.key, rest) : searchPath('go', trimmed)
+  return provider ? { provider: provider.key, q: rest } : { provider: 'go', q: trimmed }
 }
 
 export interface Catalog {

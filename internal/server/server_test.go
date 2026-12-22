@@ -124,6 +124,7 @@ func exercise(t *testing.T, dsn string) {
 	request("POST", "/api/import", `{"data":"version: 1"}`, 409)
 	request("POST", "/api/shortcuts", "{}", 409)
 	get("/api/shortcuts", 409)
+	get("/api/resolve?provider=go&q=photos", 409)
 	account = ""
 	dbName := "SQLite"
 	if dsn != "" {

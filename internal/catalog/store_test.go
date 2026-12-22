@@ -112,6 +112,16 @@ func exercise(t *testing.T, postgres bool) {
 			t.Fatalf("unexpected new keyword for %q: %+v", q, res)
 		}
 	}
+	res, err = s.Preview(ctx, admin, "go", "PIC", nil)
+	check(t, err)
+	if res.Match == nil || res.Match.Alias != "pic" || res.Match.Keyword != "photos" || res.Match.Personal || res.Fallback {
+		t.Fatal(res)
+	}
+	res, err = s.Preview(ctx, auth.User{}, "go", "pic", nil)
+	check(t, err)
+	if res.Match != nil {
+		t.Fatal("anonymous match detail")
+	}
 	private.Aliases = []string{"photos"}
 	_, err = s.SaveShortcut(ctx, guest, private.ID, private)
 	check(t, err)
@@ -140,7 +150,7 @@ func exercise(t *testing.T, postgres bool) {
 	status(t, err, 409)
 	res, err = s.Resolve(ctx, guest, "git", "two words", false)
 	check(t, err)
-	if res.MissingKeyword != "" || res.URL != "https://git.example/search?q=two%20words" {
+	if !res.Fallback || res.Match != nil || res.MissingKeyword != "" || res.URL != "https://git.example/search?q=two%20words" {
 		t.Fatal(res)
 	}
 	res, err = s.Resolve(ctx, guest, "git", "a/b & c", true)
