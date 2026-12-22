@@ -206,5 +206,31 @@ func expand(pattern, input string) (string, string) {
 	if len(target) > 16384 {
 		return "", "The resulting URL is too long."
 	}
+	if strings.Contains(input, ".") && expandsDotSegment(pattern, target) {
+		return "", "Choose a path value other than . or .."
+	}
 	return target, ""
+}
+
+// Escaped arguments preserve slash boundaries. Browsers normalize even encoded
+// dot segments, so check the whole substituted segment before redirecting.
+func expandsDotSegment(pattern, target string) bool {
+	path := func(raw string) string {
+		if i := strings.IndexAny(raw, "?#"); i >= 0 {
+			return raw[:i]
+		}
+		return raw
+	}
+	remaining := path(target)
+	for part := range strings.SplitSeq(path(pattern), "/") {
+		segment, rest, _ := strings.Cut(remaining, "/")
+		remaining = rest
+		if strings.Contains(part, "{") {
+			value, err := url.PathUnescape(segment)
+			if err != nil || value == "." || value == ".." {
+				return true
+			}
+		}
+	}
+	return false
 }

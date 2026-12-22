@@ -27,3 +27,16 @@ func TestURL(t *testing.T) {
 		t.Fatal(got, msg)
 	}
 }
+
+func TestPathArguments(t *testing.T) {
+	for pattern, input := range map[string]string{"{q}": "..", "{1}/{2}": "album .", "{1}{2}": ". .", "%2E{1}": "."} {
+		if got, msg := expand("https://example.org/"+pattern+"?q={q}", input); got != "" || msg == "" {
+			t.Errorf("expected guidance for %s, got %q", pattern, got)
+		}
+	}
+	for _, pattern := range []string{"file{1}", "{1}.txt", "search?q={q}", "index#{q}", "fixed/./file?q={q}"} {
+		if got, msg := expand("https://example.org/"+pattern, ".."); got == "" || msg != "" {
+			t.Errorf("expected a destination for %s, got %q", pattern, msg)
+		}
+	}
+}

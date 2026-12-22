@@ -75,6 +75,7 @@ func exercise(t *testing.T, postgres bool) {
 	check(t, err)
 	resolve(guest, "PIC hello g/o", "https://my.host/hello/g%2Fo")
 	resolve(guest, "pic hello", "")
+	resolve(guest, "pic album ..", "")
 	resolve(admin, "pic", "https://photos.local")
 	resolve(auth.User{}, "pic", "https://photos.local")
 	resolve(guest, "photos", "https://photos.local")

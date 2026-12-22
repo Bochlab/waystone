@@ -55,6 +55,8 @@ Use placeholders after the hostname. Waystone encodes each value before insertin
 
 `{q}` uses all words after the shortcut. `{1}` through `{9}` select individual words. For these examples you only need the `go` browser entry.
 
+If a substituted path segment is exactly `.` or `..`, Waystone asks for a different value. Browsers treat those segments as navigation. Dots in filenames, version numbers and search terms in a query string work as usual.
+
 ## Managed shortcuts
 
 The Docker or Kubernetes label under a keyword identifies a [discovered shortcut](discovery.md). Search for `docker` or `kubernetes` to filter the directory. You can favorite these entries. Change the label or annotation in the deployment to edit the link. An **Unavailable** entry no longer owns its keyword.
