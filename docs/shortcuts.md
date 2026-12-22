@@ -12,13 +12,33 @@ Choose **Create shortcut**. If `go` is already in your [browser settings](browse
 
 Administrators can share a shortcut with everyone or check **Personal** to keep it private. Regular users create personal shortcuts. Each account can store 1,000 personal shortcuts. Shared and discovered entries do not count toward this limit. **Favorite** pins the shortcut to your own dashboard.
 
+## Choose an icon
+
+In a shortcut or provider editor, select the icon beside **Name**. Search by name or alias, try a suggestion, or browse **Applications** and **Generic**. Select an icon and save the entry. Your selection follows the entry across devices, even if you change its name, keyword or URL.
+
+![Materia icon picker with Immich selected for a photo library and a button to reset to automatic](assets/icons.webp)
+
+To use the keyboard, type a search, press ↓ to enter the results, then use the arrow keys and press Enter to choose. Escape returns to the editor without changing the selection.
+
+Choose **Reset to automatic** and save to follow the preview again. Automatic selection checks the name, keyword or provider key, shortcut aliases and destination hostname in that order. For example, `pve` matches Proxmox VE and `pihole` matches Pi-hole. If no application matches, Waystone tries a generic symbol such as **Photos**, then a globe. Existing entries work without edits.
+
+![Searching for home in the Modern dark icon picker on a phone](assets/icons-modern.webp)
+
+The picker includes over 150 application logos, mostly from [Dashboard Icons](https://dashboardicons.com/) and [Simple Icons](https://simpleicons.org/), plus 19 generic Lucide symbols. Waystone serves the images itself. Matching and searching run in your browser without saving guesses, contacting destination sites or sending names to an icon service. **Browse Dashboard Icons** opens an external site only when you follow the link. You can assign only icons bundled with Waystone.
+
 ## Search another site
 
-As an administrator, open **Providers**. Choose a popular site, browse a category or search all 50 templates by name or shortcut. Templates stay local until you add a provider and use it.
+As an administrator, open **Providers**. **Popular** shows nine of the 50 built-in templates. Choose **All** to see every available template, browse the seven categories or search by name or shortcut. The count beside **All** drops as you add providers. Templates stay local until you add a provider and use it.
 
-![Popular templates including Google, YouTube, Wikipedia, Google Maps, Reddit, Amazon, GitHub, Google Images and DuckDuckGo](assets/providers.webp)
+![Popular templates including Docker Hub, Proxmox VE Wiki, Proxmox VE Helper Scripts and Home Assistant Integrations](assets/providers.webp)
 
 Choose **GitHub**, keep `git` or pick another available shortcut, then select **Create provider**. In **Browser setup**, select GitHub and add its configuration to your browser. Now `git kubernetes` searches GitHub.
+
+Under **Homelab**, try **Docker Hub** for `docker nginx`, **Proxmox VE Wiki** for `pve backup` or **Home Assistant Integrations** for `ha zigbee`. With **Proxmox VE Helper Scripts**, `pves immich` searches the [Community Scripts catalog](https://community-scripts.org/scripts?q=immich) without running any scripts.
+
+**Dashboard Icons** lets you search the external catalog from the address bar with `icons proxmox`. It does not import images. The destination site receives the search terms when you use a provider. Use only public terms with public sites.
+
+Templates are starting points. Updates to the collection leave your existing providers, URLs and browser shortcuts intact.
 
 You can edit a template before saving. For example, change the Amazon domain for your country or the Wikipedia language from `en` to `fr`. Under **Developer**, `mdn` searches Mozilla’s web development reference. You can use `docs` for your own documentation.
 

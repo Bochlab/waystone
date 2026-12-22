@@ -19,7 +19,7 @@ a:hover{text-decoration:underline;color:white}
 .site-header,.site-footer,.site-header nav,.logo,.actions,.row,.examples,.snippet,.switch,.command label,.palette{display:flex;align-items:center;gap:1rem}
 .site-header,.site-footer,.tour{max-width:1200px;padding:0 32px;margin:auto}
 .site-header,.site-footer,.row{justify-content:space-between}
-.site-header{height:82px}
+.site-header{min-height:82px;flex-wrap:wrap}
 .site-header nav{gap:32px}
 .site-header nav a,.actions a,.logo,.site-footer a{text-decoration:none}
 .site-header nav a,.site-footer a{color:var(--ink);font-size:.95rem}
@@ -71,10 +71,14 @@ small{color:#e2e8ff;font-size:.83rem}
 .tour{margin:90px auto}
 .tour .row{margin:10px 0 32px}
 .switch{gap:8px}
-#screen{display:block;width:100%;border-radius:12px;border:1px solid #98abe560;box-shadow:0 20px 48px #0005}
-.features{display:grid;grid-template-columns:repeat(3,1fr);gap:46px;margin-top:52px}
+#screen{display:block;width:100%;height:auto;border-radius:12px;border:1px solid #98abe560;box-shadow:0 20px 48px #0005}
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:36px 44px}
+.features h3{display:flex;align-items:center;gap:12px}
+.features .octicon{color:var(--aqua);width:24px;height:24px}
 .features p{color:var(--muted)}
-#install{scroll-margin:30px}
+#features,#install,#install-docker,#install-proxmox{scroll-margin:30px}
+#install h3{margin-top:24px;color:var(--aqua)}
+#install-proxmox{border-top:1px solid #b1c0ec70;margin-top:24px}
 #install p{margin-top:1rem}
 .snippet{margin-top:16px}
 code{font-size:.92rem;color:#c6fff5;overflow-wrap:anywhere}
@@ -96,7 +100,7 @@ code{font-size:.92rem;color:#c6fff5;overflow-wrap:anywhere}
 }
 @media(max-width:740px){
   .site-header,.site-footer,.tour{padding-inline:20px}
-  .site-header{height:66px}
+  .site-header{min-height:66px;padding-block:10px}
   .logo{font-size:1.8rem;gap:7px}
   .logo img{width:23px;height:27px}
   .site-header nav{gap:16px}.site-header nav a{font-size:.85rem}
@@ -148,7 +152,9 @@ body:has(dialog[open]){overflow:hidden}
   .snippet code{font-size:.83rem}
 }
 @media(max-width:380px){
-  .site-header nav{gap:9px}
+  .site-header{padding-inline:10px 6px}
+  .site-header nav{gap:8px}
+  .site-header nav a{font-size:.8rem}
   .site-header .logo{font-size:1.55rem;gap:4px}
   .logo img{width:21px;height:24px}
   .site-footer a{font-size:.84rem}

@@ -20,7 +20,7 @@
 
 Type <kbd>go</kbd> <kbd>Space</kbd> <kbd>photos</kbd> <kbd>Enter</kbd> to open Immich. Type `git kubernetes` to search GitHub. When a service moves, change its address once and everyone’s shortcut keeps working.
 
-Waystone uses the site search built into Chrome, Edge and Firefox. Add each provider to your browser once. New shortcuts and aliases work immediately, without an extension or special DNS. One Go executable includes the interface and SQLite.
+Waystone uses the site search built into Chrome, Edge, Firefox and Brave. Add each provider to your browser once. New shortcuts and aliases work immediately, without an extension or special DNS. One Go executable includes the interface and SQLite.
 
 ![Waystone’s Materia dashboard with quick launch, favorites, providers and frequently used shortcuts](docs/assets/dashboard.webp)
 
@@ -53,7 +53,7 @@ Other options include [Docker Compose](docs/deployment.md#docker-compose), a [st
 1. Create an administrator and choose **New shortcut**.
 2. Keep provider `go`. Enter keyword `photos`, name `Immich` and your photo server’s URL. For a public example, use `https://immich.app`.
 3. In **Browser setup**, copy the name, shortcut and URL into [your browser’s site search settings](docs/browser.md).
-4. Type `go` in the address bar, press Space, type `photos` and press Enter. Chrome and Edge also support Tab.
+4. Type `go` in the address bar, press Space, type `photos` and press Enter. Chrome, Edge and Brave also support Tab.
 
 ## What can I type?
 
@@ -68,7 +68,9 @@ Other options include [Docker Compose](docs/deployment.md#docker-compose), a [st
 
 The first word selects a [provider](docs/shortcuts.md). Pick from 50 optional templates or add your own. Your personal keywords take precedence over shared ones. The default `go` provider keeps misses local. Other providers can send unmatched searches to a URL you choose.
 
-Search your directory by name, tag or alias. Star favorites, group links by category and see usage counts without storing a search history. Use local accounts, allow anonymous shared redirects or sign in with [your OIDC provider](docs/sso.md).
+Search your directory by name, tag or alias. Star favorites, group links by category and see usage counts without storing a search history. [Choose an icon](docs/shortcuts.md#choose-an-icon) from over 150 application logos and 19 generic symbols, or let Waystone match one locally. All icons work offline.
+
+Use local accounts, allow anonymous shared redirects or sign in with [your OIDC provider](docs/sso.md).
 
 ## Let services add their own shortcuts
 
@@ -87,7 +89,7 @@ labels:
 
 The [REST API](docs/api.md#rest-quick-start) lets scripts create and update shortcuts. For AI clients, [enable MCP](docs/api.md#optional-mcp-server), then open **API tokens & MCP** in Waystone. Create a token and copy the configuration for Codex, Claude Code or Copilot. Try a request like this.
 
-> Add a personal shortcut for `go photos` pointing to `https://photos.example.com/`. Preview the destination before I use it.
+> Add a personal shortcut for `go photos` pointing to `https://photos.example.com/`. Use the Immich icon. Preview the destination before I use it.
 
 Tokens inherit the account’s permissions. A regular user can manage personal links. An administrator can also manage shared links and providers.
 
@@ -117,7 +119,7 @@ Materia offers six window colors and optional sound effects. Modern has light an
 
 | Guide | Topics |
 | --- | --- |
-| [Browser setup](docs/browser.md) | Chrome, Edge, Firefox and Workspace policies |
+| [Browser setup](docs/browser.md) | Chrome, Edge, Firefox, Brave and Workspace policies |
 | [Shortcuts and providers](docs/shortcuts.md) | Keywords, aliases, search templates and fallback behavior |
 | [Installation and upgrades](docs/deployment.md) | Docker, Compose, standalone binaries, PostgreSQL and HTTPS |
 | [Verify a release](https://waystone.bochlab.dev/docs/downloads/#verify-release-provenance) | Check the origin of a download or Docker image with GitHub attestations |

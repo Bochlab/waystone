@@ -33,6 +33,38 @@
   </div>
   <small>Choose an example or type a command. No links will open.</small>
 </section>
+<section class="tour" id="features">
+  <div class="row">
+    <h2>Features</h2>
+    <a href="#preview">See the dashboard ↓</a>
+  </div>
+  <div class="features">
+    <div>
+      <h3>{{icon:broadcast}} Automatic discovery</h3>
+      <p>Label a <a href="docs/discovery/#docker-compose">Docker container</a> or annotate a <a href="docs/discovery/#kubernetes">Kubernetes route</a>. Waystone checks for changes every minute and updates only the services you mark.</p>
+    </div>
+    <div>
+      <h3>{{icon:lock}} Single sign-on (SSO)</h3>
+      <p>Sign in with Authentik, Keycloak or another <a href="docs/sso/">OpenID Connect provider</a>. Each person gets a private directory on first sign-in. Local accounts still work.</p>
+    </div>
+    <div>
+      <h3>{{icon:people}} Shared shortcuts</h3>
+      <p>Move a server once and <kbd>go lab</kbd> keeps working for everyone. Keep personal links private, pin favorites and <a href="docs/shortcuts/#choose-an-icon">choose from over 150 app logos</a>.</p>
+    </div>
+    <div>
+      <h3>{{icon:search}} Site search</h3>
+      <p>Find a Docker image or a Proxmox VE helper script from the address bar. Browse <a href="docs/shortcuts/#search-another-site">50 templates in seven categories</a> or add your own.</p>
+    </div>
+    <div>
+      <h3>{{icon:terminal}} REST API &amp; MCP</h3>
+      <p>Manage links from a script or <a href="docs/api/#optional-mcp-server">an AI client</a> with your account’s permissions. Preview a destination without opening it or counting a visit.</p>
+    </div>
+    <div>
+      <h3>{{icon:server}} Self-hosted</h3>
+      <p>Run one executable with SQLite or connect PostgreSQL. Deploy with <a href="#install">Docker or Proxmox VE</a>, or use <a href="docs/kubernetes/">Helm on Kubernetes</a>.</p>
+    </div>
+  </div>
+</section>
 <section class="tour" id="preview">
   <p class="kicker">Inside Waystone</p>
   <div class="row">
@@ -42,32 +74,23 @@
       <button aria-pressed="false" data-image="modern">Modern</button>
     </div>
   </div>
-  <img loading="lazy" src="dashboard.webp" alt="Waystone dashboard in the blue Materia theme with a quick launcher and favorite shortcuts" id="screen">
-  <div class="features">
-    <div><h3>Share a keyword</h3><p>Point <kbd>go lab</kbd> at a new server once. Everyone gets the new address immediately. Keep your own shortcuts private.</p></div>
-    <div><h3>Search your favorite sites</h3><p>Choose from 50 templates, including Google Maps, Reddit and YouTube. For a private wiki, put <kbd>{q}</kbd> in its search URL.</p></div>
-    <div><h3>Run it your way</h3><p>One Go executable includes the UI and SQLite. Add PostgreSQL, Authentik or an authenticated MCP endpoint when you need them.</p></div>
-  </div>
+  <img loading="lazy" src="dashboard.webp" width="1420" height="1140" alt="Waystone dashboard in the blue Materia theme with a quick launcher and favorite shortcuts" id="screen">
 </section>
 <section class="window" id="install">
-  <div class="row">
-    <h2>Quick install</h2>
-    <div class="switch" role="group" aria-label="Installation method">
-      <button aria-pressed="true" aria-controls="install-docker">Docker</button>
-      <button aria-pressed="false" aria-controls="install-proxmox">Proxmox VE</button>
-    </div>
-  </div>
+  <h2>Quick install</h2>
   <div id="install-docker">
+    <h3>Docker</h3>
     <p>Run the prebuilt image on Linux AMD64 or ARM64, or <a href="docs/deployment/#build-the-docker-image">build from source</a>.</p>
     <div class="snippet"><code id="docker">{{docker}}</code>
-      <button type="button" data-copy aria-live="polite">Copy</button>
+      <button type="button" data-copy aria-label="Copy Docker command" aria-live="polite">Copy</button>
     </div>
     <p>Open <a href="http://localhost:8080">localhost:8080</a>, create an administrator, then follow <a href="docs/browser/">Browser setup</a> to add <kbd>go</kbd>.</p>
   </div>
-  <div id="install-proxmox" hidden>
+  <div id="install-proxmox">
+    <h3>Proxmox VE</h3>
     <p><a href="docs/proxmox/#quick-install">Review the helper</a>, then run this as root in the Proxmox node shell.</p>
     <div class="snippet"><code>{{proxmox}}</code>
-      <button type="button" data-copy aria-live="polite">Copy</button>
+      <button type="button" data-copy aria-label="Copy Proxmox command" aria-live="polite">Copy</button>
     </div>
     <p>Confirm <strong>Bochlab/waystone</strong> in the Community Scripts wizard. Choose <strong>Default Install</strong> for an unprivileged Debian LXC or <strong>Advanced Install</strong> to customize it. Follow the printed <a href="docs/proxmox/#finish-setup">setup instructions</a>.</p>
   </div>

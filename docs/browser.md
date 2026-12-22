@@ -1,6 +1,6 @@
 # Connect the address bar
 
-[Chrome and Chromium](#chrome-and-chromium) · [Edge](#edge) · [Firefox](#firefox) · [Managed Chrome](#google-workspace-and-chrome-policy)
+[Chrome, Chromium and Brave](#chrome-and-chromium) · [Edge](#edge) · [Firefox](#firefox) · [Managed Chrome](#google-workspace-and-chrome-policy)
 
 Set up `go` once in each browser profile. Keep the [saved URL](compatibility.md#migration-examples) when upgrading unless your provider key or origin changes. Every shortcut under it works immediately. To follow along, [create a shortcut](shortcuts.md#open-a-service) called `photos` first, or use a keyword you already have.
 
@@ -14,10 +14,20 @@ Open **Browser setup** on your Waystone server. Choose your browser and select t
 
 ## Chrome and Chromium
 
-1. Open a new tab. Paste this address into the address bar and press Enter.
+**Brave** uses the same Site search controls as Chrome. Choose **Brave** in Waystone to copy its settings address. The screenshots below show Chrome.
+
+1. Open a new tab. Paste the settings address for your browser into the address bar and press Enter.
+
+   **Chrome and Chromium**
 
    ```text
    chrome://settings/searchEngines
+   ```
+
+   **Brave**
+
+   ```text
+   brave://settings/searchEngines
    ```
 
 2. Scroll to **Site search** and choose **Add**. Leave your default search engine alone.
@@ -68,7 +78,7 @@ Open **Browser setup** on your Waystone server. Choose your browser and select t
 
 ## Check your setup
 
-- **Your usual search site opened.** Check that `go` is unique in this browser profile. Use the address bar at the top of the window. In Chrome or Edge, try Tab after `go`.
+- **Your usual search site opened.** Check that `go` is unique in this browser profile. Use the address bar at the top of the window. In Chrome, Edge or Brave, try Tab after `go`.
 - **Waystone opened.** Sign in with the account that owns the shortcut. Check the provider, keyword and aliases under **Shortcuts**.
 - **The server is unreachable.** Use an address you can open from this device. A browser on another machine cannot use the server’s `localhost`. Use HTTPS for shared access.
 
@@ -99,7 +109,7 @@ Browser configuration and sign-in are separate. To use Workspace identities thro
 
 Automated page tests exercise Chromium, Firefox and WebKit. They cannot verify a browser’s native site-search settings, address-bar dispatch or managed policy.
 
-1. In fresh **Chrome**, **Edge** and **Firefox** desktop profiles, follow the instructions above using a local synthetic site. Save the exact URL including `%s`. Restart and confirm the entry persists.
+1. In fresh **Chrome**, **Edge**, **Firefox** and **Brave** desktop profiles, follow the instructions above using a local synthetic site. Save the exact URL including `%s`. Restart and confirm the entry persists.
 2. Try `go` then Space, and Tab where supported. Open a known keyword and alias. Check that a parameter such as `café & #1` arrives intact and a typo stays local with the default provider.
 3. Sign out and check sign-in return. Sign in and verify a personal override, then edit the destination and try again without re-registering. Confirm one uncached Waystone 302 for a signed-in hit.
 4. Record browser and OS versions, activation method, pass or failure and any visible delay. Keep private addresses and profile data out of the results.

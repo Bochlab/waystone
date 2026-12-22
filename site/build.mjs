@@ -84,7 +84,7 @@ for (const file of [
   'style.css', 'common.js', 'demo.js', 'docs.js', 'docs.css', 'bochlab.webp',
   '../web/public/waystone.svg', '../web/src/scenery.webp', '../web/src/clipboard.js',
   ...Object.keys(browserShots).map(name => `../docs/assets/${name}`),
-  ...['banner', 'browser', 'dashboard', 'discovery', 'modern', 'providers', 'proxmox', 'shortcut', 'token'].map(name => `../docs/assets/${name}.webp`),
+  ...['banner', 'browser', 'dashboard', 'discovery', 'icons', 'icons-modern', 'modern', 'providers', 'proxmox', 'shortcut', 'token'].map(name => `../docs/assets/${name}.webp`),
 ]) copyFileSync(file, out + '/' + basename(file))
 copyFileSync('node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2', out + '/jersey.woff2')
 copyFileSync('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2', out + '/inter.woff2')
@@ -166,6 +166,8 @@ ${read('../LICENSE').replaceAll(/([^\n])\n(?=[^\n])/g, '$1 ')}
 ## Credits
 
 Waystone uses window styling adapted from Materia UI and a button adapted from shadcn/ui. The interface uses Jersey 10 and Inter. The documentation site uses GitHub Octicons, Highlight.js and Beautiful Mermaid.
+
+The [icon picker](shortcuts.md#choose-an-icon) includes application logos from Dashboard Icons, Simple Icons, Community Scripts, Walmart and Wikimedia Commons, and generic icons from Lucide. Trademarks belong to their respective owners.
 
 The [browser guide](browser.md) includes instructional screenshots of Google Chrome, Microsoft Edge and Mozilla Firefox. These belong to their respective owners.
 

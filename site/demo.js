@@ -40,18 +40,11 @@ examples.forEach(button => {
 showDestination()
 
 const screenImage = document.querySelector('#screen')
-for (const group of document.querySelectorAll('.switch')) {
-  group.addEventListener('click', event => {
-    const button = event.target.closest('button')
-    if (!button) return
-    for (const option of group.querySelectorAll('button')) {
-      option.setAttribute('aria-pressed', String(option === button))
-      const panel = option.getAttribute('aria-controls')
-      if (panel) document.getElementById(panel).hidden = option !== button
-    }
-    if (button.dataset.image) {
-      screenImage.src = button.dataset.image + '.webp'
-      screenImage.alt = 'Waystone in the ' + button.textContent + ' theme'
-    }
+const themes = document.querySelectorAll('[data-image]')
+for (const button of themes) {
+  button.addEventListener('click', () => {
+    for (const option of themes) option.setAttribute('aria-pressed', String(option === button))
+    screenImage.src = button.dataset.image + '.webp'
+    screenImage.alt = 'Waystone in the ' + button.textContent + ' theme'
   })
 }
