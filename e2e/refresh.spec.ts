@@ -343,6 +343,35 @@ test('browser setup after saving and when joining a directory', async ({ page })
   }
 })
 
+test('a new provider invalidates an explicit preview but a visit does not', async ({ page }) => {
+  const state = await directory(page, 'initial')
+  let requests = 0
+  await page.route('**/api/resolve?*', route => {
+    requests++
+    const { searchParams } = new URL(route.request().url())
+    return route.fulfill({ json: { message: searchParams.get('provider') + '/' + searchParams.get('q') } })
+  })
+  await page.route('**/api/usage', route => route.fulfill({ json: { shortcuts: { photos: 1 }, providers: { lab: 1 } } }))
+  await page.goto('/#dashboard')
+  const command = page.getByRole('textbox', { name: 'Quick launch' })
+  const preview = page.getByRole('button', { name: 'Preview' })
+  const status = page.locator('.hero').getByRole('status')
+  await command.fill('home photos')
+  await preview.press('Enter')
+  await expect(status).toContainText('go/home photos')
+  state.usageRevision = 'visit'
+  await returnToTab(page)
+  await expect(page.getByRole('heading', { name: 'Most used' })).toBeVisible()
+  await expect(status).toContainText('go/home photos')
+  state.revision = 'renamed'
+  state.provider = 'home'
+  await returnToTab(page)
+  await expect(status).toContainText('Preview again')
+  expect(requests).toBe(1)
+  await preview.press('Enter')
+  await expect(status).toContainText('home/photos')
+})
+
 test('visits refresh rankings and filters, while edits and account switches invalidate counts', async ({ page }) => {
   const state = await directory(page, 'first')
   let loads = 0

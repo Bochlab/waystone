@@ -103,6 +103,7 @@ export function parseCommand(command: string, providers: Provider[]) {
 }
 
 export interface Catalog {
+  revision?: string
   account: string
   shortcuts: Shortcut[]
   providers: Provider[]

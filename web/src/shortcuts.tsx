@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight, ArrowUpRight, ChartNoAxesColumn, Link2, LockKeyhole, Monitor, Pencil,
   Plus, Radar, Search, Star, Trash2, Users,
@@ -154,22 +154,29 @@ function Preview({ result, provider }: { result: Resolution, provider: string })
   </div>
 }
 
-function Launcher({ catalog }: { catalog: Catalog }) {
-  const input = useRef<HTMLInputElement>(null)
-  const [command, setCommand] = useState<ReturnType<typeof parseCommand>>()
+function useResolution(command: Record<string, string> | undefined, account?: string, revision?: string) {
   const [result, setResult] = useState<Resolution>()
   const [error, setError] = useState('')
   useEffect(() => {
+    setResult(undefined)
+    setError('')
     if (!command) return
     const controller = new AbortController()
     const { signal } = controller
-    setResult(undefined)
-    setError('')
-    api<Resolution>('resolve?' + new URLSearchParams(command), 'GET', undefined, { signal, account: catalog.account })
+    api<Resolution>('resolve?' + new URLSearchParams(command), 'GET', undefined, { signal, account })
       .then(data => { if (!signal.aborted) setResult(data) })
       .catch(err => { if (!signal.aborted) setError(err.message) })
     return () => controller.abort()
-  }, [command, catalog.account, catalog.shortcuts])
+  }, [command, account, revision])
+  return { result, error }
+}
+
+function Launcher({ catalog }: { catalog: Catalog }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [preview, setPreview] = useState<{ query: ReturnType<typeof parseCommand>, revision?: string }>()
+  // A new provider can change how the same words parse. Counts alone cannot.
+  const command = preview?.revision === catalog.revision ? preview?.query : undefined
+  const { result, error } = useResolution(command, catalog.account)
   useEffect(() => {
     function focus(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
@@ -186,17 +193,18 @@ function Launcher({ catalog }: { catalog: Catalog }) {
       event.preventDefault()
       if (!input.current?.value.trim()) return
       const query = parseCommand(input.current.value, catalog.providers)
-      if ((event.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'preview') setCommand(query)
+      if ((event.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'preview') setPreview({ query, revision: catalog.revision })
       else location.assign(searchPath(query.provider, query.q))
     }}>
       <Search />
       <input name="q" type="text" autoComplete="off" aria-label="Quick launch" ref={input}
-        placeholder="Enter a shortcut or search…" onInput={() => setCommand(undefined)} required />
+        placeholder="Enter a shortcut or search…" onInput={() => setPreview(undefined)} required />
       <kbd>Ctrl K</kbd>
       <Button type="submit" aria-label="Launch"><ArrowRight /></Button>
       <Button type="submit" name="preview" variant="ghost">Preview</Button>
     </form>
     <div role="status" className="max-w-full empty:hidden">
+      {preview && !command && 'The directory changed. Preview again to check this command.'}
       {command && (error ? <Alert>{error}</Alert> : result ? <Preview result={result} provider={command.provider} /> : 'Checking…')}
     </div>
   </section>
@@ -423,21 +431,8 @@ const suggestionLimit = 50
 export function Missing({ session }: { session: Session }) {
   const provider = location.pathname.slice(3).toLowerCase()
   const query = new URLSearchParams(location.search).get('q') ?? ''
-  const [result, setResult] = useState<Resolution>()
-  const [error, setError] = useState('')
-  useEffect(() => {
-    const controller = new AbortController()
-    const path = 'resolve?' + new URLSearchParams({ provider, q: query, limit: String(suggestionLimit) })
-    api<Resolution>(path, 'GET', undefined, { signal: controller.signal, account: session.user?.id }).then(current => {
-      setResult(current)
-      setError('')
-    }).catch(err => {
-      if (controller.signal.aborted) return
-      setResult(undefined)
-      setError(err.message)
-    })
-    return () => controller.abort()
-  }, [provider, query, session.directoryRevision])
+  const command = useMemo(() => ({ provider, q: query, limit: String(suggestionLimit) }), [provider, query])
+  const { result, error } = useResolution(command, session.user?.id, session.directoryRevision)
   const suggestions = result?.suggestions ?? []
   const title = result?.missingKeyword && suggestions.length ? 'Did you mean?'
     : result?.message || (result?.url ? 'Shortcut found' : 'Find a shortcut')
