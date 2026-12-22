@@ -141,18 +141,24 @@ function Launch({ item, keyword = item.keyword, children, className = '', reason
   </>
 }
 
-function Preview({ result, provider }: { result: Resolution, provider: string }) {
-  const { match, fallback, url, message } = result
-  let host = ''
-  try { if (url) host = new URL(url).host } catch { /* Still show the complete destination. */ }
-  return <div className="inset max-w-full">
-    {match && <p><strong>{match.name}</strong> · {match.personal ? 'Personal' : 'Shared'}
-      {match.source && ' · ' + sourceNames[match.source]} · <kbd>{provider} {match.keyword}</kbd>
-      {match.alias && <> via alias <kbd>{match.alias}</kbd></>}</p>}
-    {fallback && <p><strong>External search</strong> · The full query goes to {host || 'the search provider'}.</p>}
-    {message && <p>{message} {!match && !fallback && 'This stays in Waystone.'}</p>}
-    {url && <p><code>{url}</code></p>}
-  </div>
+// Keep the result in one text node. Some screen readers announce only
+// the first fragment when the shortcut, alias and URL arrive separately.
+function previewText({ match, fallback, url, message }: Resolution, provider: string) {
+  const lines = []
+  if (match) {
+    const scope = match.personal ? 'Personal' : 'Shared'
+    const source = match.source ? ' · ' + sourceNames[match.source] : ''
+    const alias = match.alias ? ' via alias ' + match.alias : ''
+    lines.push(match.name + ' · ' + scope + source + ' · ' + provider + ' ' + match.keyword + alias)
+  }
+  if (fallback) {
+    let host = 'the search provider'
+    try { host = new URL(url).host } catch { /* Still show the complete destination. */ }
+    lines.push('External search · The full query goes to ' + host + '.')
+  }
+  if (message) lines.push(message + (!match && !fallback ? ' This stays in Waystone.' : ''))
+  if (url) lines.push(url)
+  return lines.join('\n')
 }
 
 function useResolution(command: Record<string, string> | undefined, account?: string, revision?: string) {
@@ -204,9 +210,11 @@ function Launcher({ catalog }: { catalog: Catalog }) {
       <Button type="submit" aria-label="Launch"><ArrowRight /></Button>
       <Button type="submit" name="preview" variant="ghost">Preview</Button>
     </form>
-    <div role="status" className="max-w-full empty:hidden">
+    <div role="status" aria-atomic="false" className="max-w-full empty:sr-only">
       {preview && !command && 'The directory changed. Preview again to check this command.'}
-      {command && (error ? <Alert>{error}</Alert> : result ? <Preview result={result} provider={command.provider} /> : 'Checking…')}
+      {command && (error ? <Alert>{error}</Alert> : result
+        ? <div className="inset whitespace-pre-line wrap-anywhere leading-relaxed first-line:font-semibold">{previewText(result, command.provider)}</div>
+        : <span aria-hidden="true">Checking…</span>)}
     </div>
   </section>
 }
