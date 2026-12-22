@@ -40,12 +40,17 @@ start() {
     fi
     dsn="postgresql://postgres:$POSTGRES_PASSWORD@db/$name?sslmode=disable"
   fi
-  app=$(docker create --network "$network" -v /data -p 127.0.0.1::8080 -e WAYSTONE_DATABASE_URL="$dsn" "$image")
+  app=$(docker create --network "$network" -v /data -p "127.0.0.1:$port:8080" \
+    -e WAYSTONE_MCP=true -e WAYSTONE_DATABASE_URL="$dsn" "$image")
   if [[ $engine == sqlite && $name != seed ]]; then
     docker cp -a - "$app:/data" < "$work/data.tar"
   fi
   docker start "$app" >/dev/null
-  url="http://$(docker port "$app" 8080/tcp)"
+  # Reuse the original browser origin and paths for both independent copies.
+  if [[ $name == seed ]]; then
+    url="http://$(docker port "$app" 8080/tcp)"
+    port=${url##*:}
+  fi
   curl -fs --retry 10 --retry-delay 1 --retry-all-errors "$url/readyz" >/dev/null
   jar="$work/$engine-$name"
 }
@@ -57,38 +62,55 @@ api() {
 }
 
 redirect() {
-  [[ $(curl -fsS -b "$jar" -o /dev/null -w '%{response_code} %{redirect_url}' "$url/s/go?q=$1") == "302 https://$2.example.org/" ]]
+  local result
+  result=$(curl -fsS -b "$jar" -o /dev/null -w '%{response_code} %header{cache-control} %header{location}' "$url/s/$1")
+  [[ $result == "302 no-store https://$2.example.org/${3:-}" ]]
 }
 
 check_copy() {
   start "$1" "$2"
   api login --json "$owner"
-  api session | jq -e '.user.owner and .user.admin' >/dev/null
-  api shortcuts | jq -e --arg id "$shared" 'length==1 and .[0].id==$id and .[0].favorite and .[0].uses==1' >/dev/null
-  api providers | jq -e '.[0].uses==2' >/dev/null
-  redirect pics shared
+  api session | jq -e '.user.owner and .user.admin and .mcp' >/dev/null
+  api shortcuts | jq -e --arg id "$shared" --arg repo "$repo" 'length==2 and all(.[]; .personal|not)
+    and any(.[]; .id==$id and .favorite and .uses==1)
+    and any(.[]; .id==$repo and .icon=="generic-code" and .uses==1)' >/dev/null
+  api providers | jq -e 'any(.[]; .key=="go" and .uses==2) and any(.[]; .key=="work" and .uses==1)' >/dev/null
+  redirect 'go?q=pics' shared
+  redirect "$command" git "$target"
   api login --json "$member"
   api session | jq -e '.user.admin == false' >/dev/null
-  api shortcuts | jq -e --arg id "$personal" 'length==2 and any(.[]; .id==$id and .personal and .favorite and .uses==1)
-    and any(.[]; (.personal or .favorite) | not)' >/dev/null
-  redirect pics personal
-  redirect photos shared
+  api shortcuts | jq -e --arg id "$personal" 'length==3 and any(.[]; .id==$id and .personal and .favorite and .uses==1)
+    and all(.[]; .personal or (.favorite|not))' >/dev/null
+  [[ $(curl -sS -b "$jar" -o /dev/null -w '%{response_code}' "$url/api/providers" --json '{"key":"other","name":"Other"}') == 403 ]]
+  redirect 'go?q=pics' personal
+  redirect 'go?q=photos' shared
+  redirect "$command" git "$target"
+  # Existing tokens retain the issuing account's write access across migrations.
+  api "shortcuts/$shared/favorite" -H "Authorization: Bearer $token" -X PUT --json '{"favorite":false}'
+  api shortcuts -H "Authorization: Bearer $token" | jq -e 'length==2 and all(.[]; .favorite|not)' >/dev/null
   docker stop "$app" >/dev/null
   docker rm -v "$app" >/dev/null
   app=
   echo "$engine $2 passed"
 }
 
-echo "Rehearsing from $tag"
+command='work?q=code+bochlab+caf%C3%A9%2F%231'
+target='bochlab/caf%C3%A9%2F%231'
+echo "Rehearsing from $tag to $candidate"
 for engine in sqlite postgres; do
+  port=
   start "$previous" seed
   api setup --json "$owner"
   api users --json "$member" >/dev/null
   shared=$(api shortcuts --json '{"keyword":"photos","aliases":["pics"],"name":"Shared","favorite":true,"url":"https://shared.example.org/"}' | jq -er .id)
-  redirect pics shared
+  api providers --json '{"key":"work","name":"Work","enabled":true}' >/dev/null
+  repo=$(api shortcuts --json '{"provider":"work","keyword":"repo","aliases":["code"],"icon":"generic-code","name":"Repository","url":"https://git.example.org/{1}/{2}"}' | jq -er .id)
+  token=$(api tokens --json '{"name":"previous"}' | jq -er .token)
+  redirect "$command" git "$target"
+  redirect 'go?q=pics' shared
   api login --json "$member"
   personal=$(api shortcuts --json '{"keyword":"pics","name":"Personal","personal":true,"favorite":true,"url":"https://personal.example.org/"}' | jq -er .id)
-  redirect pics personal
+  redirect 'go?q=pics' personal
   docker stop "$app" >/dev/null
   if [[ $engine == sqlite ]]; then
     docker cp "$app:/data/." - > "$work/data.tar"

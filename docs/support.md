@@ -10,7 +10,7 @@ In open mode or if sign-in fails, use `waystone version` and `/readyz`. Include 
 
 ## Maintenance policy
 
-- Support the [latest stable 0.x release](https://github.com/Bochlab/waystone/releases/latest) until its replacement. Test fixes there and ship them in the next stable release. No response time or long-term support period is guaranteed.
+- Maintain one stable line. Support the [latest stable release](https://github.com/Bochlab/waystone/releases/latest) until its replacement. When 1.0 ships it supersedes 0.x. The 1.x compatibility guarantees do not extend the maintenance period of an older minor or patch. Test fixes there and ship them in the next stable release. No response time or long-term support period is guaranteed.
 - Reproduce older issues on an upgraded copy. Backport only by exception for serious issues when immediate upgrades are unsafe. Announce exceptions in the advisory or release notes.
 - Test development builds with isolated data. They may change without notice.
 - For retired installation methods, document the replacement, last tested version and removal conditions in the guide and release notes. Maintenance ends at removal.

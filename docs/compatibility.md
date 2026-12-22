@@ -1,18 +1,26 @@
-# Compatibility before 1.0
+# Waystone 1.x compatibility
 
-Keep browser registrations and automation working through upgrades. Check the release notes for the version you run. The current guides may describe additions awaiting release.
+These guarantees apply from 1.0 through the 1.x line. Until 1.0 ships, follow the 0.x policy below and check your release notes. The guides can describe features awaiting release.
 
 ## What integrations can rely on today
 
-| Interface | Behavior and guidance |
+Waystone keeps a single executable, embedded SQLite and a writable data directory as the default. PostgreSQL remains optional. Supported upgrades migrate saved data at startup. Keep the public origin and provider keys unchanged to preserve browser registrations.
+
+| Interface | Guarantees throughout 1.x |
 | --- | --- |
-| [Browser searches](browser.md) | Use `GET /s/{provider}?q=%s`. The browser substitutes the encoded query. Managed Chrome uses `{searchTerms}` in its policy. The default key `go` is permanent. An authorized match returns one uncached 302 without JavaScript. Sign-in, missing arguments and misses can open a page instead. A configured search fallback can receive unmatched input. |
-| [REST](api.md#endpoints) | Keep the documented methods, paths and JSON types. Send only documented request fields and tolerate additional response fields. Treat IDs and revisions as opaque. Branch on HTTP status, never the wording of an error. Recheck permissions after account changes. |
-| [MCP](api.md#optional-mcp-server) | When enabled, use Streamable HTTP at `/mcp` with a bearer token. Discover available tools and their schemas. Allow for additional tools. Read the [JSON text result](api.md#tools) when `structuredContent` is absent. REST and MCP previews never count visits. |
-| [Directory files](backup.md#portable-directory-files) | Import version 1 or 2 as one JSON or YAML document per file. Only version 2 supports icon IDs. Unknown versions and fields fail validation. Import numbered parts in order. New entries receive fresh IDs and zero counts. Use a database backup to retain accounts, IDs and counts. |
-| [Environment](deployment.md#configuration) | Use documented `WAYSTONE_*` names, accepted values and defaults. Preserve your environment alongside a backup. Review default changes before upgrading. |
-| [Discovery](discovery.md) | Keep the explicit `waystone.keyword` label or `waystone.bochlab.dev/keyword` annotation. Check optional metadata precedence and confirm the next sync succeeds before removing old metadata. |
-| [Helm](kubernetes.md#check-and-upgrade) | Keep the values file, Secret references and chart version together. Review changed keys, types, defaults and volume settings. Render and compare the new chart with your values before applying it. |
+| [Browser searches](browser.md) | Keep `GET /s/{provider}?q=%s` and the default key `go`. The browser substitutes the encoded query. Managed Chrome uses `{searchTerms}`. An authorized hit takes one uncached 302 without JavaScript. Edits apply to the next lookup. Sign-in, missing arguments and misses can open a page. |
+| [Keywords and aliases](shortcuts.md) | Match a keyword or alias within its provider, case-insensitively. Your personal matches take priority over shared ones. Other accounts, including administrators, cannot see or resolve your personal entries. Anonymous lookup, when enabled, uses shared entries and provider fallbacks only. Open access shares one owner identity. A miss stays local unless the provider has a search URL. |
+| [Arguments](shortcuts.md#url-parameters) | `{q}` expands the remaining text, `{1}` through `{9}` select whitespace-separated words. Values are encoded as individual URL components. A provider fallback receives the full unmatched query. Missing required arguments do not trigger fallback. |
+| [REST](api.md#endpoints) | Preserve documented methods, paths, fields, JSON types, status meanings and bearer authentication. Send documented fields, accept additional response fields and treat IDs and revisions as opaque. Read-only tokens remain restricted to reads and previews. |
+| [MCP](api.md#optional-mcp-server) | Preserve optional Streamable HTTP at `/mcp`, bearer authentication, documented tool names, required arguments, result types and [JSON text results](api.md#tools). Discover tools and allow additions. REST and MCP previews never visit the destination or increment counts. |
+| [Directory files](backup.md#portable-directory-files) | Keep version 1 and 2 JSON and YAML readers, one document per file. Import numbered parts in order. Only v2 carries manual icon selections. New entries get fresh IDs and zero counts. Use a database backup to retain accounts, IDs and counts. |
+| [Icons](api.md#icons) | Preserve saved catalog IDs and their meaning across REST, MCP and v2 imports. If artwork changes, keep the ID or a compatible mapping. Omission preserves an existing selection and an empty string clears it. |
+| [Configuration](deployment.md#configuration) | Retain documented `WAYSTONE_*` names, accepted values and defaults. New integrations are optional. Preserve configuration and secrets with backups. |
+| [Discovery](discovery.md) | Require installation and service opt-in. Keep the `waystone.keyword` Docker label, `waystone.bochlab.dev/keyword` Kubernetes annotation, documented metadata precedence and complete-snapshot behavior. A failed poll keeps the last complete snapshot. |
+| [Docker](deployment.md#docker-compose) | Preserve the image’s `/data` volume, container port 8080, non-root operation and documented Compose settings. Pin image versions and reuse the data volume. |
+| [Helm](kubernetes.md#check-and-upgrade) | Retain documented values, types, defaults, Secret references and persistence behavior. Render the new chart with your saved values before applying. |
+
+Layouts, ranking and ordering of suggestions, exact messages, generated asset paths and internal database schemas can evolve. Use supported APIs and exports for integrations. Direct database queries and in-place schema downgrades are outside the contract.
 
 ## Migration examples
 
@@ -25,6 +33,9 @@ Keep browser registrations and automation working through upgrades. Check the re
 
 The [maintenance policy](support.md#maintenance-policy) explains which releases receive fixes.
 
-Avoid intentional breaks in patch releases. For a breaking change in a later 0.x minor, ship a replacement and retain the old behavior for at least one stable release where safe. Keep saved browser URLs working through a server-side alias if paths change. Introduce a new file version for incompatible exports and retain a version 1 reader or provide a converter.
+- **Patch releases** correct defects without intentional public interface changes.
+- **Minor releases** may add compatible endpoints, tools, optional fields or settings. Existing clients, files and registrations must continue to work. A deprecation in 1.x keeps the old behavior throughout 1.x.
+- **Major releases** may remove deprecated behavior after advance notice, a documented replacement and a tested migration and rollback path. Keep server-side aliases for replaced browser paths where possible. Use a new file version for incompatible changes.
+- **Before 1.0**, a breaking change in a 0.x minor should ship a replacement and retain the old behavior for at least one stable release where safe.
 
-Announce deprecations in the tracking issue, affected guide and release notes. Include the affected versions, old and new behavior, earliest removal version, a before-and-after example, verification steps and a [rollback procedure](backup.md#upgrades-and-changing-engines). Repeat the notice at removal. Urgent privacy, security or data-loss fixes may shorten the overlap. Explain the exception and immediate action in the advisory or release notes when safe to disclose.
+Announce deprecations in the tracking issue, affected guide and release notes. Include affected versions, the old and new behavior, earliest removal version, a before-and-after example, any intermediate upgrade steps, verification and [rollback](backup.md#upgrades-and-changing-engines). Repeat the notice at removal. Urgent privacy, security or data-loss fixes may shorten this notice or require a breaking change before the next major. Explain the exception and required action in the advisory or release notes as soon as safe.

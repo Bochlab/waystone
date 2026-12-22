@@ -12,7 +12,7 @@ Waystone should feel instant when you type `go photos` and stay simple enough to
 
 ## Before 1.0
 
-- Arrange an independent security review and observe new users setting up a browser and opening their first shortcut.
+- Complete the [independent review, setup observations and manual accessibility checks](reports/1.0.md) before the release decision.
 - Use reproducible workflows and anonymized timings to prioritize large-directory improvements. See the [readiness report](reports/17.md) for previous results.
 - Check [release support](support.md) and [compatibility](compatibility.md) when proposing changes. [GitHub Releases](https://github.com/Bochlab/waystone/releases) records shipped work.
 
