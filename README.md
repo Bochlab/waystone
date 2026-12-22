@@ -31,7 +31,7 @@ The commands below follow this checkout. For the latest published release, use t
 ### Docker
 
 ```sh
-docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.4.0
+docker run -d --name waystone --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.4.0
 ```
 
 Open **[localhost:8080](http://localhost:8080)** on the Docker host. The named volume keeps your data across upgrades. For a shared server, [protect setup and configure HTTPS](docs/deployment.md#network-access).
