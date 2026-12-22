@@ -16,10 +16,10 @@ import (
 )
 
 type Status struct {
-	Source   string    `json:"source"`
-	State    string    `json:"status"`
-	Count    int       `json:"count"`
-	Skipped  int       `json:"skipped"`
+	Source string `json:"source"`
+	State  string `json:"status"`
+	Count  int    `json:"count"`
+	catalog.DiscoveryReport
 	LastSync time.Time `json:"lastSync,omitzero"`
 }
 
@@ -79,12 +79,15 @@ func split(value string) []string {
 	return parts
 }
 
-func (s *Service) Status() []Status {
+func (s *Service) Status(details bool) []Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]Status, len(s.sources))
 	for i := range s.sources {
 		out[i] = s.sources[i].status
+		if !details {
+			out[i].Details = nil
+		}
 	}
 	return out
 }
@@ -110,9 +113,9 @@ func (s *Service) Run(ctx context.Context) {
 
 func (s *Service) sync(ctx context.Context, src *source) {
 	items, err := src.list(ctx)
-	var skipped int
+	var report catalog.DiscoveryReport
 	if err == nil {
-		skipped, err = s.store.SyncDiscovered(ctx, src.status.Source, items)
+		report, err = s.store.SyncDiscovered(ctx, src.status.Source, items)
 		if err != nil {
 			err = errors.New("could not save the discovered shortcuts")
 		}
@@ -130,7 +133,7 @@ func (s *Service) sync(ctx context.Context, src *source) {
 		return
 	}
 	src.status.State = "ok"
-	src.status.Count = len(items) - skipped
-	src.status.Skipped = skipped
+	src.status.Count = len(items) - report.Skipped
+	src.status.DiscoveryReport = report
 	src.status.LastSync = time.Now().UTC()
 }

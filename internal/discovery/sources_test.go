@@ -37,7 +37,7 @@ func TestDocker(t *testing.T) {
 	if err != nil || len(items) != 4 {
 		t.Fatalf("expected four candidates, got %d (%v)", len(items), err)
 	}
-	if p := items[0].Shortcut; items[0].Key != "compose/lab/photos" || p.Name != "Immich" || p.Category != "Media" || p.URL != "https://photos.example.com" || p.Provider != "go" || p.Personal {
+	if p := items[0].Shortcut; items[0].Identifier != "photos-1" || items[0].Key != "compose/lab/photos" || p.Name != "Immich" || p.Category != "Media" || p.URL != "https://photos.example.com" || p.Provider != "go" || p.Personal {
 		t.Fatal("unexpected Compose shortcut")
 	}
 	if items[1].Key != "container/docs" || items[1].Shortcut.URL != "https://docs.example.com" || items[1].Shortcut.Name != "docs" {
@@ -110,7 +110,7 @@ func TestKubernetes(t *testing.T) {
 	if err != nil || len(items) != 4 {
 		t.Fatalf("expected four candidates, got %d (%v)", len(items), err)
 	}
-	if items[0].Key != "ingresses/media/photos" || items[0].Shortcut.Name != "Immich" || items[0].Shortcut.Category != "Media" {
+	if items[0].Identifier != "ingresses/media/photos" || items[0].Key != "ingresses/media/photos" || items[0].Shortcut.Name != "Immich" || items[0].Shortcut.Category != "Media" {
 		t.Fatal("incorrect identity or metadata")
 	}
 	for i, host := range []string{"photos", "wiki", "git", "books"} {

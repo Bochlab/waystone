@@ -86,14 +86,14 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	r.Get("/s/{provider}", s.resolve)
 	r.Get("/api/resolve", s.resolve)
 	r.Get("/api/diagnostics", s.protectedAdmin(func(w http.ResponseWriter, r *http.Request, session auth.Session) {
-		respond(w, map[string]string{"summary": s.diagnostics(r.Context(), cfg, session, syncer.Status())}, nil)
+		respond(w, map[string]string{"summary": s.diagnostics(r.Context(), cfg, session, syncer.Status(false))}, nil)
 	}))
-	r.Get("/api/discovery", s.private(func(w http.ResponseWriter, _ *http.Request, user auth.User) {
-		if !user.Admin {
+	r.Get("/api/discovery", s.signedIn(func(w http.ResponseWriter, _ *http.Request, session auth.Session) {
+		if !session.User.Admin {
 			httpjson.Error(w, 403, "Administrator access required.")
 			return
 		}
-		respond(w, syncer.Status(), nil)
+		respond(w, syncer.Status(!session.Open), nil)
 	}))
 	r.Get("/api/icons", s.private(func(w http.ResponseWriter, _ *http.Request, _ auth.User) {
 		respond(w, catalog.Icons(), nil)

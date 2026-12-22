@@ -100,6 +100,7 @@ interface DiscoveryStatus {
   status: 'pending' | 'ok' | 'error'
   count: number
   skipped: number
+  details?: { identifier: string, reason: string }[]
   lastSync?: string
 }
 
@@ -125,6 +126,11 @@ function Discovery({ refresh }: { refresh: (notice: string) => void }) {
             {new Date(row.lastSync).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
           </time></span>}
         </small>
+        {row.details && <details className="mt-2">
+          <summary>Skipped entries ({row.details.length} of {row.skipped})</summary>
+          <ul className="mt-2">{row.details.map((entry, i) =>
+            <li key={i}><code>{entry.identifier}</code> · {entry.reason}</li>)}</ul>
+        </details>}
       </div>
     </li>)}</ul>}
     <DiscoveryExamples />

@@ -77,7 +77,7 @@ func (s server) report(syncer *discovery.Service) report {
 		BoundsMS:        boundsMS[:],
 		Database:        pressure{db.MaxOpenConnections, db.OpenConnections, db.InUse, db.WaitCount, db.WaitDuration.Milliseconds()},
 		CounterFailures: s.store.VisitFailures(),
-		Discovery:       syncer.Status(),
+		Discovery:       syncer.Status(false),
 	}
 	s.metrics.mu.Lock()
 	r.Navigation, r.Preview = s.metrics.navigation, s.metrics.preview

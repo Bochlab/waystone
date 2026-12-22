@@ -52,6 +52,7 @@ func Docker(endpoint string) (func(context.Context) ([]catalog.DiscoveredShortcu
 				key = "compose/" + project + "/" + service
 			}
 			item := candidate(key, labels, "waystone.", "homepage.", dockerURL(labels))
+			item.Identifier = strings.TrimPrefix(container.Names[0], "/")
 			// Identical Compose replicas describe one shortcut. Report disagreements as conflicts.
 			s := item.Shortcut
 			if prev, ok := seen[key]; ok && prev.Keyword == s.Keyword && prev.Name == s.Name && prev.URL == s.URL && prev.Category == s.Category {

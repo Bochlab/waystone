@@ -148,7 +148,8 @@ Without an address, Waystone assumes HTTPS for a single host at the root path. I
 
 Open **Settings → Discovery** as an administrator. **Refresh status** shows the latest result. Return to **Shortcuts** and search for `docker` or `kubernetes`. Try `go photos` from the browser.
 
-- **Skipped** usually means a missing or invalid destination, an invalid keyword or a conflict. Shared keywords and aliases already in use are protected. Two services from the same source claiming one keyword are both skipped. Personal shortcuts still take priority.
+- **Skipped entries** shows signed-in administrators up to 20 container names or Kubernetes resource paths and reasons per source. Details come from the last complete sync since startup. They stay out of open access, metrics and the copyable diagnostics summary. Correct the service metadata and check again after the next successful poll.
+- A skip usually means a missing or invalid destination, an invalid keyword or a conflict. Shared keywords and aliases already in use are protected. Two services from the same source claiming one keyword are both skipped. Personal shortcuts still take priority.
 - **Sync failed** keeps the previous complete results for that source. Check the Waystone logs, proxy availability, namespace permissions and installed route types. A failure in one selected namespace pauses all Kubernetes updates until the list succeeds.
 - **Unavailable** means the service disappeared, lost its keyword or no longer has a valid unique entry. Its old keyword is free. An administrator can remove the unavailable row permanently. A configured `go` fallback still handles unmatched queries.
 

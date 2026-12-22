@@ -104,7 +104,9 @@ func listRoutes(ctx context.Context, c *http.Client, token, base, ns, resource s
 			labels := item.Metadata.Annotations
 			if _, ok := labels[prefix+"keyword"]; ok {
 				key := resource + "/" + ns + "/" + item.Metadata.Name
-				out = append(out, candidate(key, labels, prefix, "gethomepage.dev/", item.infer(resource)))
+				link := candidate(key, labels, prefix, "gethomepage.dev/", item.infer(resource))
+				link.Identifier = key
+				out = append(out, link)
 			}
 		}
 		if list.Metadata.Continue == "" {

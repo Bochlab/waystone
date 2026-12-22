@@ -368,7 +368,13 @@ bearer_token_env_var = "WAYSTONE_TOKEN"`
   await expect(example).toContainText('WAYSTONE_BASE_URL=' + baseURL)
   await expect(example).toContainText('WAYSTONE_OIDC_CLIENT_SECRET=replace-with-client-secret')
   await expect(page.getByText('openid profile email')).toBeVisible()
+  await page.route('**/api/discovery', route => route.fulfill({ json: [{
+    source: 'docker', status: 'error', count: 1, skipped: 1,
+    details: [{ identifier: 'media-1', reason: 'Missing or invalid destination' }],
+  }] }))
   await go('Settings')
+  await page.getByText('Skipped entries (1 of 1)').press('Enter')
+  await expect(page.getByRole('listitem').filter({ hasText: 'media-1 · Missing or invalid destination' }).last()).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Discovery' })).toBeVisible()
   async function checkDiagnostics() {
     await button('Show diagnostics').click()

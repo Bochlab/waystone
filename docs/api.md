@@ -97,7 +97,7 @@ Use a same-origin browser session for account management. API tokens cannot chan
 
 [Discovery](discovery.md) adds shared links under `go`. The optional `source` (`docker` or `kubernetes`) and `stale` fields are read-only. Change destinations in the deployment. Only administrators can delete stale entries.
 
-[GET /api/discovery](https://waystone.bochlab.dev/api/check-discovery/) shows each source’s status (`pending`, `ok` or `error`), active `count`, `skipped` and `lastSync` in UTC after the first success. Saved links survive failed polls and restarts.
+[GET /api/discovery](https://waystone.bochlab.dev/api/check-discovery/) shows each source’s status (`pending`, `ok` or `error`), active `count`, `skipped` and `lastSync` in UTC after the first success. Signed-in administrators also receive optional `details` with up to 20 skipped `identifier` and `reason` pairs per source from the latest complete poll. Saved links survive failed polls and restarts.
 
 ## Optional MCP server
 
