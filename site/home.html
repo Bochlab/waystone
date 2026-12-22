@@ -12,7 +12,12 @@
 <section class="window demo" id="demo">
   <div class="row">
     <h2>Try the address bar</h2>
-    {{palette}}
+    <label class="palette">Window color
+      <select id="palette">
+        <option>Classic</option><option>Mako</option><option>Crimson</option>
+        <option>Amethyst</option><option>Midnight</option><option>Gold</option>
+      </select>
+    </label>
   </div>
   <div class="examples" role="group" aria-label="Example shortcuts">
     <button type="button">go photos</button>
@@ -31,7 +36,7 @@
       <span id="destination">https://photos.example.com</span>
     </output>
   </div>
-  <small>Choose an example or type a command. No links will open.</small>
+  <small>Try a command without opening the destination. <a href="docs/shortcuts/#unknown-keywords">See how Waystone handles typos.</a></small>
 </section>
 <section class="tour" id="features">
   <div class="row">
@@ -57,7 +62,7 @@
     </div>
     <div>
       <h3>{{icon:terminal}} REST API &amp; MCP</h3>
-      <p>Manage links from a script or <a href="docs/api/#optional-mcp-server">an AI client</a> with your account’s permissions. Preview a destination without opening it or counting a visit.</p>
+      <p>Manage links from <a href="api/">a script</a> or <a href="api/mcp/">an AI client</a> with your account’s permissions. Preview a destination without opening it or counting a visit.</p>
     </div>
     <div>
       <h3>{{icon:server}} Self-hosted</h3>
@@ -95,9 +100,9 @@
     <p>Confirm <strong>Bochlab/waystone</strong> in the Community Scripts wizard. Choose <strong>Default Install</strong> for an unprivileged Debian LXC or <strong>Advanced Install</strong> to customize it. Follow the printed <a href="docs/proxmox/#finish-setup">setup instructions</a>.</p>
   </div>
   <div class="actions">
-    <a href="docs/downloads/">Downloads →</a>
+    <a href="https://github.com/Bochlab/waystone/releases/latest">GitHub Releases →</a>
     <a href="docs/deployment/#docker-compose">Compose →</a>
     <a href="docs/kubernetes/">Kubernetes →</a>
-    <a href="docs/api/">API &amp; MCP →</a>
+    <a href="api/">API &amp; MCP →</a>
   </div>
 </section>

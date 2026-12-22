@@ -49,7 +49,7 @@ setup:
   existingSecret: waystone-secrets
 ```
 
-For optional administrator-only [operational metrics](performance.md#operational-metrics), set `metrics: true`. No additional service or pod is required.
+For optional administrator-only [operational metrics](https://waystone.bochlab.dev/api/get-metrics/), set `metrics: true`. No additional service or pod is required.
 
 For [OIDC](sso.md), set `baseURL` to your HTTPS origin and set `oidc.enabled`, `oidc.issuer`, `oidc.clientID` and `oidc.existingSecret`. The default client secret key is `WAYSTONE_OIDC_CLIENT_SECRET`. Restart the pod when you rotate a Secret. Use the [Keycloak](../deploy/examples/keycloak.values.yaml) or [Authentik](../deploy/examples/authentik.values.yaml) values as examples for your issuer. The [optional Authentik blueprint](authentik.md#use-a-helm-blueprint) can register a client on the provider side.
 

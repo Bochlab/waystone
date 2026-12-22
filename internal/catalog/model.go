@@ -41,9 +41,10 @@ type Shortcut struct {
 }
 
 type Resolution struct {
-	URL         string     `json:"url"`
-	Suggestions []Shortcut `json:"suggestions"`
-	Message     string     `json:"message"`
+	URL            string     `json:"url"`
+	Suggestions    []Shortcut `json:"suggestions"`
+	Message        string     `json:"message"`
+	MissingKeyword string     `json:"missingKeyword,omitempty"`
 }
 
 // Problem is safe to return to a client. Database errors are kept internal.

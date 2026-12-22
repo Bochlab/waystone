@@ -209,14 +209,32 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
 function App() {
   const [session, setSession] = useState<Session>()
   const [error, setError] = useState('')
+  const lookup = location.pathname.startsWith('/s/')
   useEffect(() => {
-    api<Session>('session').then(setSession).catch(err => setError(err.message))
-  }, [])
+    let request: AbortController
+    function load() {
+      request?.abort()
+      request = new AbortController()
+      const { signal } = request
+      api<Session>('session', 'GET', undefined, { signal }).then(current => {
+        setSession(current)
+        setError('')
+      }).catch(err => { if (!signal.aborted) setError(err.message) })
+    }
+    // Lookup pages sit outside the workspace and can show personal suggestions.
+    function revalidate() { if (!document.hidden) load() }
+    load()
+    if (lookup) document.addEventListener('visibilitychange', revalidate)
+    return () => {
+      request.abort()
+      document.removeEventListener('visibilitychange', revalidate)
+    }
+  }, [lookup])
 
   if (error) return <Welcome><Alert>{error}</Alert><Button onClick={() => location.reload()}>Retry</Button></Welcome>
   if (!session) return <div className="loading" role="status">Loading Waystone…</div>
   if (session.setupRequired) return <Setup needsKey={session.setupKeyRequired} />
-  if (location.pathname.startsWith('/s/')) return <Missing loggedIn={!!session.user} />
+  if (lookup) return <Missing key={session.user?.id} session={session} />
   if (!session.user) return <Login session={session} />
   return <Workspace key={session.user.id} session={session} onSession={setSession} />
 }

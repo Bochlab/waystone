@@ -2,7 +2,7 @@
 
 [Chrome, Chromium and Brave](#chrome-and-chromium) · [Edge](#edge) · [Firefox](#firefox) · [Managed Chrome](#google-workspace-and-chrome-policy)
 
-Set up `go` once in each browser profile. Keep the [saved URL](compatibility.md#migration-examples) when upgrading unless your provider key or origin changes. Every shortcut under it works immediately. To follow along, [create a shortcut](shortcuts.md#open-a-service) called `photos` first, or use a keyword you already have.
+Set up `go` once in each browser profile. Keep the saved URL when upgrading unless your provider key or origin changes. Every shortcut under it works immediately. To follow along, [create a shortcut](shortcuts.md#open-a-service) called `photos` first, or use a keyword you already have.
 
 Open **Browser setup** on your Waystone server. Choose your browser and select the **Waystone · go** provider. Keep that tab open so you can copy the three values into a second tab.
 
@@ -79,12 +79,12 @@ Open **Browser setup** on your Waystone server. Choose your browser and select t
 ## Check your setup
 
 - **Your usual search site opened.** Check that `go` is unique in this browser profile. Use the address bar at the top of the window. In Chrome, Edge or Brave, try Tab after `go`.
-- **Waystone opened.** Sign in with the account that owns the shortcut. Check the provider, keyword and aliases under **Shortcuts**.
+- **Waystone opened.** Sign in with the account that owns the shortcut. If you mistyped the keyword, [choose a suggestion or add a shortcut](shortcuts.md#unknown-keywords). Check the provider, keyword and aliases under **Shortcuts**.
 - **The server is unreachable.** Use an address you can open from this device. A browser on another machine cannot use the server’s `localhost`. Use HTTPS for shared access.
 
 In Waystone, expand **Browser setup → Troubleshoot a shortcut** and paste the test URL into a new tab. If it opens the right destination, check the three fields saved in the browser. Add another provider, such as `git`, by selecting it in Waystone and repeating the steps with its own values.
 
-For a visible pause, [time the lookup separately from the destination](performance.md).
+If a lookup feels slow, open the browser’s Network panel. Check the timing of the Waystone `302` separately from the destination.
 
 ## Google Workspace and Chrome policy
 
@@ -104,15 +104,6 @@ In Waystone, expand **Managed Chrome & Google Workspace** on the setup page. Cop
 In the Google Admin console, select **Devices → Chrome → Settings → Users & browsers**. Choose a test organizational unit or group. Find **Site search** and enter the name, shortcut and URL from each array item into its corresponding field. Review user overrides and existing keyword collisions before expanding the rollout. Save and reload policies from `chrome://policy`. Confirm the effective policy and test a shortcut with a managed profile. See [Google’s policy guide](https://support.google.com/chrome/a/answer/2657289).
 
 Browser configuration and sign-in are separate. To use Workspace identities through Authentik, see [the Authentik example](authentik.md#optional-upstream-identity-source).
-
-## Native browser release check
-
-Automated page tests exercise Chromium, Firefox and WebKit. They cannot verify a browser’s native site-search settings, address-bar dispatch or managed policy.
-
-1. In fresh **Chrome**, **Edge**, **Firefox** and **Brave** desktop profiles, follow the instructions above using a local synthetic site. Save the exact URL including `%s`. Restart and confirm the entry persists.
-2. Try `go` then Space, and Tab where supported. Open a known keyword and alias. Check that a parameter such as `café & #1` arrives intact and a typo stays local with the default provider.
-3. Sign out and check sign-in return. Sign in and verify a personal override, then edit the destination and try again without re-registering. Confirm one uncached Waystone 302 for a signed-in hit.
-4. Record browser and OS versions, activation method, pass or failure and any visible delay. Keep private addresses and profile data out of the results.
 
 ## How resolution works
 

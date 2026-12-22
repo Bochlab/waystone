@@ -188,8 +188,16 @@ func exercise(t *testing.T, dsn string) {
 		t.Fatal(err)
 	}
 	store.WaitForVisits()
-	if !strings.Contains(get("/api/resolve?provider=go&q=na", 200), "storage.local") {
-		t.Fatal("suggestion")
+	preview := get("/api/resolve?provider=go&q=NA+other+words", 200)
+	if !strings.Contains(preview, "storage.local") || !strings.Contains(preview, `"missingKeyword":"na"`) {
+		t.Fatal("missing suggestion or normalized keyword")
+	}
+	for _, limit := range []string{"0", "-1", "51", "all"} {
+		get("/api/resolve?provider=go&q=na&limit="+limit, 400)
+	}
+	var one catalog.Resolution
+	if err := json.Unmarshal([]byte(get("/api/resolve?provider=go&q=la&limit=1", 200)), &one); err != nil || len(one.Suggestions) != 1 {
+		t.Fatal("expected a single suggestion", err, one)
 	}
 	if !strings.Contains(get("/api/export?format=yaml", 200), "storage.local") {
 		t.Fatal("export")
@@ -284,7 +292,8 @@ func exercise(t *testing.T, dsn string) {
 	if get("/s/go?q=nas", 302) != "http://storage.local" || get("/s/go?q=lab", 200) != "Waystone UI" {
 		t.Fatal("anonymous resolution")
 	}
-	if strings.Contains(get("/api/resolve?provider=go&q=na", 200), "storage.local") {
+	preview = get("/api/resolve?provider=go&q=na", 200)
+	if strings.Contains(preview, "storage.local") || strings.Contains(preview, "missingKeyword") {
 		t.Fatal("anonymous suggestions")
 	}
 	request("POST", "/api/login", member, 204)
@@ -348,6 +357,14 @@ func exercise(t *testing.T, dsn string) {
 	}
 	if !strings.Contains(call("resolve_shortcut", `{"provider":"go","query":"argo"}`), "argo.local") {
 		t.Fatal("resolution")
+	}
+	preview = call("resolve_shortcut", `{"provider":"go","query":"Argoz other words"}`)
+	if !strings.Contains(preview, `"missingKeyword":"argoz"`) || !strings.Contains(preview, "argo.local") {
+		t.Fatal("missing MCP suggestion or normalized keyword")
+	}
+	preview = call("resolve_shortcut", `{"provider":"go","query":"la","limit":1}`)
+	if json.Unmarshal([]byte(preview), &one) != nil || len(one.Suggestions) != 1 || one.Suggestions[0].Keyword != "lab" {
+		t.Fatal("unexpected MCP suggestion limit", preview)
 	}
 	const search = "https://git.example/search?q=two%20words"
 	if !strings.Contains(get("/api/resolve?provider=git&q=two+words", 200), search) ||

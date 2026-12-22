@@ -241,10 +241,22 @@ func (s server) resolve(w http.ResponseWriter, r *http.Request) {
 		user = *session.User
 	}
 	query := r.URL.Query()
-	if !navigate {
-		provider = query.Get("provider")
+	var result catalog.Resolution
+	if navigate {
+		result, err = s.store.Resolve(r.Context(), user, provider, query.Get("q"), true)
+	} else {
+		var limit *int
+		if query.Has("limit") {
+			n, parseErr := strconv.Atoi(query.Get("limit"))
+			if parseErr != nil {
+				s.metrics.record(start, false, false, true)
+				httpjson.Error(w, 400, "Invalid suggestion limit.")
+				return
+			}
+			limit = &n
+		}
+		result, err = s.store.Preview(r.Context(), user, query.Get("provider"), query.Get("q"), limit)
 	}
-	result, err := s.store.Resolve(r.Context(), user, provider, query.Get("q"), navigate)
 	s.metrics.record(start, navigate, result.URL != "", err != nil)
 	if err != nil || !navigate {
 		respond(w, result, err)

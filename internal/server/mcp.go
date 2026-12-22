@@ -82,9 +82,10 @@ func (s server) mcpHandler(version string) http.Handler {
 	tool(srv, "resolve_shortcut", "Preview where a browser query goes without visiting or counting it.", func(ctx context.Context, u auth.User, in struct {
 		Provider string `json:"provider"`
 		Query    string `json:"query"`
+		Limit    *int   `json:"limit,omitempty" jsonschema:"Maximum suggestions, 1 to 50. Defaults to 5."`
 	}) (any, error) {
 		start := s.metrics.start()
-		out, err := s.store.Resolve(ctx, u, in.Provider, in.Query, false)
+		out, err := s.store.Preview(ctx, u, in.Provider, in.Query, in.Limit)
 		s.metrics.record(start, false, out.URL != "", err != nil)
 		return out, err
 	})

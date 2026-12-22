@@ -7,7 +7,7 @@
 <p align="center">
   <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="https://waystone.bochlab.dev/docs/">Docs</a> ·
-  <a href="https://github.com/Bochlab/waystone/releases/latest">Downloads</a> ·
+  <a href="https://github.com/Bochlab/waystone/releases/latest">Releases</a> ·
   <a href="docs/browser.md">Browser setup</a> ·
   <a href="docs/api.md">API &amp; MCP</a>
 </p>
@@ -61,6 +61,7 @@ Other options include [Docker Compose](docs/deployment.md#docker-compose), a [st
 | --- | --- | --- |
 | `go nas` | Shortcut `nas` → `https://nas.example.net` | Open your NAS |
 | `go files` | Alias of `nas` | Open the same NAS |
+| `go potos` | Save `photos` under the default `go` provider and sign in | [Open the suggested `go photos` or add `potos`](docs/shortcuts.md#unknown-keywords) |
 | `go repo bochlab waystone` | Shortcut `repo` → `https://github.com/{1}/{2}` | Open a repository |
 | `git kubernetes` | Enable the GitHub provider template | Search GitHub |
 | `yt home automation` | Enable the YouTube provider template | Search YouTube |
@@ -91,7 +92,7 @@ The [REST API](docs/api.md#rest-quick-start) lets scripts create and update shor
 
 > Add a personal shortcut for `go photos` pointing to `https://photos.example.com/`. Use the Immich icon. Preview the destination before I use it.
 
-Tokens inherit the account’s permissions. A regular user can manage personal links. An administrator can also manage shared links and providers.
+Browse the [REST endpoints](https://waystone.bochlab.dev/api/) and [MCP tools](https://waystone.bochlab.dev/api/mcp/) for copyable requests and example responses. Tokens inherit the account’s permissions. A regular user can manage personal links. An administrator can also manage shared links and providers.
 
 ## Two themes
 
@@ -100,7 +101,7 @@ Materia offers six window colors and optional sound effects. Modern has light an
 ![Modern light shortcut directory showing search, categories, favorites and usage counts](docs/assets/modern.webp)
 
 <details>
-<summary>Modern dark, mobile, browser setup and MCP screenshots</summary>
+<summary>Modern dark, mobile, browser setup, guides, API and MCP screenshots</summary>
 
 ![Modern dark dashboard](docs/assets/dark.webp)
 
@@ -113,6 +114,12 @@ Materia offers six window colors and optional sound effects. Modern has light an
 
 ![API tokens and copyable Claude Code configuration in Modern light](docs/assets/mcp.webp)
 
+![Browser setup guide with documentation search and grouped navigation](docs/assets/guides.webp)
+
+![REST reference for previewing a shortcut, with query parameters, a curl request and the JSON response](docs/assets/api-reference.webp)
+
+![MCP reference with all nine tools, arguments and a JSON-RPC example for resolve_shortcut](docs/assets/mcp-reference.webp)
+
 </details>
 
 ## Documentation
@@ -122,7 +129,7 @@ Materia offers six window colors and optional sound effects. Modern has light an
 | [Browser setup](docs/browser.md) | Chrome, Edge, Firefox, Brave and Workspace policies |
 | [Shortcuts and providers](docs/shortcuts.md) | Keywords, aliases, search templates and fallback behavior |
 | [Installation and upgrades](docs/deployment.md) | Docker, Compose, standalone binaries, PostgreSQL and HTTPS |
-| [Verify a release](https://waystone.bochlab.dev/docs/downloads/#verify-release-provenance) | Check the origin of a download or Docker image with GitHub attestations |
+| [Verify a release](SECURITY.md#verify-a-release) | Check the origin of a download or Docker image with GitHub attestations |
 | [Proxmox VE](docs/proxmox.md) | One-command LXC wizard and manual Debian installation |
 | [Kubernetes](docs/kubernetes.md) | Helm, persistent storage, Ingress, Gateway API and PostgreSQL |
 | [Automatic discovery](docs/discovery.md) | Docker labels, Kubernetes annotations, Homepage and Traefik |
@@ -132,6 +139,6 @@ Materia offers six window colors and optional sound effects. Modern has light an
 
 ## Community
 
-[Contribute](CONTRIBUTING.md) · [Principles and roadmap](docs/roadmap.md) · [Report a bug or request a feature](https://github.com/Bochlab/waystone/issues/new/choose) · [Release support](docs/support.md) · [Report a security issue privately](SECURITY.md)
+[Contribute](CONTRIBUTING.md) · [Report a bug or request a feature](https://github.com/Bochlab/waystone/issues/new/choose) · [Report a security issue privately](SECURITY.md)
 
 Waystone is a [Bochlab](https://github.com/Bochlab) project released under the [MIT license](LICENSE). Thanks to [Materia UI](https://github.com/bruceblay/materia-ui) and [shadcn/ui](https://ui.shadcn.com/). [Third-party notices](web/public/licenses.txt).

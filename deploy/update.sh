@@ -34,7 +34,7 @@ if command -v gh >/dev/null; then
     --signer-workflow Bochlab/waystone/.github/workflows/release.yml
 else
   echo "Checksum verified. GitHub CLI unavailable, skipping provenance verification." >&2
-  echo "See https://waystone.bochlab.dev/docs/downloads/#verify-release-provenance" >&2
+  echo "See https://github.com/Bochlab/waystone/blob/main/SECURITY.md#verify-a-release" >&2
 fi
 tar --no-same-owner -xzf "$archive"
 bash deploy/install.sh

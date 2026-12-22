@@ -74,7 +74,10 @@ bearer_token_env_var = "WAYSTONE_TOKEN"`,
       },
       Copilot: { title: '~/.copilot/mcp-config.json', text: json(['*']), hint: 'Use your Copilot user settings. Merge the entry if other servers exist.' },
     }} />
-    <a href="https://waystone.bochlab.dev/docs/api/#optional-mcp-server" target="_blank" rel="noreferrer">MCP guide and available tools ↗</a>
+    <div className="flex flex-wrap gap-3">
+      <a href="https://waystone.bochlab.dev/docs/api/#optional-mcp-server" target="_blank" rel="noreferrer">MCP setup guide ↗</a>
+      <a href="https://waystone.bochlab.dev/api/mcp/" target="_blank" rel="noreferrer">Tool reference ↗</a>
+    </div>
   </section>
 }
 
@@ -105,7 +108,7 @@ export function RestExamples() {
   }'`,
         },
       }} />
-      <a href="https://waystone.bochlab.dev/docs/api/#endpoints" target="_blank" rel="noreferrer">All endpoints ↗</a>
+      <a href="https://waystone.bochlab.dev/api/" target="_blank" rel="noreferrer">All endpoints ↗</a>
     </div>
   </details>
 }

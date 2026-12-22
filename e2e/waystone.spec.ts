@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { audit } from './accessibility'
+import { audit, checkReflow } from './accessibility'
 
 test('first visit to address-bar navigation and settings', async ({ page, baseURL }) => {
   const errors: string[] = []
@@ -133,8 +133,12 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
   const response = await page.request.get('/s/go?q=pic', { maxRedirects: 0 })
   expect(response.status()).toBe(302)
   expect(response.headers().location).toBe('https://photos.example.com')
-  await page.goto('/s/go?q=phots')
-  await expect(page.getByText('Immich', { exact: false })).toBeVisible()
+  await page.goto('/s/go?q=potos')
+  await expect(page.getByRole('heading', { name: 'Did you mean?' })).toBeVisible()
+  const suggestion = page.getByRole('link', { name: /Immich.*go photos/ })
+  await expect(suggestion).toHaveAttribute('href', '/s/go?q=photos')
+  await expect(page.getByRole('link', { name: 'Add “potos” as a new shortcut' })).toBeVisible()
+  await audit(page, 'Suggested shortcuts')
   await page.goto('/#providers')
   await expect(page.getByText(/Local suggestions/)).toBeVisible()
   await expect(page.locator('.providers [data-icon="waystone"] img')).toHaveAttribute('src', '/waystone.svg')
@@ -409,5 +413,27 @@ bearer_token_env_var = "WAYSTONE_TOKEN"`
   await button('Sign in').click()
   await expect(page).toHaveURL(/\/s\/go\?q=unknown/)
   await expect(field('Keyword or search terms')).toHaveValue('unknown')
+  const servers = Array.from({ length: 30 }, (_, i) => ({
+    name: 'Server ' + (i + 1), keyword: 'rack-' + String(i + 1).padStart(2, '0'),
+    provider: 'go', url: 'https://server' + (i + 1) + '.example.org',
+  }))
+  const data = JSON.stringify({ version: 1, shortcuts: servers })
+  expect((await page.request.post('/api/import', { data: { data } })).ok()).toBe(true)
+  const preview = await page.request.get('/api/resolve?provider=go&q=rack-o1')
+  expect((await preview.json()).suggestions).toHaveLength(5)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/s/go?q=rack-o1')
+  const results = page.getByRole('list', { name: 'Suggested shortcuts' })
+  await expect(results.getByRole('link')).toHaveCount(30)
+  await expect(results.getByRole('link', { name: /Server 30 go rack-30/ })).toHaveAttribute('href', '/s/go?q=rack-30')
+  expect(await results.evaluate(el => el.clientWidth > 900 && el.scrollHeight === el.clientHeight)).toBe(true)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await checkReflow(page, 'Suggested shortcuts on a phone')
+  await page.evaluate(() => localStorage.setItem('waystone.theme', 'materia'))
+  const longKey = 'x'.repeat(64)
+  await page.goto('/s/go?q=' + longKey)
+  await expect(page.getByRole('link', { name: 'Add “' + longKey + '” as a new shortcut' })).toBeVisible()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '28px' })
+  await checkReflow(page, 'Long new keyword at 200% text size')
   expect(errors).toEqual([])
 })
