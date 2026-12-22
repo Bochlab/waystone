@@ -7,7 +7,7 @@ import { NameField, SiteIcon } from './icon-picker'
 import { api } from './api'
 import { commaList, commandPath, exampleShortcut, launchBlock, keywordPattern, matches, needsInput, searchPath, shortcutAction, sourceNames,
   type Catalog, type Resolution, type Shortcut } from './model'
-import { Alert, Button, Confirm, Dialog, Form } from './ui'
+import { Alert, Button, Confirm, Dialog, Form, keepListFocus } from './ui'
 import { Welcome } from './access'
 
 function ShortcutEditor({ item, catalog, close, favorite }: {
@@ -177,7 +177,7 @@ function ShortcutList({ catalog, items, edit }: ListProps) {
       {items.map(s => {
         const blocked = launchBlock(s, catalog)
         const action = shortcutAction(s, catalog.admin)
-        return <li key={s.id} className="shortcut-row">
+        return <li key={s.id} className="shortcut-row" ref={keepListFocus}>
           <Launch item={s} reason={blocked} className="shortcut-label">
             <SiteIcon item={s} />
             <span className="min-w-0">

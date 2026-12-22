@@ -4,7 +4,7 @@ import { api } from './api'
 import { chromePolicy, exampleShortcut, keywordPattern, searchPath, type Catalog, type Provider } from './model'
 import { presets, type Preset } from './presets'
 import { NameField, SiteIcon } from './icon-picker'
-import { Button, Confirm, CopyField, Dialog, Form } from './ui'
+import { Button, Confirm, CopyField, Dialog, Form, keepListFocus } from './ui'
 
 const all = Object.values(presets).flat()
 const groups: Record<string, Preset[]> = {
@@ -44,7 +44,7 @@ function Templates({ providers, add }: { providers: Provider[], add: (t: Preset)
     {!!matches.length && <div className="favorite-grid">
       {matches.map(t => {
         const key = keys.has(t.key) ? '' : t.key
-        return <button className="tile" key={t.key} onClick={() => add({ ...t, key })}>
+        return <button className="tile" key={t.key} ref={keepListFocus} onClick={() => add({ ...t, key })}>
           <SiteIcon item={t} /><span className="min-w-0 flex-1"><strong>{t.name}</strong><small className="block">{key || 'Choose shortcut'}</small></span><Plus />
         </button>
       })}
@@ -126,7 +126,7 @@ export function Providers({ catalog }: { catalog: Catalog }) {
       <h2><Globe />Search providers</h2>
       <p className="mt-2">Each provider gets one browser shortcut. Waystone checks your saved keywords before using the search URL.</p>
       <ul className="providers mt-4">
-        {catalog.providers.map(p => <li className="line" key={p.id}>
+        {catalog.providers.map(p => <li className="line" key={p.id} ref={keepListFocus}>
           <SiteIcon item={p} />
           <div className="flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
