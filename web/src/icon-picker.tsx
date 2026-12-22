@@ -32,7 +32,8 @@ const symbols: Record<string, [typeof Globe, string]> = {
 function Icon({ id, deferred }: { id: string, deferred?: boolean }) {
   const [failed, setFailed] = useState('')
   const light = logos['./icons/' + id + '-light.svg']
-  const src = light && document.documentElement.dataset.theme !== 'light' ? light : logos['./icons/' + id + '.svg']
+  const logo = id === 'waystone' ? '/waystone.svg' : logos['./icons/' + id + '.svg']
+  const src = light && document.documentElement.dataset.theme !== 'light' ? light : logo
   if (!src || src === failed) {
     const [Symbol, color] = symbols[id] ?? symbols['generic-globe']
     return <span className={'site-icon ' + color} aria-hidden="true"><Symbol /></span>

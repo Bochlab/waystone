@@ -34,7 +34,8 @@ test('discovery uses the same exact names, aliases and host labels as manual ent
   assert.equal(resolveIcon({ name: 'GitHub mirror' }), 'generic-code')
   assert.equal(resolveIcon({ name: 'Unknown', keyword: 'x' }), 'generic-globe')
   assert.equal(resolveIcon({ name: 'Twitter' }), 'x')
-  assert.equal(resolveIcon({ name: 'Waystone', key: 'go' }), 'generic-globe')
+  assert.equal(resolveIcon({ name: 'Waystone', key: 'go' }), 'waystone')
+  assert.equal(resolveIcon({ name: 'Local', key: 'go' }), 'generic-globe')
 })
 
 test('search handles brand names and aliases, exact matches first', () => {
@@ -61,14 +62,15 @@ test('all 50 provider templates resolve to a bundled app', () => {
 
 test('only static, catalogued SVGs with local fragment references ship', () => {
   const dir = new URL('../src/icons/', import.meta.url)
-  const files = readdirSync(dir)
+  const files = new Map(readdirSync(dir).map(file => [file, new URL(file, dir)]))
+  files.set('waystone.svg', new URL('../public/waystone.svg', import.meta.url))
   for (const id of Object.keys(icons)) {
     assert.match(id, /^[a-z0-9-]+$/)
-    if (!id.startsWith('generic-')) assert.ok(files.includes(id + '.svg'), id)
+    if (!id.startsWith('generic-')) assert.ok(files.has(id + '.svg'), id)
   }
-  for (const file of files) {
+  for (const [file, path] of files) {
     assert.ok(icons[file.replace(/(-light)?\.svg$/, '')], file)
-    const svg = readFileSync(new URL(file, dir), 'utf8')
+    const svg = readFileSync(path, 'utf8')
     assert.match(svg, /<svg [^>]*viewBox="/, file)
     assert.doesNotMatch(svg, /<\?|<!(?!--)|&|\b(?:on\w+|style)\s*=|(?:href|src)\s*=(?!["']#)|url\s*\((?!#)|data:|javascript:/i, file)
     for (const [, tag] of svg.matchAll(/<([\w:-]+)/g)) {

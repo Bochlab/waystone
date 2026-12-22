@@ -154,6 +154,7 @@
   "uptime-kuma": {"name": "Uptime Kuma", "aliases": ["kuma"]},
   "vaultwarden": {"name": "Vaultwarden"},
   "walmart": {"name": "Walmart", "hosts": ["walmart.com"]},
+  "waystone": {"name": "Waystone"},
   "wikipedia": {"name": "Wikipedia", "hosts": ["wikipedia.org"]},
   "wiktionary": {"name": "Wiktionary", "hosts": ["wiktionary.org"]},
   "wireguard": {"name": "WireGuard"},
