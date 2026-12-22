@@ -79,8 +79,8 @@ func (s Store) resolve(ctx context.Context, user auth.User, provider, input stri
 	case input == "":
 		result.Message = "Enter a keyword to continue."
 	case template != "":
-		result.Fallback = !navigate && user.ID != ""
 		result.URL, result.Message = expand(template, input)
+		result.Fallback = !navigate && user.ID != "" && result.URL != ""
 	default:
 		result.Message = "No matching shortcut."
 		if !navigate && user.ID != "" && keyPattern.MatchString(keyword) {

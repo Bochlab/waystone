@@ -175,6 +175,7 @@ func exercise(t *testing.T, postgres bool) {
 	status(t, s.DeleteProvider(ctx, admin, p.ID), 409)
 	s.WaitForVisits()
 	p.Key = "gh"
+	p.Template = "https://git.example/{q}"
 	p, err = s.SaveProvider(ctx, admin, p.ID, p)
 	check(t, err)
 	if p.Uses != 1 {
@@ -184,6 +185,11 @@ func exercise(t *testing.T, postgres bool) {
 	check(t, err)
 	if res.URL != "http://lab" {
 		t.Fatal("rename lost mapping", res)
+	}
+	res, err = s.Preview(ctx, guest, "gh", "..", nil)
+	check(t, err)
+	if res.Fallback || res.URL != "" || res.Message == "" {
+		t.Fatal("failed template expansion should stay local", res)
 	}
 	p.Enabled = false
 	_, err = s.SaveProvider(ctx, admin, p.ID, p)
