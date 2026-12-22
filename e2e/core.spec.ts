@@ -156,7 +156,7 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     } })).ok()).toBe(true)
     const repo = page.getByRole('button', { name: /Repository go (repo|code)/ })
     const args = page.getByRole('textbox', { name: 'Arguments' })
-    const commands = browserName === 'chromium' ? ['repo', 'reop', 'repo!', 'code'] : ['code']
+    const commands = browserName === 'chromium' ? ['repo', 'reop', 'repo!', 'code', 'cod'] : ['code']
     for (const word of commands) {
       await page.goto('/s/go?q=' + word + '+bochlab')
       await repo.press('Enter')

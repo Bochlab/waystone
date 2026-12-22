@@ -54,6 +54,8 @@ Keep the integer `editVersion` returned with each shortcut or provider. Treat it
 
 Signed-in previews include `match` for an effective shortcut, even when arguments are missing. It gives `name`, canonical `keyword`, `personal`, the matched `alias` if used, and discovery `source` if present. A provider search returns `fallback: true` instead. Neither exposes these details to anonymous callers.
 
+For each suggestion, launch its `alias` when present and its `keyword` otherwise. For example, a shared `repo` may still be available as `code` when your personal `repo` opens a different destination. The suggestion keeps the shared shortcut’s canonical `keyword` and lists `"alias":"code"`.
+
 A signed-in [local miss](shortcuts.md#unknown-keywords) can include `missingKeyword`. For example, `Potos holiday album` returns `"missingKeyword":"potos"` when no active entry matches. Use it to prefill a new shortcut after the user chooses to create one. Invalid keywords, unavailable providers, external fallbacks and existing shortcuts missing arguments omit this field.
 
 ### Icons

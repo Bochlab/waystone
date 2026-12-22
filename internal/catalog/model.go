@@ -50,13 +50,18 @@ type Match struct {
 	Source   string `json:"source,omitempty"`
 }
 
+type Suggestion struct {
+	Shortcut
+	Alias string `json:"alias,omitempty"`
+}
+
 type Resolution struct {
-	Match          *Match     `json:"match,omitempty"`
-	Fallback       bool       `json:"fallback,omitempty"`
-	URL            string     `json:"url"`
-	Suggestions    []Shortcut `json:"suggestions"`
-	Message        string     `json:"message"`
-	MissingKeyword string     `json:"missingKeyword,omitempty"`
+	Match          *Match       `json:"match,omitempty"`
+	Fallback       bool         `json:"fallback,omitempty"`
+	URL            string       `json:"url"`
+	Suggestions    []Suggestion `json:"suggestions"`
+	Message        string       `json:"message"`
+	MissingKeyword string       `json:"missingKeyword,omitempty"`
 }
 
 // Problem is safe to return to a client. Database errors are kept internal.

@@ -49,7 +49,7 @@ const page = {
 }
 const resolve = {
   title: 'Resolve shortcut', description: 'Preview a destination without opening it or counting a visit.',
-  result: 'A URL on a hit. A local miss can include suggestions and missingKeyword for a signed-in user.',
+  result: 'A URL on a hit. A local miss can include suggestions and missingKeyword for a signed-in user. Open each suggestion using its alias when present, otherwise its keyword.',
   response: { url: photo.url, match: { name: photo.name, keyword: photo.keyword, personal: true }, suggestions: [], message: '' },
 }
 const limit = ['integer', 'Suggestion limit, 1–50. Defaults to 5.']

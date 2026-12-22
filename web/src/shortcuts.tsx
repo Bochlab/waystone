@@ -422,9 +422,9 @@ export function Library({ catalog, page, title }: { catalog: Catalog, page: stri
   </>
 }
 
-function Suggestion({ item, args, match }: { item: Shortcut, args: string, match: Resolution['match'] }) {
+function Suggestion({ item, args, match }: { item: Resolution['suggestions'][number], args: string, match: Resolution['match'] }) {
   const exact = match?.keyword === item.keyword && match.personal === item.personal
-  const keyword = exact && match.alias || item.keyword
+  const keyword = (exact && match.alias) || item.alias || item.keyword
   const label = <>
     <SiteIcon item={item} />
     <strong>{item.name}</strong>

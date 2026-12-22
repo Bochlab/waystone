@@ -450,6 +450,16 @@ func exercise(t *testing.T, dsn string) {
 	if json.Unmarshal([]byte(preview), &one) != nil || len(one.Suggestions) != 1 || one.Suggestions[0].Keyword != "lab" {
 		t.Fatal("unexpected MCP suggestion limit", preview)
 	}
+	for _, result := range []string{
+		get("/api/resolve?provider=go&q=file&limit=1", 200),
+		call("resolve_shortcut", `{"provider":"go","query":"file","limit":1}`),
+	} {
+		var reply catalog.Resolution
+		if json.Unmarshal([]byte(result), &reply) != nil || len(reply.Suggestions) != 1 ||
+			reply.Suggestions[0].Keyword != "nas" || reply.Suggestions[0].Alias != "files" {
+			t.Fatal("missing alias correction", result)
+		}
+	}
 	const search = "https://git.example/search?q=two%20words"
 	if !strings.Contains(get("/api/resolve?provider=git&q=two+words", 200), search) ||
 		!strings.Contains(call("resolve_shortcut", `{"provider":"git","query":"two words"}`), search) {

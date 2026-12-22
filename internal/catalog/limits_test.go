@@ -184,7 +184,7 @@ func exerciseSuggestions(t *testing.T, s Store) {
 	link, err := s.SaveShortcut(ctx, admin, "", Shortcut{Provider: "go", Keyword: "lab", Name: "Lab",
 		Aliases: []string{"code"}, URL: "https://example.org/{1}/{2}"})
 	check(t, err)
-	for _, word := range []string{"lab", "code"} {
+	for _, word := range []string{"lab", "code", "cod"} {
 		if word == "code" {
 			_, err = s.SaveShortcut(ctx, guest, "", Shortcut{Provider: "go", Keyword: "lab", Personal: true,
 				Name: "Mine", URL: "https://mine.example.org/"})
@@ -193,7 +193,10 @@ func exerciseSuggestions(t *testing.T, s Store) {
 		result, err := s.Preview(ctx, guest, "go", word+" bochlab", new(1))
 		check(t, err)
 		if len(result.Suggestions) != 1 || result.Suggestions[0].ID != link.ID {
-			t.Fatal("missing exact match for", word, result)
+			t.Fatal("missing suggestion for", word, result)
+		}
+		if word != "lab" && result.Suggestions[0].Alias != "code" {
+			t.Fatal("suggestion must use the available alias", result.Suggestions[0])
 		}
 	}
 	for _, item := range []Shortcut{

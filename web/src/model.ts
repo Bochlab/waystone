@@ -56,7 +56,7 @@ export interface Resolution {
   fallback?: boolean
   url: string
   message: string
-  suggestions: Shortcut[]
+  suggestions: (Shortcut & { alias?: string })[]
   missingKeyword?: string
 }
 
