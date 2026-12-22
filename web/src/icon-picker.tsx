@@ -86,9 +86,9 @@ function IconGrid({ ids, title, selected, choose }: Selection & { ids: string[],
       else grid.closest('dialog')?.querySelector('input')?.focus()
     }
   }
-  return <div className="icon-grid" ref={loadVisible} role="group" aria-label={title} onKeyDown={navigate}>
-    {ids.map(id => <button type="button" key={id} tabIndex={id === tabStop ? 0 : -1}
-      aria-pressed={id === selected} onFocus={() => setActive(id)} onClick={() => choose(id)}>
+  return <div className="icon-grid" ref={loadVisible} role="listbox" aria-label={title} aria-orientation="horizontal" onKeyDown={navigate}>
+    {ids.map(id => <button type="button" role="option" key={id} tabIndex={id === tabStop ? 0 : -1}
+      aria-selected={id === selected} onFocus={() => setActive(id)} onClick={() => choose(id)}>
       <Icon id={id} deferred />{icons[id].name}
       {selected === id && <Check aria-hidden="true" />}
     </button>)}
@@ -127,7 +127,7 @@ function Picker({ item, selected, choose, close }: Selection & { item: IconInput
         {['All', 'Applications', 'Generic'].map(name => <Button key={name}
           variant={category === name ? 'default' : 'outline'} aria-pressed={category === name}
           onClick={() => setCategory(name)}>{name}</Button>)}
-        <small role="status" className="ml-auto">{matches.length} {matches.length === 1 ? 'icon' : 'icons'}</small>
+        <small role="status" className="ml-auto">{`${matches.length} ${matches.length === 1 ? 'icon' : 'icons'}`}</small>
       </div>
       <div className="icon-results" ref={results} key={category + ':' + query}>
         {showSuggestions && <>

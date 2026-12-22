@@ -456,7 +456,7 @@ dialog.icon-picker { width: min(650px, calc(100% - 24px)); }
   border: 1px solid var(--line); font-size: .9rem; line-height: 1.3; overflow-wrap: anywhere;
 }
 .icon-grid button:hover { background: var(--hover); border-color: var(--border); }
-.icon-grid button[aria-pressed="true"], .icon-footer button[aria-pressed="true"] {
+.icon-grid button[aria-selected="true"], .icon-footer button[aria-pressed="true"] {
   background: var(--active); border-color: var(--accent);
 }
 .icon-grid button > svg { position: absolute; right: 3px; top: 3px; background: var(--primary); color: var(--on-primary); border-radius: 50%; padding: 2px; }
