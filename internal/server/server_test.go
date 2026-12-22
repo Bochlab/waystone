@@ -375,7 +375,12 @@ func exercise(t *testing.T, dsn string) {
 	if json.Unmarshal([]byte(get("/api/shortcuts?q=argo", 200)), &created) != nil || len(created) != 1 {
 		t.Fatal("MCP shortcut missing from REST directory")
 	}
-	call("update_shortcut", `{"id":"`+created[0].ID+`","provider":"go","name":"Argo CD","url":"https://new.local","keyword":"argo","personal":true}`)
+	call("update_shortcut", `{"editVersion":1,"id":"`+created[0].ID+`","provider":"go","name":"Argo CD","url":"https://new.local","keyword":"argo","personal":true}`)
+	stale, err := json.Marshal(created[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	request("PUT", "/api/shortcuts/"+created[0].ID, string(stale), 409)
 	if !strings.Contains(get("/api/shortcuts?q=argo", 200), "generic-cloud") || !strings.Contains(call("list_shortcuts", "{}"), "new.local") || get("/s/go?q=argo", 302) != "https://new.local" {
 		t.Fatal("MCP edit was not applied")
 	}
@@ -397,6 +402,11 @@ func exercise(t *testing.T, dsn string) {
 			call("save_provider", `{"id":"`+p.ID+`",`+video)
 			if !strings.Contains(request("PUT", "/api/providers/"+p.ID, "{"+video, 200), "generic-video") {
 				t.Fatal("MCP or REST cleared omitted provider icon")
+			}
+			request("PUT", "/api/providers/"+p.ID, `{"editVersion":1,`+video, 409)
+			rejected := request("POST", "/mcp", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"save_provider","arguments":{"editVersion":1,"id":"`+p.ID+`",`+video+`}}`, 200)
+			if !strings.Contains(rejected, `"isError":true`) || !strings.Contains(rejected, "entry changed") {
+				t.Fatal(rejected)
 			}
 			request("PUT", "/api/providers/"+p.ID, `{"icon":"",`+video, 200)
 			if strings.Contains(call("list_providers", "{}"), "generic-video") {

@@ -21,6 +21,7 @@ export interface Session {
 }
 
 export interface Provider {
+  editVersion?: number
   id: string
   key: string
   name: string
@@ -33,6 +34,7 @@ export interface Provider {
 export const sourceNames = { docker: 'Docker', kubernetes: 'Kubernetes' }
 
 export interface Shortcut {
+  editVersion?: number
   id: string
   provider: string
   keyword: string

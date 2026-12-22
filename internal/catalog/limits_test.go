@@ -78,7 +78,7 @@ func exerciseQuota(t *testing.T, s Store) {
  VALUES('legacy','go','legacy','Old','https://old.example.org','[]','','[]','adam')`)
 	check(t, err)
 	own.Name = "Edited"
-	_, err = s.SaveShortcut(ctx, admin, own.ID, own)
+	own, err = s.SaveShortcut(ctx, admin, own.ID, own)
 	check(t, err)
 	own.Personal = false
 	_, err = s.SaveShortcut(ctx, admin, own.ID, own)

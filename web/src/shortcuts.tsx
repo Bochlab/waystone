@@ -31,7 +31,7 @@ function ShortcutEditor({ shortcut, catalog, close, favorite }: {
   return <Dialog title={item ? 'Edit shortcut' : 'New shortcut'} close={close}>
     <Form onSave={async data => {
       await api(path, item ? 'PUT' : 'POST', {
-        provider, keyword, name: String(data.get('name')).trim(), url: url.trim(),
+        editVersion: item?.editVersion, provider, keyword, name: String(data.get('name')).trim(), url: url.trim(),
         aliases: commaList(aliases.toLowerCase()), icon: data.get('icon'),
         category: String(data.get('category')).trim(),
         tags: String(data.get('tags')).split(lineTags ? '\n' : ',').map(t => t.trim()).filter(Boolean),

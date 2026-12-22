@@ -50,7 +50,7 @@ func (s Store) export(ctx context.Context, user auth.User, files *exportWriter) 
 	defer tx.Rollback()
 	if user.Admin {
 		err = eachProvider(ctx, tx, func(p Provider) error {
-			p.ID = ""
+			p.ID, p.EditVersion = "", nil
 			if files.version == 1 {
 				p.Icon = nil
 			}
@@ -71,7 +71,7 @@ func (s Store) export(ctx context.Context, user auth.User, files *exportWriter) 
 		if err != nil {
 			return err
 		}
-		item.ID = ""
+		item.ID, item.EditVersion = "", nil
 		if files.version == 1 {
 			item.Icon = nil
 		}
@@ -212,6 +212,11 @@ func readImport(user auth.User, data string) (Export, error) {
 	if len(payload.Providers)+len(payload.Shortcuts) > maxImportEntries {
 		return payload, invalid("Import up to 10,000 entries at a time.")
 	}
+	for _, item := range payload.Shortcuts {
+		if item.EditVersion != nil {
+			return payload, invalid("Omit editVersion from directory files.")
+		}
+	}
 	if payload.Version == 1 {
 		// A nil *string cannot distinguish a missing field from an explicit null.
 		var fields struct {
@@ -231,6 +236,9 @@ func readImport(user auth.User, data string) (Export, error) {
 	seen := make(map[string]bool, len(payload.Providers))
 	for i := range payload.Providers {
 		p := &payload.Providers[i]
+		if p.EditVersion != nil {
+			return payload, invalid("Omit editVersion from directory files.")
+		}
 		if err := p.validate(); err != nil {
 			return payload, err
 		}

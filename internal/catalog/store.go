@@ -96,14 +96,14 @@ func (s Store) write(ctx context.Context, fn func(*sql.Tx) error) error {
 }
 
 func eachProvider(ctx context.Context, db reader, visit func(Provider) error) error {
-	rows, err := db.QueryContext(ctx, "SELECT id,key,name,template,enabled,uses,NULLIF(icon,'') FROM providers ORDER BY key")
+	rows, err := db.QueryContext(ctx, "SELECT id,key,name,template,enabled,uses,NULLIF(icon,''),edit_version FROM providers ORDER BY key")
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var p Provider
-		if err := rows.Scan(&p.ID, &p.Key, &p.Name, &p.Template, &p.Enabled, &p.Uses, &p.Icon); err != nil {
+		if err := rows.Scan(&p.ID, &p.Key, &p.Name, &p.Template, &p.Enabled, &p.Uses, &p.Icon, &p.EditVersion); err != nil {
 			return err
 		}
 		if err := visit(p); err != nil {
@@ -135,6 +135,8 @@ func (s Store) SaveProvider(ctx context.Context, user auth.User, id string, p Pr
 	return p, err
 }
 
+var staleEdit = &Problem{409, "This entry changed. Nothing was saved. Compare your draft with the latest entry before trying again."}
+
 func saveProvider(ctx context.Context, tx *sql.Tx, id string, p *Provider) error {
 	if err := p.validate(); err != nil {
 		return err
@@ -147,9 +149,23 @@ func saveProvider(ctx context.Context, tx *sql.Tx, id string, p *Provider) error
 	var err error
 	if id == "" {
 		p.ID = rand.Text()
+		p.EditVersion = new(int64(1))
 		_, err = tx.ExecContext(ctx, "INSERT INTO providers(id,key,name,template,enabled,icon) VALUES($1,$2,$3,$4,$5,COALESCE($6,''))", p.ID, p.Key, p.Name, p.Template, p.Enabled, p.Icon)
 	} else {
-		err = tx.QueryRowContext(ctx, "UPDATE providers SET key=$1,name=$2,template=$3,enabled=$4,icon=COALESCE($6,icon) WHERE id=$5 RETURNING uses,NULLIF(icon,'')", p.Key, p.Name, p.Template, p.Enabled, id, p.Icon).Scan(&p.Uses, &p.Icon)
+		var oldKey string
+		err = tx.QueryRowContext(ctx, "SELECT key FROM providers WHERE id=$1", id).Scan(&oldKey)
+		if err == nil {
+			err = tx.QueryRowContext(ctx, `UPDATE providers SET key=$1,name=$2,template=$3,enabled=$4,icon=COALESCE($6,icon),edit_version=edit_version+1
+ WHERE id=$5 AND edit_version=COALESCE($7,edit_version) RETURNING uses,NULLIF(icon,''),edit_version`,
+				p.Key, p.Name, p.Template, p.Enabled, id, p.Icon, p.EditVersion).Scan(&p.Uses, &p.Icon, &p.EditVersion)
+			if errors.Is(err, sql.ErrNoRows) && p.EditVersion != nil {
+				return staleEdit
+			}
+			if err == nil && oldKey != p.Key {
+				// The foreign key cascades this edit to every shortcut under the renamed provider.
+				_, err = tx.ExecContext(ctx, "UPDATE shortcuts SET edit_version=edit_version+1 WHERE provider=$1", p.Key)
+			}
+		}
 	}
 	if uniqueViolation(err) {
 		return &Problem{409, "That provider key already exists."}
@@ -187,14 +203,14 @@ func (s Store) DeleteProvider(ctx context.Context, user auth.User, id string) er
 }
 
 const shortcutColumns = `s.id,s.provider,s.keyword,s.name,s.url,s.aliases,s.category,s.tags,s.owner IS NOT NULL,
- EXISTS(SELECT 1 FROM favorites f WHERE f.shortcut=s.id AND f.user_id=$1),s.uses,s.source,s.stale,NULLIF(s.icon,'')`
+ EXISTS(SELECT 1 FROM favorites f WHERE f.shortcut=s.id AND f.user_id=$1),s.uses,s.source,s.stale,NULLIF(s.icon,''),s.edit_version`
 const shortcutOrder = " ORDER BY s.provider,s.keyword,s.owner IS NULL,s.id"
 
 func scanShortcut(row interface{ Scan(...any) error }) (Shortcut, error) {
 	var item Shortcut
 	var aliases, tags string
 	err := row.Scan(&item.ID, &item.Provider, &item.Keyword, &item.Name, &item.URL, &aliases, &item.Category, &tags,
-		&item.Personal, &item.Favorite, &item.Uses, &item.Source, &item.Stale, &item.Icon)
+		&item.Personal, &item.Favorite, &item.Uses, &item.Source, &item.Stale, &item.Icon, &item.EditVersion)
 	if err == nil {
 		err = json.Unmarshal([]byte(aliases), &item.Aliases)
 	}
@@ -378,15 +394,27 @@ func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, it
 	item.Uses = 0
 	if id == "" {
 		item.ID = rand.Text()
+		item.EditVersion = new(int64(1))
 		_, err := tx.ExecContext(ctx, `INSERT INTO shortcuts(provider,keyword,name,url,aliases,category,tags,owner,id,icon)
  VALUES($1,$2,$3,$4,$5,$6,$7,NULLIF($8,''),$9,COALESCE($10,''))`, item.Provider, item.Keyword, item.Name, item.URL, string(aliases), item.Category, string(tags), owner, item.ID, item.Icon)
 		if err != nil {
 			return err
 		}
 	} else {
-		err := tx.QueryRowContext(ctx, `UPDATE shortcuts SET provider=$1,keyword=$2,name=$3,url=$4,aliases=$5,category=$6,tags=$7,owner=NULLIF($8,''),icon=COALESCE($12,icon)
- WHERE id=$9 AND source='' AND (owner=$10 OR (owner IS NULL AND $11)) RETURNING uses,NULLIF(icon,'')`, item.Provider, item.Keyword, item.Name, item.URL, string(aliases), item.Category, string(tags), owner, id, user.ID, user.Admin, item.Icon).Scan(&item.Uses, &item.Icon)
+		err := tx.QueryRowContext(ctx, `UPDATE shortcuts SET provider=$1,keyword=$2,name=$3,url=$4,aliases=$5,category=$6,tags=$7,owner=NULLIF($8,''),icon=COALESCE($12,icon),edit_version=edit_version+1
+ WHERE id=$9 AND source='' AND (owner=$10 OR (owner IS NULL AND $11)) AND edit_version=COALESCE($13,edit_version)
+ RETURNING uses,NULLIF(icon,''),edit_version`, item.Provider, item.Keyword, item.Name, item.URL, string(aliases), item.Category, string(tags), owner, id, user.ID, user.Admin, item.Icon, item.EditVersion).Scan(&item.Uses, &item.Icon, &item.EditVersion)
 		if errors.Is(err, sql.ErrNoRows) {
+			if item.EditVersion != nil {
+				var editable bool
+				err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM shortcuts WHERE id=$1 AND source='' AND (owner=$2 OR (owner IS NULL AND $3)))`, id, user.ID, user.Admin).Scan(&editable)
+				if err != nil {
+					return err
+				}
+				if editable {
+					return staleEdit
+				}
+			}
 			return missing
 		}
 		if err != nil {

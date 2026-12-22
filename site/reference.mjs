@@ -1,9 +1,9 @@
 // Samples use only fictional directory data. A tool and its REST counterpart
 // share the fields, examples and result wherever their contracts agree.
 const photo = { provider: 'go', keyword: 'photos', name: 'Immich', url: 'https://photos.example.com/', icon: 'immich', personal: true }
-const shortcut = { id: 'demo-link', ...photo, aliases: [], category: '', tags: [], favorite: false, uses: 0 }
+const shortcut = { id: 'demo-link', editVersion: 1, ...photo, aliases: [], category: '', tags: [], favorite: false, uses: 0 }
 const github = { key: 'git', name: 'GitHub', template: 'https://github.com/search?q={q}', enabled: true }
-const provider = { id: 'demo-provider', ...github, uses: 0 }
+const provider = { id: 'demo-provider', editVersion: 1, ...github, uses: 0 }
 const transfer = { version: 2, providers: [], shortcuts: [{ ...photo, aliases: [], category: '', tags: [], favorite: false, uses: 0 }] }
 
 const pagination = {
@@ -13,6 +13,7 @@ const pagination = {
 const search = ['string', 'Match all words in any order across names, URLs, aliases and other metadata.']
 const query = ['string', 'Keyword followed by any arguments, up to 4,096 bytes.']
 const icon = ['string', 'Bundled icon ID. Omit to keep the current choice or send "" for automatic matching.']
+const editVersion = ['integer', 'Send the value from the last read to reject a stale update. Omission allows unconditional replacement.']
 const name = ['string', 'Display name, 1–120 bytes.']
 const shortcutFields = {
   provider: ['string', 'Existing provider key, such as go.'],
@@ -66,7 +67,7 @@ const icons = {
 }
 const providers = {
   title: 'List providers', description: 'Look up provider keys before creating shortcuts or resolving a query.',
-  result: 'All providers, including disabled entries.', response: [{ id: 'go', key: 'go', name: 'Waystone', template: '', enabled: true, uses: 0 }],
+  result: 'All providers, including disabled entries.', response: [{ id: 'go', editVersion: 1, key: 'go', name: 'Waystone', template: '', enabled: true, uses: 0 }],
 }
 const removeProvider = {
   title: 'Delete provider', description: 'Remove an empty provider. Move its shortcuts first. The default go provider cannot be deleted.', admin: true,
@@ -84,7 +85,8 @@ export const rest = {
     { ...resolve, method: 'GET', path: '/api/resolve', query: { provider: 'go', q: 'photos' },
       fields: { provider: shortcutFields.provider, q: query, limit }, required: ['provider'] },
     { ...create, method: 'POST', path: '/api/shortcuts', ...restShortcut },
-    { ...update, method: 'PUT', path: '/api/shortcuts/{id}', ...restShortcut },
+    { ...update, method: 'PUT', path: '/api/shortcuts/{id}', ...restShortcut,
+      fields: { ...restShortcut.fields, editVersion }, body: { ...photo, editVersion: 1 }, response: { ...shortcut, editVersion: 2 } },
     { title: 'Set favorite', method: 'PUT', path: '/api/shortcuts/{id}/favorite',
       description: 'Pin or unpin a visible shortcut for your account, including a shared or discovered link.',
       fields: { favorite: ['boolean', 'Send true to pin. False or an omitted field unpins the link.'] }, body: { favorite: true }, result: 'Favorite updated. No response body.' },
@@ -99,6 +101,7 @@ export const rest = {
       description: 'Add a search provider. Register its key in the browser to start using it.',
       result: 'The new provider and its ID.' },
     { title: 'Update provider', method: 'PUT', path: '/api/providers/{id}', ...restProvider,
+      fields: { ...restProvider.fields, editVersion }, body: { ...github, editVersion: 1 }, response: { ...provider, editVersion: 2 },
       description: 'Replace a provider. Include the template and enabled state to keep them. A renamed key needs a new browser setup.',
       result: 'The saved provider with its existing ID.' },
     { ...removeProvider, method: 'DELETE', path: '/api/providers/{id}', result: 'Provider removed. No response body.' },
@@ -151,13 +154,13 @@ export const mcp = {
       fields: { query: search, ...pagination }, required: ['query'], args: { query: 'photos' } },
     { ...resolve, tool: 'resolve_shortcut', fields: { provider: shortcutFields.provider, query, limit }, required: ['provider', 'query'], args: { provider: 'go', query: 'photos' } },
     { ...create, ...write, tool: 'create_shortcut' },
-    { ...update, tool: 'update_shortcut', fields: { id, ...shortcutFields }, required: ['id', ...write.required], args: { id: shortcut.id, ...photo } },
+    { ...update, tool: 'update_shortcut', fields: { id, editVersion, ...shortcutFields }, required: ['id', ...write.required], args: { id: shortcut.id, editVersion: 1, ...photo }, response: { ...shortcut, editVersion: 2 } },
     { ...icons, tool: 'list_icons' },
   ],
   Providers: [
     { ...providers, tool: 'list_providers' },
     { title: 'Save provider', tool: 'save_provider', admin: true, description: 'Create a provider or replace an existing one by ID.',
-      fields: { id: ['string', 'Omit to create. Supply the existing ID to update.'], ...providerFields },
+      fields: { id: ['string', 'Omit to create. Supply the existing ID to update.'], editVersion, ...providerFields },
       required: ['key', 'name', 'template', 'enabled'], args: github, result: 'The saved provider and its ID.', response: provider },
     { ...removeProvider, tool: 'delete_provider', fields: { id }, required: ['id'], args: { id: provider.id }, result: 'Confirms removal.', response: 'Deleted' },
   ],

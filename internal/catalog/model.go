@@ -14,30 +14,32 @@ import (
 )
 
 type Provider struct {
-	ID       string  `json:"id,omitempty"`
-	Key      string  `json:"key"`
-	Name     string  `json:"name"`
-	Icon     *string `json:"icon,omitempty" yaml:"icon,omitempty"`
-	Template string  `json:"template"`
-	Enabled  bool    `json:"enabled"`
-	Uses     int64   `json:"uses"`
+	EditVersion *int64  `json:"editVersion,omitempty" yaml:"-"`
+	ID          string  `json:"id,omitempty"`
+	Key         string  `json:"key"`
+	Name        string  `json:"name"`
+	Icon        *string `json:"icon,omitempty" yaml:"icon,omitempty"`
+	Template    string  `json:"template"`
+	Enabled     bool    `json:"enabled"`
+	Uses        int64   `json:"uses"`
 }
 
 type Shortcut struct {
-	ID       string   `json:"id,omitempty"`
-	Provider string   `json:"provider"`
-	Keyword  string   `json:"keyword"`
-	Name     string   `json:"name"`
-	Icon     *string  `json:"icon,omitempty" yaml:"icon,omitempty"`
-	URL      string   `json:"url"`
-	Aliases  []string `json:"aliases"`
-	Category string   `json:"category"`
-	Tags     []string `json:"tags"`
-	Personal bool     `json:"personal"`
-	Favorite bool     `json:"favorite"`
-	Uses     int64    `json:"uses"`
-	Source   string   `json:"source,omitempty" yaml:"-"`
-	Stale    bool     `json:"stale,omitzero" yaml:"-"`
+	EditVersion *int64   `json:"editVersion,omitempty" yaml:"-"`
+	ID          string   `json:"id,omitempty"`
+	Provider    string   `json:"provider"`
+	Keyword     string   `json:"keyword"`
+	Name        string   `json:"name"`
+	Icon        *string  `json:"icon,omitempty" yaml:"icon,omitempty"`
+	URL         string   `json:"url"`
+	Aliases     []string `json:"aliases"`
+	Category    string   `json:"category"`
+	Tags        []string `json:"tags"`
+	Personal    bool     `json:"personal"`
+	Favorite    bool     `json:"favorite"`
+	Uses        int64    `json:"uses"`
+	Source      string   `json:"source,omitempty" yaml:"-"`
+	Stale       bool     `json:"stale,omitzero" yaml:"-"`
 }
 
 type Resolution struct {

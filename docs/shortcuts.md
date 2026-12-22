@@ -12,6 +12,8 @@ Choose **Create shortcut**. If `go` is already in your [browser settings](browse
 
 Administrators can share a shortcut with everyone or check **Personal** to keep it private. Regular users create personal shortcuts. Each account can store 1,000 personal shortcuts. Shared and discovered entries do not count toward this limit. **Favorite** pins the shortcut to your own dashboard.
 
+If someone saves a shortcut or provider while you edit it, your save stops and the draft stays open. Open the directory in another tab to compare the latest version. Copy any changes you want to keep into the newer entry.
+
 ## Choose an icon
 
 In a shortcut or provider editor, select the icon beside **Name**. Search by name or alias, try a suggestion, or browse **Applications** and **Generic**. Select an icon and save the entry. Your selection follows the entry across devices, even if you change its name, keyword or URL.

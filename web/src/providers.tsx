@@ -74,7 +74,7 @@ function ProviderEditor({ initial, close, catalog }: {
   return <Dialog title={existing ? 'Edit provider' : 'New provider'} close={close}>
     <Form onSave={async data => {
       await api(path, existing ? 'PUT' : 'POST', {
-        key, name: data.get('name'), icon: data.get('icon'), template: data.get('template'), enabled: data.has('enabled'),
+        editVersion: existing?.editVersion, key, name: data.get('name'), icon: data.get('icon'), template: data.get('template'), enabled: data.has('enabled'),
       }, { account: catalog.account })
       catalog.refresh(existing ? 'Provider updated' : 'Provider created')
       close()

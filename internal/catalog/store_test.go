@@ -413,3 +413,61 @@ func TestDirectoryRevision(t *testing.T) {
 		t.Fatal("unbounded directory revisions")
 	}
 }
+
+func TestCompetingSaves(t *testing.T) {
+	for name, postgres := range map[string]bool{"SQLite": false, "PostgreSQL": true} {
+		t.Run(name, func(t *testing.T) {
+			s := testStore(t, postgres)
+			ctx := t.Context()
+			p, err := s.SaveProvider(ctx, admin, "", Provider{Key: "lab", Name: "Lab", Enabled: true})
+			check(t, err)
+			link, err := s.SaveShortcut(ctx, guest, "", Shortcut{Provider: p.Key, Name: "Photos", Keyword: "photos", URL: "https://old.example.org", Personal: true})
+			check(t, err)
+			_, err = s.Resolve(ctx, guest, p.Key, link.Keyword, true)
+			check(t, err)
+			s.WaitForVisits()
+			if link.EditVersion == nil || p.EditVersion == nil {
+				t.Fatal("missing edit versions")
+			}
+
+			// Both drafts predate a visit. Exactly one writer can win each race.
+			for _, provider := range []bool{false, true} {
+				type result struct {
+					url string
+					err error
+				}
+				results := make(chan result, 2)
+				for _, host := range []string{"https://one.example.org/", "https://two.example.org/"} {
+					go func() {
+						if provider {
+							draft := p
+							draft.Template = host + "{q}"
+							_, err := s.SaveProvider(ctx, admin, p.ID, draft)
+							results <- result{host + "missing", err}
+						} else {
+							draft := link
+							draft.URL = host
+							_, err := s.SaveShortcut(ctx, guest, link.ID, draft)
+							results <- result{host, err}
+						}
+					}()
+				}
+				winner, loser := <-results, <-results
+				if winner.err != nil {
+					winner, loser = loser, winner
+				}
+				check(t, winner.err)
+				status(t, loser.err, 409)
+				q := link.Keyword
+				if provider {
+					q = "missing"
+				}
+				r, err := s.Resolve(ctx, guest, p.Key, q, false)
+				check(t, err)
+				if r.URL != winner.url {
+					t.Fatalf("got %s, want %s", r.URL, winner.url)
+				}
+			}
+		})
+	}
+}

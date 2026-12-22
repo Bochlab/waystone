@@ -66,6 +66,10 @@ var migrations = [][]string{
 		`ALTER TABLE providers ADD COLUMN icon TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE shortcuts ADD COLUMN icon TEXT NOT NULL DEFAULT ''`,
 	},
+	{
+		`ALTER TABLE providers ADD COLUMN edit_version BIGINT NOT NULL DEFAULT 1`,
+		`ALTER TABLE shortcuts ADD COLUMN edit_version BIGINT NOT NULL DEFAULT 1`,
+	},
 }
 
 // Keep readers available for sessions and redirects even when all writers

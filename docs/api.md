@@ -44,6 +44,10 @@ Send JSON on POST and PUT. Use the string `id` from a list or save response in i
 
 Errors use `{"error":"message"}`. Check the HTTP status for invalid input (400), missing authentication (401), insufficient permission (403), missing items (404) and conflicts (409). An unrecognized hostname returns 421. See [network access](deployment.md#network-access).
 
+### Conditional edits
+
+Keep the integer `editVersion` returned with each shortcut or provider. Include it in the PUT body, MCP `update_shortcut` or MCP `save_provider` alongside the fields to keep. A competing save returns HTTP 409 or an MCP tool error without changing the entry. Read it again and reconcile the draft before retrying. Use the new version returned on success. Visits do not change it. Older clients that omit the version still replace the entry unconditionally. Directory files omit it.
+
 ### Shortcut previews
 
 `GET /api/resolve` and MCP `resolve_shortcut` return a shortcut or fallback destination in `url`. Without a destination, check `message` and `suggestions`. The default limit is five suggestions. Pass `limit` from 1 to 50 to change it.
