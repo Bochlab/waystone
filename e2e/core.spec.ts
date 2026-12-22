@@ -57,11 +57,13 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
       await search.fill('pve')
       await search.press('Escape')
       await expect(icon).toBeFocused()
-      await icon.press('Enter')
-      await search.fill(choice)
-      await search.press('Enter')
-      await expect(icon).toBeFocused()
-      await expect(icon).toHaveAccessibleName('Choose icon, ' + choice)
+      for (const [query, name] of [['pve', 'Proxmox VE'], [choice, choice]]) {
+        await icon.press('Enter')
+        await search.fill(query)
+        await search.press('Enter')
+        await expect(icon).toBeFocused()
+        await expect(icon).toHaveAccessibleName('Choose icon, ' + name)
+      }
       const template = dialog.getByLabel('Search URL')
       await template.fill('https://')
       await expect(dialog.getByRole('status')).toContainText('Enter an HTTP or HTTPS search URL')

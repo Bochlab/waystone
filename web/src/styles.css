@@ -542,7 +542,7 @@ p.count { margin-bottom: 6px; }
   .shortcut-row { grid-template-columns: minmax(0,2.2fr) minmax(0,1.45fr) 18px minmax(70px,.7fr) 80px; }
   .tile { padding: 12px; gap: 9px; }
   .tile .site-icon { width: 33px; height: 33px; }
-  .template-categories { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
+  .template-categories { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
   .launcher kbd { display: none; }
 }
 
