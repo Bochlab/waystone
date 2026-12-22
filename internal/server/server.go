@@ -91,6 +91,9 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 		}
 		respond(w, syncer.Status(), nil)
 	}))
+	r.Get("/api/icons", s.private(func(w http.ResponseWriter, _ *http.Request, _ auth.User) {
+		respond(w, catalog.Icons(), nil)
+	}))
 	r.Get("/api/providers", s.private(s.providers))
 	r.Post("/api/providers", s.private(s.providers))
 	r.Put("/api/providers/{id}", s.private(s.providers))
@@ -345,6 +348,10 @@ func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
 		return
 	}
 	defer func() { <-s.exports }()
+	version := 1
+	if r.URL.Query().Has("version") {
+		version, _ = strconv.Atoi(r.URL.Query().Get("version"))
+	}
 	parts := r.URL.Query().Get("parts") == "true"
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	if !parts {
@@ -354,7 +361,7 @@ func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
 		}
 	}
 	started := false
-	err := s.store.WriteExport(r.Context(), user, format, parts, func(data []byte) error {
+	err := s.store.WriteExport(r.Context(), user, format, version, parts, func(data []byte) error {
 		if parts {
 			separator := "["
 			if started {

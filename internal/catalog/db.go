@@ -62,6 +62,10 @@ var migrations = [][]string{
 		`ALTER TABLE providers ADD COLUMN import_locked BOOLEAN NOT NULL DEFAULT FALSE`,
 		`UPDATE providers SET import_locked=TRUE WHERE id='go' AND uses>0`,
 	},
+	{
+		`ALTER TABLE providers ADD COLUMN icon TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE shortcuts ADD COLUMN icon TEXT NOT NULL DEFAULT ''`,
+	},
 }
 
 // Keep readers available for sessions and redirects even when all writers

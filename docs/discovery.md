@@ -6,6 +6,8 @@ Give your photo service the keyword `photos`. Waystone adds `go photos` to the s
 
 Discovery is off by default. Administrators can copy annotations or labels from **Settings → Discovery** before enabling [Kubernetes](#kubernetes) or [Docker Compose](#docker-compose). Each service needs an explicit Waystone keyword. The first sync runs at startup, then once a minute.
 
+Discovered shortcuts use [automatic icons](shortcuts.md#choose-an-icon). A service named `Immich` or a host such as `immich.example.com` gets the Immich logo without extra configuration. Docker and Kubernetes remain responsible for the entry. The editor, API and MCP cannot override its icon.
+
 **Choose trusted sources.** Anyone who can change the selected routes or container labels can publish shared destinations. These links also work for anonymous visitors if you allow anonymous resolution. Keep credentials out of labels, annotations and URLs.
 
 ## Kubernetes

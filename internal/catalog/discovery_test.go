@@ -75,7 +75,7 @@ func exerciseDiscovery(t *testing.T, postgres bool) {
 	data, err := json.Marshal(first)
 	check(t, err)
 	if first.Source != "kubernetes" || first.Provider != "go" || first.Personal || first.Keyword != "photos" ||
-		first.Stale || first.Aliases == nil || first.Tags == nil || strings.Contains(string(data), photos.Key) {
+		first.Icon != nil || first.Stale || first.Aliases == nil || first.Tags == nil || strings.Contains(string(data), photos.Key) {
 		t.Fatal(first)
 	}
 	check(t, s.Favorite(ctx, guest, first.ID, true))
@@ -105,7 +105,7 @@ func exerciseDiscovery(t *testing.T, postgres bool) {
 		t.Fatal(backup)
 	}
 
-	manual := Shortcut{Provider: "go", Name: "Manual", Keyword: "nas", URL: "https://nas.example.com", Aliases: []string{"files"}}
+	manual := Shortcut{Icon: new("proxmox"), Provider: "go", Name: "Manual", Keyword: "nas", URL: "https://nas.example.com", Aliases: []string{"files"}}
 	_, err = s.SaveShortcut(ctx, admin, first.ID, manual)
 	status(t, err, 404)
 	status(t, s.DeleteShortcut(ctx, admin, first.ID), 404)
@@ -244,6 +244,10 @@ func exerciseMigration(t *testing.T, postgres bool) {
 	_, err = db.Exec(`INSERT INTO shortcuts(id,provider,keyword,name,url,aliases,category,tags,uses)
  VALUES('old','go','nas','Storage','https://nas.example.com','[]','','[]',7)`)
 	check(t, err)
+	_, err = db.Exec("INSERT INTO users(id,username,admin) VALUES('eve','eve',FALSE)")
+	check(t, err)
+	_, err = db.Exec("INSERT INTO favorites(user_id,shortcut) VALUES('eve','old')")
+	check(t, err)
 	if existing, err := OpenExisting(ctx, dir, pgURL); err == nil {
 		existing.Close()
 		t.Fatal("recovery opened an incompatible schema")
@@ -256,8 +260,13 @@ func exerciseMigration(t *testing.T, postgres bool) {
 	defer existing.Close()
 	items, err := NewStore(existing).ShortcutsPage(ctx, guest, "", MaxPageSize, 0)
 	check(t, err)
-	if len(items) != 1 || items[0].Source != "" || items[0].Stale || items[0].Uses != 7 {
+	if len(items) != 1 || items[0].Source != "" || items[0].Stale || items[0].Icon != nil || !items[0].Favorite || items[0].Uses != 7 {
 		t.Fatal(items)
+	}
+	ps, err := NewStore(existing).Providers(ctx)
+	check(t, err)
+	if len(ps) != 1 || ps[0].Uses != 7 || ps[0].Icon != nil {
+		t.Fatal(ps)
 	}
 	var locked bool
 	check(t, db.QueryRowContext(ctx, "SELECT import_locked FROM providers WHERE id='go'").Scan(&locked))

@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"io"
 	"log/slog"
+	"strconv"
 	"strings"
 
 	"github.com/bochlab/waystone/internal/auth"
@@ -27,10 +28,13 @@ type Counts struct {
 	Shortcuts int `json:"shortcuts"`
 }
 
-// WriteExport emits a single version 1 file in chunks, or one JSON string per
+// WriteExport emits a single file in chunks, or one JSON string per
 // importable file. The callback must consume the bytes before returning.
-func (s Store) WriteExport(ctx context.Context, user auth.User, format string, parts bool, emit func([]byte) error) error {
-	files := exportWriter{format: format, parts: parts, emit: emit}
+func (s Store) WriteExport(ctx context.Context, user auth.User, format string, version int, parts bool, emit func([]byte) error) error {
+	if version != 1 && version != 2 {
+		return invalid("Choose export version 1 or 2.")
+	}
+	files := exportWriter{format: format, version: version, parts: parts, emit: emit}
 	if err := s.export(ctx, user, &files); err != nil {
 		return err
 	}
@@ -47,6 +51,9 @@ func (s Store) export(ctx context.Context, user auth.User, files *exportWriter) 
 	if user.Admin {
 		err = eachProvider(ctx, tx, func(p Provider) error {
 			p.ID = ""
+			if files.version == 1 {
+				p.Icon = nil
+			}
 			return files.add(p)
 		})
 		if err != nil {
@@ -65,6 +72,9 @@ func (s Store) export(ctx context.Context, user auth.User, files *exportWriter) 
 			return err
 		}
 		item.ID = ""
+		if files.version == 1 {
+			item.Icon = nil
+		}
 		if err := files.add(item); err != nil {
 			return err
 		}
@@ -75,6 +85,7 @@ func (s Store) export(ctx context.Context, user auth.User, files *exportWriter) 
 // Providers precede shortcuts in every snapshot. Encode one record at a time
 // so neither a single download nor a split file needs the whole directory.
 type exportWriter struct {
+	version        int
 	format         string
 	parts          bool
 	emit           func([]byte) error
@@ -131,10 +142,11 @@ func (w *exportWriter) add(item any) error {
 }
 
 func (w *exportWriter) start() {
+	version := strconv.Itoa(w.version)
 	if w.format == "yaml" {
-		w.buf = append(w.buf, "version: 1\nproviders:\n"...)
+		w.buf = append(w.buf, "version: "+version+"\nproviders:\n"...)
 	} else {
-		w.buf = append(w.buf, `{"version":1,"providers":[`...)
+		w.buf = append(w.buf, `{"version":`+version+`,"providers":[`...)
 	}
 }
 
@@ -191,8 +203,8 @@ func readImport(user auth.User, data string) (Export, error) {
 	if len(data) > MaxImportBytes {
 		return payload, &Problem{413, "Split the import into requests of at most 1 MiB each."}
 	}
-	if !decodeExport(data, &payload) || payload.Version != 1 {
-		return payload, invalid("Expected one Waystone JSON or YAML export with version 1.")
+	if !decodeExport(data, &payload) || (payload.Version != 1 && payload.Version != 2) {
+		return payload, invalid("Expected one Waystone JSON or YAML export with version 1 or 2.")
 	}
 	if !user.Admin && len(payload.Providers) > 0 {
 		return payload, forbidden
@@ -200,9 +212,19 @@ func readImport(user auth.User, data string) (Export, error) {
 	if len(payload.Providers)+len(payload.Shortcuts) > maxImportEntries {
 		return payload, invalid("Import up to 10,000 entries at a time.")
 	}
+	if payload.Version == 1 {
+		for _, item := range payload.Shortcuts {
+			if item.Icon != nil {
+				return payload, invalid("Icon fields require version 2.")
+			}
+		}
+	}
 	seen := make(map[string]bool, len(payload.Providers))
 	for i := range payload.Providers {
 		p := &payload.Providers[i]
+		if payload.Version == 1 && p.Icon != nil {
+			return payload, invalid("Icon fields require version 2.")
+		}
 		if err := p.validate(); err != nil {
 			return payload, err
 		}
@@ -228,7 +250,7 @@ func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts,
 		for _, p := range payload.Providers {
 			id := ""
 			if p.Key == "go" {
-				reuse, err := s.reuseDefault(ctx, tx, p)
+				reuse, err := s.reuseDefault(ctx, tx, p, payload.Version)
 				if err != nil {
 					return err
 				}
@@ -256,10 +278,11 @@ func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts,
 	return counts, err
 }
 
-func (s Store) reuseDefault(ctx context.Context, tx *sql.Tx, p Provider) (bool, error) {
+func (s Store) reuseDefault(ctx context.Context, tx *sql.Tx, p Provider, version int) (bool, error) {
 	var original, same bool
-	err := tx.QueryRowContext(ctx, `SELECT name='Waystone' AND template='' AND enabled AND NOT import_locked AND uses=0,
- name=$1 AND template=$2 AND enabled=$3 FROM providers WHERE id='go'`, p.Name, p.Template, p.Enabled).Scan(&original, &same)
+	err := tx.QueryRowContext(ctx, `SELECT name='Waystone' AND template='' AND enabled AND icon='' AND NOT import_locked AND uses=0,
+ name=$1 AND template=$2 AND enabled=$3 AND ($4 OR icon=COALESCE($5,'')) FROM providers WHERE id='go'`,
+		p.Name, p.Template, p.Enabled, version == 1, p.Icon).Scan(&original, &same)
 	s.visits.mu.Lock()
 	original = original && !s.visits.defaultUsed
 	s.visits.mu.Unlock()
@@ -292,7 +315,7 @@ func (s Store) PreviewImport(ctx context.Context, user auth.User, data string) (
 	}
 	for _, p := range payload.Providers {
 		if p.Key == "go" {
-			reuse, err := s.reuseDefault(ctx, tx, p)
+			reuse, err := s.reuseDefault(ctx, tx, p, payload.Version)
 			if err != nil {
 				return counts, err
 			}

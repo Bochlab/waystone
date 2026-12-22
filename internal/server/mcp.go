@@ -31,6 +31,7 @@ type shortcutInput struct {
 	Provider string   `json:"provider" jsonschema:"Provider key e.g. go"`
 	Keyword  string   `json:"keyword"`
 	Name     string   `json:"name"`
+	Icon     *string  `json:"icon,omitempty" jsonschema:"Bundled icon ID from list_icons. Omit to keep the current icon or send an empty string for automatic matching."`
 	URL      string   `json:"url" jsonschema:"HTTP(S) URL with optional {q} or {1} through {9} parameters"`
 	Aliases  []string `json:"aliases,omitempty"`
 	Tags     []string `json:"tags,omitempty"`
@@ -53,6 +54,9 @@ func (p pageInput) size() int {
 
 func (s server) mcpHandler(version string) http.Handler {
 	srv := mcp.NewServer(&mcp.Implementation{Name: "waystone", Version: version}, nil)
+	tool(srv, "list_icons", "List bundled icon IDs with display names and aliases for shortcuts and providers.", func(context.Context, auth.User, struct{}) (any, error) {
+		return catalog.Icons(), nil
+	})
 	tool(srv, "list_shortcuts", "List a page of visible shortcuts.", func(ctx context.Context, u auth.User, in pageInput) (any, error) {
 		return s.store.ShortcutsPage(ctx, u, "", in.size(), in.Offset)
 	})
@@ -72,12 +76,12 @@ func (s server) mcpHandler(version string) http.Handler {
 		return out, err
 	})
 	for _, name := range []string{"create_shortcut", "update_shortcut"} {
-		tool(srv, name, "Write a complete shortcut. Supply id only when updating. Omitted optional fields reset.", func(ctx context.Context, u auth.User, in shortcutInput) (any, error) {
+		tool(srv, name, "Write a complete shortcut. Supply id only when updating. Omitted optional fields reset except icon.", func(ctx context.Context, u auth.User, in shortcutInput) (any, error) {
 			if (name == "create_shortcut") != (in.ID == "") {
 				return nil, &catalog.Problem{Status: 400, Message: "Supply id only for updates."}
 			}
 			return s.store.SaveShortcut(ctx, u, in.ID, catalog.Shortcut{
-				Provider: in.Provider, Keyword: in.Keyword, Name: in.Name, URL: in.URL, Aliases: in.Aliases,
+				Provider: in.Provider, Keyword: in.Keyword, Name: in.Name, Icon: in.Icon, URL: in.URL, Aliases: in.Aliases,
 				Tags: in.Tags, Category: in.Category, Personal: in.Personal, Favorite: in.Favorite,
 			})
 		})
@@ -86,13 +90,14 @@ func (s server) mcpHandler(version string) http.Handler {
 		return s.store.Providers(ctx)
 	})
 	tool(srv, "save_provider", "Admin only. Create or replace a provider. Omit id for creation.", func(ctx context.Context, u auth.User, in struct {
-		ID       string `json:"id,omitempty"`
-		Key      string `json:"key"`
-		Name     string `json:"name"`
-		Template string `json:"template" jsonschema:"Search URL containing {q}, or empty for suggestions"`
-		Enabled  bool   `json:"enabled"`
+		ID       string  `json:"id,omitempty"`
+		Key      string  `json:"key"`
+		Name     string  `json:"name"`
+		Icon     *string `json:"icon,omitempty" jsonschema:"Bundled icon ID from list_icons. Omit to keep the current icon or send an empty string for automatic matching."`
+		Template string  `json:"template" jsonschema:"Search URL containing {q}, or empty for suggestions"`
+		Enabled  bool    `json:"enabled"`
 	}) (any, error) {
-		return s.store.SaveProvider(ctx, u, in.ID, catalog.Provider{Key: in.Key, Name: in.Name, Template: in.Template, Enabled: in.Enabled})
+		return s.store.SaveProvider(ctx, u, in.ID, catalog.Provider{Key: in.Key, Name: in.Name, Icon: in.Icon, Template: in.Template, Enabled: in.Enabled})
 	})
 	tool(srv, "delete_provider", "Admin only. Remove an empty, non-default provider.", func(ctx context.Context, u auth.User, in struct {
 		ID string `json:"id"`
