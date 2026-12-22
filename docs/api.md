@@ -69,7 +69,7 @@ Send JSON with `Content-Type: application/json` on POST and PUT. Shortcut and pr
 
 ### Shortcut previews
 
-`GET /api/resolve` and MCP `resolve_shortcut` return the destination in `url` or a message and up to five visible `suggestions`. Previews never count visits.
+`GET /api/resolve` and MCP `resolve_shortcut` return the destination in `url` or a message and up to five visible `suggestions` by default. Pass `limit` from 1 to 50 to adjust the number of suggestions. Previews never count visits.
 
 For a signed-in user, a [local miss](shortcuts.md#unknown-keywords) can include `missingKeyword`. For example, `Potos holiday album` returns `"missingKeyword":"potos"` when `potos` has no active match. Use this optional field to prefill a new shortcut after the user chooses to create one. Normal validation and permissions apply when saving.
 

@@ -71,6 +71,6 @@ If you meant `potos`, choose **Add “potos” as a new shortcut**. This works e
 
 ![The add shortcut link on a phone in Modern dark with no matching keyword](assets/new-keyword.webp)
 
-Suggestions use the current provider’s keywords and aliases. Sign in to see up to five matches you can open. Your personal shortcuts take precedence over shared ones. If a suggested shortcut uses [parameters](#url-parameters), Waystone keeps the words after the misspelled keyword or asks for arguments when needed.
+Sign in to see up to 50 matches, ranked by keyword or alias in the current provider. Each row shows the command and destination host. Personal shortcuts take precedence over shared ones. If a shortcut uses [parameters](#url-parameters), Waystone keeps the words after the typo or asks for arguments when needed.
 
 Leave a provider’s **Search URL** empty to keep misses local. Setting a search URL forwards the full unmatched query, including any typos, to that site. The provider editor shows the receiving hostname before you save. That site can also receive [unavailable discovered keywords](discovery.md#check-the-result) when there is no active personal or shared match.

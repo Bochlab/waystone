@@ -413,7 +413,22 @@ bearer_token_env_var = "WAYSTONE_TOKEN"`
   await button('Sign in').click()
   await expect(page).toHaveURL(/\/s\/go\?q=unknown/)
   await expect(field('Keyword or search terms')).toHaveValue('unknown')
+  const servers = Array.from({ length: 30 }, (_, i) => ({
+    name: 'Server ' + (i + 1), keyword: 'rack-' + String(i + 1).padStart(2, '0'),
+    provider: 'go', url: 'https://server' + (i + 1) + '.example.org',
+  }))
+  const data = JSON.stringify({ version: 1, shortcuts: servers })
+  expect((await page.request.post('/api/import', { data: { data } })).ok()).toBe(true)
+  const preview = await page.request.get('/api/resolve?provider=go&q=rack-o1')
+  expect((await preview.json()).suggestions).toHaveLength(5)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/s/go?q=rack-o1')
+  const results = page.getByRole('list', { name: 'Suggested shortcuts' })
+  await expect(results.getByRole('link')).toHaveCount(30)
+  await expect(results.getByRole('link', { name: /Server 30 go rack-30/ })).toHaveAttribute('href', '/s/go?q=rack-30')
+  expect(await results.evaluate(el => el.clientWidth > 900 && el.scrollHeight === el.clientHeight)).toBe(true)
   await page.setViewportSize({ width: 320, height: 640 })
+  await checkReflow(page, 'Suggested shortcuts on a phone')
   await page.evaluate(() => localStorage.setItem('waystone.theme', 'materia'))
   const longKey = 'x'.repeat(64)
   await page.goto('/s/go?q=' + longKey)

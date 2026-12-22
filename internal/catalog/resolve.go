@@ -12,6 +12,21 @@ import (
 )
 
 func (s Store) Resolve(ctx context.Context, user auth.User, provider, input string, navigate bool) (Resolution, error) {
+	return s.resolve(ctx, user, provider, input, navigate, 5)
+}
+
+// Preview lets the results page request more than the usual five suggestions.
+func (s Store) Preview(ctx context.Context, user auth.User, provider, input string, limit *int) (Resolution, error) {
+	if limit == nil {
+		return s.Resolve(ctx, user, provider, input, false)
+	}
+	if *limit < 1 || *limit > 50 {
+		return Resolution{}, invalid("Use a suggestion limit of 1–50.")
+	}
+	return s.resolve(ctx, user, provider, input, false, *limit)
+}
+
+func (s Store) resolve(ctx context.Context, user auth.User, provider, input string, navigate bool, limit int) (Resolution, error) {
 	result := Resolution{Suggestions: []Shortcut{}}
 	provider = key(provider)
 	input = strings.TrimSpace(input)
@@ -55,7 +70,7 @@ func (s Store) Resolve(ctx context.Context, user auth.User, provider, input stri
 	if result.URL == "" {
 		// The browser fetches suggestions through /api/resolve after loading a miss.
 		if !navigate && user.ID != "" && len(keyword) <= 64 {
-			result.Suggestions, err = s.suggestions(ctx, user, provider, keyword)
+			result.Suggestions, err = s.suggestions(ctx, user, provider, keyword, limit)
 			return result, err
 		}
 		return result, nil
@@ -66,7 +81,7 @@ func (s Store) Resolve(ctx context.Context, user auth.User, provider, input stri
 	return result, nil
 }
 
-func (s Store) suggestions(ctx context.Context, user auth.User, provider, q string) ([]Shortcut, error) {
+func (s Store) suggestions(ctx context.Context, user auth.User, provider, q string, size int) ([]Shortcut, error) {
 	threshold := max(2, len(q)/3)
 	// Skip impossible edit distances before sorting and decoding full rows.
 	// Long prefixes and aliases still qualify. Exclude shadowed destinations.
@@ -84,7 +99,6 @@ func (s Store) suggestions(ctx context.Context, user auth.User, provider, q stri
 		item     Shortcut
 		distance int
 	}
-	const size = 5
 	ranked := make([]candidate, 0, size+1)
 	for rows.Next() {
 		item, err := scanShortcut(rows)
@@ -102,7 +116,7 @@ func (s Store) suggestions(ctx context.Context, user auth.User, provider, q stri
 		if score > threshold {
 			continue
 		}
-		// Rows arrive in tie-break order. Keep only the five closest matches.
+		// Rows arrive in tie-break order. Keep only the closest matches.
 		pos := len(ranked)
 		for pos > 0 && ranked[pos-1].distance > score {
 			pos--
