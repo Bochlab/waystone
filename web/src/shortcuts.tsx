@@ -24,19 +24,22 @@ function ShortcutEditor({ shortcut, catalog, close, favorite, created }: {
   const [provider, setProvider] = useState(shortcut.provider)
   const [keyword, setKeyword] = useState(shortcut.keyword)
   const [aliases, setAliases] = useState(item?.aliases.join(', ') ?? '')
+  const [keep, setKeep] = useState(true)
   const [url, setUrl] = useState(item?.url ?? '')
   const [personal, setPersonal] = useState(item?.personal ?? !catalog.admin)
   const shared = personal && catalog.shortcuts.some(s => !s.personal && !s.stale && s.provider === provider && s.id !== item?.id &&
     (s.keyword === keyword || s.aliases.includes(keyword)))
   const previous = item && item.provider === provider && keyword && keyword !== item.keyword ? item.keyword : ''
-  const aliasList = commaList(aliases.toLowerCase())
+  const aliasList = commaList(aliases.toLowerCase()).filter(alias => !previous || alias !== keyword)
+  const offerAlias = previous && !aliasList.includes(previous)
+  if (offerAlias && keep) aliasList.push(previous)
   const lineTags = item?.tags.some(tag => tag.includes(','))
   const path = item ? 'shortcuts/' + item.id : 'shortcuts'
   return <Dialog title={item ? 'Edit shortcut' : 'New shortcut'} close={close}>
     <Form onSave={async data => {
       const saved = await api<Shortcut>(path, item ? 'PUT' : 'POST', {
         editVersion: item?.editVersion, provider, keyword, name: String(data.get('name')).trim(), url: url.trim(),
-        aliases: previous ? [...aliasList.filter(a => a !== keyword), ...(data.has('keep') ? [previous] : [])] : aliasList,
+        aliases: aliasList,
         icon: data.get('icon'),
         category: String(data.get('category')).trim(),
         tags: String(data.get('tags')).split(lineTags ? '\n' : ',').map(t => t.trim()).filter(Boolean),
@@ -58,7 +61,7 @@ function ShortcutEditor({ shortcut, catalog, close, favorite, created }: {
             title="Start with a letter or number. Use lowercase letters, numbers, dots, underscores or hyphens." />
         </label>
       </div>
-      <NameField item={{ name: item?.name ?? '', icon: item?.icon, keyword, url, aliases: commaList(aliases) }} placeholder="Immich" />
+      <NameField item={{ name: item?.name ?? '', icon: item?.icon, keyword, url, aliases: aliasList }} placeholder="Immich" />
       <div>
         <label>Destination URL
           <input type="url" name="url" required pattern="https?://.+" maxLength={4096} autoCapitalize="none" spellCheck={false}
@@ -71,8 +74,8 @@ function ShortcutEditor({ shortcut, catalog, close, favorite, created }: {
         </details>
       </div>
       <label>Aliases<input name="aliases" value={aliases} onChange={e => setAliases(e.target.value)} placeholder="pics, gallery" autoCapitalize="none" /></label>
-      {previous && !aliasList.includes(previous) && <label className="choice">
-        <input type="checkbox" name="keep" defaultChecked />
+      {offerAlias && <label className="choice">
+        <input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)} />
         <span>Keep {previous} as an alias
           {catalog.providers.find(p => p.key === provider)?.template &&
             <small>Without this alias, an unmatched {provider} {previous} command and its arguments go to the provider’s external search URL.</small>}
