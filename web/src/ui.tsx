@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { AlertTriangle, Check, Copy, X } from 'lucide-react'
+import { copyText } from './clipboard.js'
 
 // shadcn/ui button adapted for native controls and Waystone's two themes.
 export function Button({ variant = 'default', type = 'button', className = '', ...props }:
@@ -101,10 +102,9 @@ export function useCopy() {
     return () => clearTimeout(timer)
   }, [status])
   async function copy(value: string, select: () => void) {
-    try {
-      await navigator.clipboard.writeText(value)
+    if (await copyText(value)) {
       setStatus('Copied')
-    } catch {
+    } else {
       select()
       setStatus('Use your device’s copy command.')
     }

@@ -43,6 +43,15 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
   await expect(page.getByRole('textbox', { name: 'Quick launch' })).toBeFocused()
   await go('Browser setup')
   await expect(field('URL')).toHaveValue(baseURL + '/s/go?q=%s')
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL })
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
+  // Browsers omit the Clipboard API on plain HTTP outside localhost.
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }) })
+  await button('Copy URL').click()
+  await expect(button('Copy URL')).toBeFocused()
+  await expect(page.getByRole('status').filter({ hasText: 'Copied' })).toBeAttached()
+  await page.evaluate(() => Reflect.deleteProperty(navigator, 'clipboard'))
+  expect(await clipboard()).toBe(baseURL + '/s/go?q=%s')
   const walkthrough = page.getByRole('link', { name: /Walkthrough with screenshots/ })
   const labels = page.locator('.browser-grid .inset .copy-field label')
   await button('Chrome & Chromium').click()
@@ -185,18 +194,14 @@ url = "${baseURL}/mcp"
 bearer_token_env_var = "WAYSTONE_TOKEN"`
   await expect(snippet).toHaveText(codex, { useInnerText: true })
   await expect(snippet.locator('span').first()).toBeVisible()
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
-      writeText: async (text: string) => { document.body.dataset.copied = text },
-    } })
-  })
   for (const name of ['Codex', 'Claude Code', 'Copilot']) {
     await button(name).click()
     await button('Copy configuration').click()
-    const copied = await page.locator('body').getAttribute('data-copied')
+    await expect(button('Copy configuration')).toHaveText('Copied')
+    const copied = await clipboard()
     expect(copied).toBe(await snippet.textContent())
     if (name === 'Codex') expect(copied).toBe(codex)
-    else expect(JSON.parse(copied!).mcpServers.waystone).toMatchObject({
+    else expect(JSON.parse(copied).mcpServers.waystone).toMatchObject({
       type: 'http', url: baseURL + '/mcp', headers: { Authorization: 'Bearer ${WAYSTONE_TOKEN}' },
     })
   }
@@ -206,11 +211,12 @@ bearer_token_env_var = "WAYSTONE_TOKEN"`
   await expect(example).toContainText('q=photos')
   await button('Create link').click()
   await button('Copy Create personal shortcut').click()
-  const command = await page.locator('body').getAttribute('data-copied')
+  await expect(button('Copy Create personal shortcut')).toHaveText('Copied')
+  const command = await clipboard()
   expect(command).toBe(await example.textContent())
   expect(command).toContain('Bearer $WAYSTONE_TOKEN')
   expect(command).not.toContain('ws_')
-  expect(JSON.parse(command!.split("--json '")[1].split("'")[0])).toMatchObject({ provider: 'go', personal: true })
+  expect(JSON.parse(command.split("--json '")[1].split("'")[0])).toMatchObject({ provider: 'go', personal: true })
   await go('Authentication')
   await expect(button('Suspend owner')).toHaveCount(0)
   await button('Add user').click()
@@ -250,15 +256,13 @@ bearer_token_env_var = "WAYSTONE_TOKEN"`
     await expect(summary).toHaveValue(/Database SQLite \(ready\)/)
     const text = await summary.inputValue()
     expect(text).not.toMatch(/ws_|http|owner|reader|127\.0\.0\.1/)
-    await page.evaluate(() => {
-      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
-        writeText: async (value: string) => { document.body.dataset.copied = value },
-      } })
-    })
     const copy = button('Copy Diagnostics summary')
     await copy.click()
-    await expect(page.locator('body')).toHaveAttribute('data-copied', text)
-    await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: undefined }) })
+    await expect.poll(clipboard).toBe(text)
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined })
+      document.execCommand = () => false
+    })
     await copy.click()
     await expect(page.getByText('Use your device’s copy command.')).toBeVisible()
     await expect(summary).toBeFocused()

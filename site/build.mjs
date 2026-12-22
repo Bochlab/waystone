@@ -82,7 +82,7 @@ rmSync(out, { recursive: true, force: true })
 mkdirSync(out + '/files', { recursive: true })
 for (const file of [
   'style.css', 'common.js', 'demo.js', 'docs.js', 'docs.css', 'bochlab.webp',
-  '../web/public/waystone.svg', '../web/src/scenery.webp',
+  '../web/public/waystone.svg', '../web/src/scenery.webp', '../web/src/clipboard.js',
   ...Object.keys(browserShots).map(name => `../docs/assets/${name}`),
   ...['banner', 'browser', 'dashboard', 'discovery', 'modern', 'providers', 'proxmox', 'shortcut', 'token'].map(name => `../docs/assets/${name}.webp`),
 ]) copyFileSync(file, out + '/' + basename(file))
@@ -225,7 +225,7 @@ for (const [index, [key, label]] of guides.entries()) {
       code({ text, lang = 'text' }) {
         if (lang === 'mermaid') return diagram(text, root)
         const glyph = lang === 'sh' || lang === 'powershell' ? 'terminal' : 'file-code'
-        return `<div class="code"><div><span>${icon(glyph)}${escape(languages[lang] || lang)}</span><button data-copy>Copy</button></div><pre><code>${highlight(text, lang)}</code></pre></div>`
+        return `<div class="code"><div><span>${icon(glyph)}${escape(languages[lang] || lang)}</span><button data-copy aria-live="polite">Copy</button></div><pre><code>${highlight(text, lang)}</code></pre></div>`
       },
       link({ href, tokens }) {
         const dest = link(href, root)
