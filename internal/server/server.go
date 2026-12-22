@@ -113,10 +113,7 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	r.Put("/api/shortcuts/{id}/favorite", s.private(s.favorite))
 	r.Get("/api/export", s.private(s.export))
 	// A distinct path prevents older servers from ignoring the selection and sending shared data.
-	r.Get("/api/export/personal", s.private(func(w http.ResponseWriter, r *http.Request, user auth.User) {
-		user.Admin = false
-		s.export(w, r, user)
-	}))
+	r.Get("/api/export/personal", s.private(s.export))
 	r.Post("/api/import", s.private(s.importData))
 	r.Post("/api/import/preview", s.private(s.importData))
 	if cfg.Metrics {
@@ -394,7 +391,8 @@ func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
 		}
 	}
 	started := false
-	err := s.store.WriteExport(r.Context(), user, format, version, parts, func(data []byte) error {
+	options := catalog.ExportOptions{Format: format, Version: version, Parts: parts, PersonalOnly: r.URL.Path == "/api/export/personal"}
+	err := s.store.WriteExport(r.Context(), user, options, func(data []byte) error {
 		if parts {
 			separator := "["
 			if started {

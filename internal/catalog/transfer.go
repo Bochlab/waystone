@@ -28,27 +28,34 @@ type Counts struct {
 	Shortcuts int `json:"shortcuts"`
 }
 
+type ExportOptions struct {
+	Format       string
+	Version      int
+	Parts        bool
+	PersonalOnly bool
+}
+
 // WriteExport emits a single file in chunks, or one JSON string per
 // importable file. The callback must consume the bytes before returning.
-func (s Store) WriteExport(ctx context.Context, user auth.User, format string, version int, parts bool, emit func([]byte) error) error {
-	if version != 1 && version != 2 {
+func (s Store) WriteExport(ctx context.Context, user auth.User, options ExportOptions, emit func([]byte) error) error {
+	if options.Version != 1 && options.Version != 2 {
 		return invalid("Choose export version 1 or 2.")
 	}
-	files := exportWriter{format: format, version: version, parts: parts, emit: emit}
-	if err := s.export(ctx, user, &files); err != nil {
+	files := exportWriter{format: options.Format, version: options.Version, parts: options.Parts, emit: emit}
+	if err := s.export(ctx, user.ID, user.Admin && !options.PersonalOnly, &files); err != nil {
 		return err
 	}
 	return files.finish()
 }
 
-func (s Store) export(ctx context.Context, user auth.User, files *exportWriter) error {
+func (s Store) export(ctx context.Context, account string, includeShared bool, files *exportWriter) error {
 	// A concurrent rename must not split providers and shortcuts across revisions.
 	tx, err := s.DB.Read.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if user.Admin {
+	if includeShared {
 		err = eachProvider(ctx, tx, func(p Provider) error {
 			p.ID, p.EditVersion = "", nil
 			if files.version == 1 {
@@ -61,7 +68,7 @@ func (s Store) export(ctx context.Context, user auth.User, files *exportWriter) 
 		}
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT "+shortcutColumns+` FROM shortcuts s
- WHERE s.source='' AND (s.owner=$1 OR (s.owner IS NULL AND $2))`+shortcutOrder, user.ID, user.Admin)
+ WHERE s.source='' AND (s.owner=$1 OR (s.owner IS NULL AND $2))`+shortcutOrder, account, includeShared)
 	if err != nil {
 		return err
 	}

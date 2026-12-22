@@ -145,7 +145,7 @@ shortcuts:
 
 func (s Store) Export(ctx context.Context, user auth.User) (Export, error) {
 	var buf bytes.Buffer
-	err := s.WriteExport(ctx, user, "json", 2, false, func(raw []byte) error {
+	err := s.WriteExport(ctx, user, ExportOptions{Format: "json", Version: 2}, func(raw []byte) error {
 		_, err := buf.Write(raw)
 		return err
 	})
@@ -179,7 +179,7 @@ func TestStreamingExport(t *testing.T) {
 	s := testStore(t, false)
 	ctx := t.Context()
 	var files int
-	check(t, s.WriteExport(ctx, guest, "json", 1, true, func(raw []byte) error {
+	check(t, s.WriteExport(ctx, guest, ExportOptions{Format: "json", Version: 1, Parts: true}, func(raw []byte) error {
 		files++
 		if string(raw) != `"{\"version\":1,\"providers\":[],\"shortcuts\":[]}"` {
 			t.Fatal("expected an empty version 1 file")
@@ -197,7 +197,7 @@ func TestStreamingExport(t *testing.T) {
 		"https://example.org/"+strings.Repeat("x", 4050))
 	check(t, err)
 	for _, parts := range []bool{false, true} {
-		err = s.WriteExport(ctx, admin, "json", 1, parts, func(raw []byte) error {
+		err = s.WriteExport(ctx, admin, ExportOptions{Format: "json", Version: 1, Parts: parts}, func(raw []byte) error {
 			if len(raw)+len(`{"data":}`) > MaxImportBytes {
 				t.Fatal("oversized first chunk")
 			}
@@ -214,7 +214,7 @@ func TestStreamingExport(t *testing.T) {
 	for _, format := range []string{"json", "yaml"} {
 		var file bytes.Buffer
 		chunks := 0
-		check(t, s.WriteExport(ctx, admin, format, 1, false, func(raw []byte) error {
+		check(t, s.WriteExport(ctx, admin, ExportOptions{Format: format, Version: 1}, func(raw []byte) error {
 			chunks++
 			_, err := file.Write(raw)
 			return err
@@ -365,7 +365,7 @@ func TestIconTransfers(t *testing.T) {
 			for _, format := range []string{"json", "yaml"} {
 				for _, version := range []int{1, 2} {
 					var file bytes.Buffer
-					check(t, s.WriteExport(ctx, admin, format, version, false, func(raw []byte) error {
+					check(t, s.WriteExport(ctx, admin, ExportOptions{Format: format, Version: version}, func(raw []byte) error {
 						_, err := file.Write(raw)
 						return err
 					}))
