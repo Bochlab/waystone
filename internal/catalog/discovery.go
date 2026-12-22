@@ -35,7 +35,8 @@ func (r *DiscoveryReport) skip(identifier, reason string) {
 	if len(r.Details) == 20 {
 		return
 	}
-	if len(identifier) > 128 || !resourceName.MatchString(identifier) {
+	// Leave room for a route's kind, namespace and full resource name.
+	if len(identifier) > 512 || !resourceName.MatchString(identifier) {
 		identifier = "Unknown resource"
 	}
 	r.Details = append(r.Details, SkippedEntry{identifier, reason})

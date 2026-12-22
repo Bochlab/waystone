@@ -217,11 +217,16 @@ func TestSkippedReport(t *testing.T) {
 			Shortcut: Shortcut{Name: "private name", Keyword: "bad keyword", URL: "https://hidden.example.org"}}
 	}
 	items[0].Identifier = "https://hidden.example.org"
+	items[2].Identifier = "ingresses/" + strings.Repeat("a", 63) + "/" + strings.Repeat("b", 253)
+	items[3].Identifier = strings.Repeat("x", 513)
 	_, report := discoverySnapshot(items)
 	data, err := json.Marshal(report)
 	check(t, err)
 	if report.Skipped != 25 || len(report.Details) != 20 || report.Details[1] != (SkippedEntry{"container-1", "Invalid keyword"}) {
 		t.Fatal(report)
+	}
+	if report.Details[2].Identifier != items[2].Identifier || report.Details[3].Identifier != "Unknown resource" {
+		t.Fatal("incorrect resource name bounds", report)
 	}
 	for _, raw := range []string{"hidden", "private", "label-", "bad keyword"} {
 		if strings.Contains(string(data), raw) {
