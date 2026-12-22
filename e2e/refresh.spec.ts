@@ -360,6 +360,7 @@ test('a new provider invalidates an explicit preview but a visit does not', asyn
   await page.route('**/api/usage', route => route.fulfill({ json: { shortcuts: { photos: 1 }, providers: { lab: 1 } } }))
   await page.goto('/#dashboard')
   const command = page.getByRole('textbox', { name: 'Quick launch' })
+  const launch = page.getByRole('button', { name: 'Launch', exact: true })
   const preview = page.getByRole('button', { name: 'Preview' })
   const status = page.locator('.hero').getByRole('status')
   await command.fill('home photos')
@@ -377,14 +378,27 @@ test('a new provider invalidates an explicit preview but a visit does not', asyn
   await expect(status).not.toContainText('This stays in Waystone')
   await expect(status).toContainText('The directory changed')
   await expect(preview).toBeDisabled()
+  await expect(launch).toBeDisabled()
+  await command.press('Enter')
+  await expect(command).toHaveValue('home photos')
   state.unavailable = false
   await returnToTab(page)
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(status).toContainText('Preview again')
   await expect(preview).toBeEnabled()
+  await expect(launch).toBeEnabled()
   expect(requests).toBe(1)
   await preview.press('Enter')
   await expect(status).toContainText('home/photos')
+
+  // A saved edit also invalidates the preview if the first session check fails.
+  await page.route('**/api/shortcuts/photos', route => route.fulfill({ json: { id: 'photos' } }))
+  await page.route('**/api/session', route => route.fulfill({ status: 503, json: { error: 'Session offline' } }), { times: 1 })
+  await page.getByRole('button', { name: 'Edit Photos' }).click()
+  await page.getByLabel('Destination URL').fill('https://changed.example.org/')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('alert')).toContainText('Session offline')
+  await expect(status).toContainText('The directory changed')
 })
 
 test('visits refresh rankings and filters, while edits and account switches invalidate counts', async ({ page }) => {

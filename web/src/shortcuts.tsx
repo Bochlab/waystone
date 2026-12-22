@@ -202,7 +202,7 @@ function Launcher({ catalog }: { catalog: Catalog }) {
     <h2>Quick launch</h2>
     <form className="launcher" role="search" onSubmit={event => {
       event.preventDefault()
-      if (!input.current?.value.trim()) return
+      if (catalog.stale || !input.current?.value.trim()) return
       const query = parseCommand(input.current.value, catalog.providers)
       if ((event.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'preview') setPreview({ query, revision: catalog.revision })
       else location.assign(searchPath(query.provider, query.q))
@@ -211,7 +211,7 @@ function Launcher({ catalog }: { catalog: Catalog }) {
       <input name="q" type="text" autoComplete="off" aria-label="Quick launch" ref={input}
         placeholder="Try a shortcut" onInput={() => setPreview(undefined)} required />
       <kbd>Ctrl K</kbd>
-      <Button type="submit" aria-label="Launch"><ArrowRight /></Button>
+      <Button type="submit" aria-label="Launch" disabled={catalog.stale}><ArrowRight /></Button>
       <Button type="submit" name="preview" variant="ghost" disabled={catalog.stale}>Preview</Button>
     </form>
     <div role="status" aria-atomic="false" className="max-w-full empty:sr-only">
