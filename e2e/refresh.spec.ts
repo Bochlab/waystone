@@ -224,6 +224,26 @@ test('keyboard navigation, reduced motion and reflow at phone and desktop widths
   await checkReflow(page, 'Phone dashboard')
 })
 
+test('desktop navigation stays in place as the directory scrolls', async ({ page }) => {
+  await directory(page, 'same')
+  const sidebar = page.getByRole('complementary')
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  const left = await sidebar.evaluate(el => el.getBoundingClientRect().left)
+  await sidebar.getByRole('link', { name: 'Providers' }).click()
+  await page.getByRole('button', { name: /^All \(/ }).click()
+  expect(await sidebar.evaluate(el => el.getBoundingClientRect().left)).toBe(left)
+  await page.setViewportSize({ width: 1280, height: 630 })
+  expect(await sidebar.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
+  const top = await sidebar.evaluate(el => el.getBoundingClientRect().top)
+  await sidebar.hover()
+  await page.mouse.wheel(0, 320)
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0)
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  expect(await sidebar.evaluate(el => el.getBoundingClientRect().top)).toBe(top)
+  await expect(sidebar.getByRole('link', { name: 'Waystone' })).toBeInViewport()
+  await expect(sidebar.getByRole('button', { name: 'Sign out' })).toBeInViewport()
+})
+
 test('provider categories fit at 200% text size', async ({ page }) => {
   await directory(page, 'same')
   await page.setViewportSize({ width: 540, height: 800 })
