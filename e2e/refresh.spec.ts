@@ -246,11 +246,12 @@ test('desktop navigation stays in place as the directory scrolls', async ({ page
   await expect(sidebar.getByRole('button', { name: 'Sign out' })).toBeInViewport()
 })
 
-test('provider categories fit at 200% text size', async ({ page }) => {
-  await directory(page, 'same')
-  await page.setViewportSize({ width: 540, height: 800 })
+test('navigation and provider categories fit at 200% text size', async ({ page }) => {
+  const state = await directory(page, 'same')
+  state.user = { ...admin, username: 'w'.repeat(32) }
   await page.goto('/#providers')
   for (const theme of ['materia', 'light', 'dark']) {
+    await page.setViewportSize({ width: 540, height: 800 })
     await page.evaluate(value => localStorage.setItem('waystone.theme', value), theme)
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
@@ -264,6 +265,11 @@ test('provider categories fit at 200% text size', async ({ page }) => {
       buttons.filter(b => b.scrollWidth > b.clientWidth).map(b => b.textContent))
     expect.soft(clipped, theme).toEqual([])
     await checkReflow(page, theme + ' provider templates')
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const sidebar = page.getByRole('complementary')
+    expect(await sidebar.evaluate(el => el.scrollWidth - el.clientWidth), theme).toBeLessThanOrEqual(1)
+    await expect(sidebar.getByRole('button', { name: 'Sound effects' })).toBeInViewport()
+    await checkReflow(page, theme + ' desktop navigation')
   }
 })
 
