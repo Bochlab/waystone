@@ -72,6 +72,12 @@ const providers = {
 const removeProvider = {
   title: 'Delete provider', description: 'Remove an empty provider. Move its shortcuts first. The default go provider cannot be deleted.', admin: true,
 }
+const download = {
+  method: 'GET', query: { version: 2 },
+  fields: { version: ['integer', 'Use 2 to keep icon choices. Defaults to version 1.'], format: ['string', 'json (default) or yaml.'],
+    parts: ['boolean', 'Use true to receive an ordered JSON array of file strings. Wait for all parts.'] },
+  result: 'One file or a complete set of parts. Keep exports private.', response: transfer,
+}
 const file = {
   fields: { data: ['string', 'Complete JSON or YAML file as text. The encoded request must fit in 1 MiB.'] },
   required: ['data'], body: { data: JSON.stringify(transfer) }, response: { providers: 0, shortcuts: 1 },
@@ -111,11 +117,10 @@ export const rest = {
     { ...removeProvider, method: 'DELETE', path: '/api/providers/{id}', result: 'Provider removed. No response body.' },
   ],
   'Import and export': [
-    { title: 'Export directory', method: 'GET', path: '/api/export', query: { version: 2 },
-      description: 'Download your personal links. Administrators also receive providers and shared shortcuts. Discovered links stay with their source.',
-      fields: { version: ['integer', 'Use 2 to keep icon choices. Defaults to version 1.'], format: ['string', 'json (default) or yaml.'],
-        parts: ['boolean', 'Use true to receive an ordered JSON array of file strings. Wait for all parts.'] },
-      result: 'One file or a complete set of parts. Keep exports private.', response: transfer },
+    { ...download, title: 'Export directory', path: '/api/export',
+      description: 'Download your personal links. Administrators also receive providers and shared shortcuts. Discovered links stay with their source.' },
+    { ...download, title: 'Export personal shortcuts', path: '/api/export/personal',
+      description: 'Download only your personal shortcuts, even as an administrator. Create target providers before importing.' },
     { ...file, title: 'Preview import', method: 'POST', path: '/api/import/preview',
       description: 'Check one file without saving it. Always use this dedicated path for previews.',
       result: 'Counts of providers and shortcuts or the first conflict.' },

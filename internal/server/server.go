@@ -112,6 +112,11 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	r.Delete("/api/shortcuts/{id}", s.private(s.shortcuts))
 	r.Put("/api/shortcuts/{id}/favorite", s.private(s.favorite))
 	r.Get("/api/export", s.private(s.export))
+	// A distinct path prevents older servers from ignoring the selection and sending shared data.
+	r.Get("/api/export/personal", s.private(func(w http.ResponseWriter, r *http.Request, user auth.User) {
+		user.Admin = false
+		s.export(w, r, user)
+	}))
 	r.Post("/api/import", s.private(s.importData))
 	r.Post("/api/import/preview", s.private(s.importData))
 	if cfg.Metrics {

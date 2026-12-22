@@ -235,6 +235,8 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
   await expect(button('Edit Immich')).toHaveCount(0)
   await expect(button('New shortcut')).toBeFocused()
   await go('Import & export')
+  const personalOnly = page.getByRole('checkbox', { name: /Only my personal shortcuts/ })
+  await expect(personalOnly).not.toBeChecked()
   await page.getByText('Example import files').click()
   for (const format of ['YAML', 'JSON']) {
     await button(format).click()
@@ -243,6 +245,14 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
     expect(await result.json()).toEqual({ providers: 0, shortcuts: 1 })
     const [link] = await (await page.request.get('/api/shortcuts?q=bookmark')).json()
     expect(link).toMatchObject({ provider: 'go', keyword: 'bookmark', personal: true })
+    if (format === 'JSON') {
+      await personalOnly.check()
+      const download = page.waitForEvent('download')
+      await button('Export JSON').click()
+      const file = JSON.parse(await readFile(await (await download).path(), 'utf8'))
+      expect(file).toMatchObject({ version: 2, providers: [], shortcuts: [{ keyword: 'bookmark', personal: true }] })
+      await personalOnly.uncheck()
+    }
     expect((await page.request.delete('/api/shortcuts/' + link.id)).status()).toBe(204)
   }
   const legacy = page.getByLabel(/Legacy version 1/)
@@ -263,8 +273,10 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
   expect(received).toEqual([])
   await button('waystone-001.yaml').click()
   await expect.poll(() => received).toEqual(['waystone-001.yaml'])
-  await legacy.check()
+  await personalOnly.check()
   await expect(button('waystone-001.yaml')).toHaveCount(0)
+  await personalOnly.uncheck()
+  await legacy.check()
   await page.route('**/api/export?version=1&parts=true&format=yaml', route => route.fulfill({ json: ['version: 1', 'version: 1'] }))
   await button('Export YAML').click()
   await expect(button('waystone-002.yaml')).toBeVisible()

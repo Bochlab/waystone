@@ -64,6 +64,10 @@ Look up names and aliases with [GET /api/icons](https://waystone.bochlab.dev/api
 - Omit `icon` on create for [automatic matching](shortcuts.md#choose-an-icon). Lists omit the field for automatic entries.
 - Omit it on update to preserve the current selection. Send `"icon":""` to reset. Discovered shortcuts always use automatic matching.
 
+### Personal exports
+
+`GET /api/export/personal?version=2&format=yaml&parts=true` exports only your own personal entries, even as an administrator. It accepts the same versions, formats and part limits as `GET /api/export`. Install the providers on the target before importing. Older servers that lack this path return an error. See [changing engines](backup.md#upgrades-and-changing-engines).
+
 ### Limits and pagination
 
 - **Lists and searches** return up to 500 shortcuts by default. Use `limit` from 1 to 500 and a non-negative `offset`. For example, `/api/shortcuts?limit=100&offset=100` returns page two. Stop when a page is shorter than `limit`.

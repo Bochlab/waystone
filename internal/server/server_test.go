@@ -103,6 +103,7 @@ func exercise(t *testing.T, dsn string) {
 	if get("/assets/app.js", 200) != "app" {
 		t.Fatal("missing frontend asset")
 	}
+	get("/api/export/personal", 401)
 	get("/api/usage", 401)
 	get("/api/icons", 401)
 	get("/api/discovery", 401)
@@ -289,6 +290,28 @@ func exercise(t *testing.T, dsn string) {
 	}
 	memberJar := client.Jar
 	client.Jar = ownerJar
+	for _, format := range []string{"json", "yaml"} {
+		for _, version := range []string{"1", "2"} {
+			var parts []string
+			raw := get("/api/export/personal?parts=true&format="+format+"&version="+version, 200)
+			if json.Unmarshal([]byte(raw), &parts) != nil || len(parts) != 1 || !strings.Contains(parts[0], "lab.local") ||
+				strings.Contains(raw, "storage.local") || strings.Contains(raw, private.URL) || strings.Contains(raw, "editVersion") {
+				t.Fatal("wrong personal export")
+			}
+			// Import into another account under an existing provider.
+			counts, err := store.Import(t.Context(), reader, parts[0])
+			if err != nil || counts != (catalog.Counts{Shortcuts: 1}) {
+				t.Fatal(counts, err)
+			}
+			links, err := store.ShortcutsPage(t.Context(), reader, "lab.local", 2, 0)
+			if err != nil || len(links) != 1 || !links[0].Personal || links[0].Uses != 0 {
+				t.Fatal(links, err)
+			}
+			if err = store.DeleteShortcut(t.Context(), reader, links[0].ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	adminToken := checkReadOnly("storage.local", private.URL)
 	var tokens []struct {
 		ID       string
