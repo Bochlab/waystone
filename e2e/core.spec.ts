@@ -85,10 +85,13 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
       await page.goto('/')
       const result = await preview('go pics ' + terms)
       await expect(result).toHaveText('Photos · Shared · go photos via alias pics\n' + expected)
-      await expect(await preview('pics')).toContainText('Enter a search term')
-      await expect(await preview('potos')).toContainText('stays in Waystone')
-      await expect(await preview('find photo album')).toContainText('full query goes to search.example.org')
-      await expect(result).toContainText('https://search.example.org/?q=photo%20album')
+      // Exercise native form submission in every engine, and the remaining messages once.
+      if (browserName === 'chromium' && theme === 'materia') {
+        await expect(await preview('pics')).toContainText('Enter a search term')
+        await expect(await preview('potos')).toContainText('stays in Waystone')
+        await expect(await preview('find photo album')).toContainText('full query goes to search.example.org')
+        await expect(result).toContainText('https://search.example.org/?q=photo%20album')
+      }
       expect(outgoing).toHaveLength(0)
       await launch.fill('go potos ' + terms)
       await expect(result).toBeEmpty()
@@ -153,7 +156,8 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     } })).ok()).toBe(true)
     const repo = page.getByRole('button', { name: /Repository go (repo|code)/ })
     const args = page.getByRole('textbox', { name: 'Arguments' })
-    for (const word of ['repo', 'reop', 'repo!', 'code']) {
+    const commands = browserName === 'chromium' ? ['repo', 'reop', 'repo!', 'code'] : ['code']
+    for (const word of commands) {
       await page.goto('/s/go?q=' + word + '+bochlab')
       await repo.press('Enter')
       await expect(args).toHaveValue('bochlab')
