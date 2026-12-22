@@ -45,11 +45,14 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
   await expect(field('URL')).toHaveValue(baseURL + '/s/go?q=%s')
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL })
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
+  // Screen readers need the live region before its text changes.
+  const urlStatus = page.locator('.copy-field').filter({ has: button('Copy URL') }).getByRole('status')
+  await expect(urlStatus).toHaveText('')
   // Browsers omit the Clipboard API on plain HTTP outside localhost.
   await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }) })
   await button('Copy URL').click()
   await expect(button('Copy URL')).toBeFocused()
-  await expect(page.getByRole('status').filter({ hasText: 'Copied' })).toBeAttached()
+  await expect(urlStatus).toHaveText('Copied')
   await page.evaluate(() => Reflect.deleteProperty(navigator, 'clipboard'))
   expect(await clipboard()).toBe(baseURL + '/s/go?q=%s')
   const walkthrough = page.getByRole('link', { name: /Walkthrough with screenshots/ })

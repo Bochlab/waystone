@@ -109,7 +109,9 @@ export function useCopy() {
       setStatus('Use your device’s copy command.')
     }
   }
-  return { copy, status }
+  const copied = status === 'Copied'
+  const message = <small role="status" className={!status || copied ? 'sr-only' : ''}>{status}</small>
+  return { copy, copied, message }
 }
 
 export function CopyField({ label, value, multiline = false }: {
@@ -118,7 +120,7 @@ export function CopyField({ label, value, multiline = false }: {
   multiline?: boolean
 }) {
   const id = useId()
-  const { copy, status } = useCopy()
+  const { copy, copied, message } = useCopy()
   const Control = multiline ? 'textarea' : 'input'
   function select() {
     const input = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement
@@ -130,9 +132,9 @@ export function CopyField({ label, value, multiline = false }: {
     <div className="flex gap-2 items-start">
       <Control id={id} readOnly value={value} onFocus={e => e.target.select()} />
       <Button variant="outline" onClick={() => copy(value, select)} aria-label={'Copy ' + label} title={'Copy ' + label} className="icon">
-        {status === 'Copied' ? <Check /> : <Copy />}
+        {copied ? <Check /> : <Copy />}
       </Button>
     </div>
-    <small role="status" className={status === 'Copied' ? 'sr-only' : ''}>{status}</small>
+    {message}
   </div>
 }

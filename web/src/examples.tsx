@@ -6,8 +6,7 @@ type Example = { title: string, text: string, hint?: ReactNode }
 
 function Snippet({ title, text, copyLabel }: Example & { copyLabel: string }) {
   const code = useRef<HTMLElement>(null)
-  const { copy, status } = useCopy()
-  const copied = status === 'Copied'
+  const { copy, copied, message } = useCopy()
   function select() {
     if (code.current) window.getSelection()?.selectAllChildren(code.current)
   }
@@ -25,7 +24,7 @@ function Snippet({ title, text, copyLabel }: Example & { copyLabel: string }) {
       const key = !part.startsWith('"') || parts[i + 1].startsWith(':')
       return <span key={i} className={key ? 'config-key' : 'gold'}>{part}</span>
     })}</code></pre>
-    <small role="status" className={copied ? 'sr-only' : ''}>{status}</small>
+    {message}
   </div>
 }
 

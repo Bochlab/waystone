@@ -267,7 +267,6 @@ summary { color: var(--accent); font-weight: 550; }
 label + details { margin-top: 6px; font-size: .9rem; }
 .copy-field :is(input,textarea) { font-family: ui-monospace, monospace; color: var(--ink) !important; }
 .copy-field textarea { height: 240px; resize: vertical; }
-.copy-field small:empty { display: none; }
 
 .api-grid {
   display: grid;
