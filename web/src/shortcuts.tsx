@@ -26,13 +26,16 @@ function ShortcutEditor({ shortcut, catalog, close, favorite }: {
   const [personal, setPersonal] = useState(item?.personal ?? !catalog.admin)
   const shared = personal && catalog.shortcuts.some(s => !s.personal && !s.stale && s.provider === provider && s.id !== item?.id &&
     (s.keyword === keyword || s.aliases.includes(keyword)))
+  const previous = item && item.provider === provider && keyword && keyword !== item.keyword ? item.keyword : ''
+  const aliasList = commaList(aliases.toLowerCase())
   const lineTags = item?.tags.some(tag => tag.includes(','))
   const path = item ? 'shortcuts/' + item.id : 'shortcuts'
   return <Dialog title={item ? 'Edit shortcut' : 'New shortcut'} close={close}>
     <Form onSave={async data => {
       await api(path, item ? 'PUT' : 'POST', {
         editVersion: item?.editVersion, provider, keyword, name: String(data.get('name')).trim(), url: url.trim(),
-        aliases: commaList(aliases.toLowerCase()), icon: data.get('icon'),
+        aliases: previous ? [...aliasList.filter(a => a !== keyword), ...(data.has('keep') ? [previous] : [])] : aliasList,
+        icon: data.get('icon'),
         category: String(data.get('category')).trim(),
         tags: String(data.get('tags')).split(lineTags ? '\n' : ',').map(t => t.trim()).filter(Boolean),
         personal, favorite: data.has('favorite'),
@@ -65,6 +68,13 @@ function ShortcutEditor({ shortcut, catalog, close, favorite }: {
         </details>
       </div>
       <label>Aliases<input name="aliases" value={aliases} onChange={e => setAliases(e.target.value)} placeholder="pics, gallery" autoCapitalize="none" /></label>
+      {previous && !aliasList.includes(previous) && <label className="choice">
+        <input type="checkbox" name="keep" defaultChecked />
+        <span>Keep {previous} as an alias
+          {catalog.providers.find(p => p.key === provider)?.template &&
+            <small>Without this alias, an unmatched {provider} {previous} command and its arguments go to the provider’s external search URL.</small>}
+        </span>
+      </label>}
       <div className="fields">
         <label>Category<input name="category" maxLength={64} defaultValue={item?.category} placeholder="Media" list="categories" />
           <datalist id="categories">{[...new Set(catalog.shortcuts.map(s => s.category).filter(Boolean))].map(name =>
