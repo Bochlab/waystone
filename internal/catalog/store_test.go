@@ -338,6 +338,46 @@ func TestSaveDuringRename(t *testing.T) {
 	}
 }
 
+func TestProviderRenameBackInvalidatesIntermediateDraft(t *testing.T) {
+	s := testStore(t, true)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	p, err := s.SaveProvider(ctx, admin, "", Provider{Key: "lab", Name: "Lab", Enabled: true})
+	check(t, err)
+	_, err = s.SaveShortcut(ctx, guest, "", Shortcut{Provider: p.Key, Keyword: "docs", Name: "Docs", URL: "https://docs.example.org/", Personal: true})
+	check(t, err)
+
+	// Hold the first rename open while a legacy client saves the original key.
+	tx, err := s.DB.Write.BeginTx(ctx, nil)
+	check(t, err)
+	defer tx.Rollback()
+	renamed := p
+	renamed.Key = "work"
+	check(t, s.saveProvider(ctx, tx, p.ID, &renamed))
+	draft, err := scanShortcut(tx.QueryRowContext(ctx, "SELECT "+shortcutColumns+" FROM shortcuts s", guest.ID))
+	check(t, err)
+	done := make(chan error, 1)
+	p.EditVersion = nil
+	go func() {
+		_, err := s.SaveProvider(ctx, admin, p.ID, p)
+		done <- err
+	}()
+	waitForBlocked(t, ctx, tx)
+	check(t, tx.Commit())
+	check(t, <-done)
+
+	// Reusing the intermediate key must not let the draft move to a different provider.
+	_, err = s.SaveProvider(ctx, admin, "", Provider{Key: "work", Name: "Replacement", Enabled: true})
+	check(t, err)
+	_, err = s.SaveShortcut(ctx, guest, draft.ID, draft)
+	status(t, err, 409)
+	hit, err := s.Resolve(ctx, guest, "lab", "docs", false)
+	check(t, err)
+	if hit.URL != draft.URL {
+		t.Fatalf("lost original shortcut after rename: %+v", hit)
+	}
+}
+
 func BenchmarkResolve(b *testing.B) {
 	s := testStore(b, false)
 	ctx := context.Background()

@@ -276,7 +276,7 @@ func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts,
 				}
 				id = "go"
 			}
-			if err := saveProvider(ctx, tx, id, &p); err != nil {
+			if err := s.saveProvider(ctx, tx, id, &p); err != nil {
 				return err
 			}
 			counts.Providers++

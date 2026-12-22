@@ -131,7 +131,7 @@ func (s Store) SaveProvider(ctx context.Context, user auth.User, id string, p Pr
 	if !user.Admin {
 		return Provider{}, forbidden
 	}
-	err := s.transaction(ctx, "", func(tx *sql.Tx) error { return saveProvider(ctx, tx, id, &p) })
+	err := s.transaction(ctx, "", func(tx *sql.Tx) error { return s.saveProvider(ctx, tx, id, &p) })
 	if err == nil {
 		slog.Info("catalog changed", "action", "provider.save", "actor", user.ID, "target", p.ID)
 	}
@@ -140,7 +140,7 @@ func (s Store) SaveProvider(ctx context.Context, user auth.User, id string, p Pr
 
 var staleEdit = &Problem{409, "This entry changed. Nothing was saved. Compare your draft with the latest entry before trying again."}
 
-func saveProvider(ctx context.Context, tx *sql.Tx, id string, p *Provider) error {
+func (s Store) saveProvider(ctx context.Context, tx *sql.Tx, id string, p *Provider) error {
 	if err := p.validate(); err != nil {
 		return err
 	}
@@ -155,8 +155,14 @@ func saveProvider(ctx context.Context, tx *sql.Tx, id string, p *Provider) error
 		p.EditVersion = new(int64(1))
 		_, err = tx.ExecContext(ctx, "INSERT INTO providers(id,key,name,template,enabled,icon) VALUES($1,$2,$3,$4,$5,COALESCE($6,''))", p.ID, p.Key, p.Name, p.Template, p.Enabled, p.Icon)
 	} else {
+		// Read the key this write will replace, even if another rename is
+		// still committing. SQLite already starts an immediate transaction.
+		query := "SELECT key FROM providers WHERE id=$1"
+		if s.Engine() == "PostgreSQL" {
+			query += " FOR UPDATE"
+		}
 		var oldKey string
-		err = tx.QueryRowContext(ctx, "SELECT key FROM providers WHERE id=$1", id).Scan(&oldKey)
+		err = tx.QueryRowContext(ctx, query, id).Scan(&oldKey)
 		if err == nil {
 			err = tx.QueryRowContext(ctx, `UPDATE providers SET key=$1,name=$2,template=$3,enabled=$4,icon=COALESCE($6,icon),edit_version=edit_version+1
  WHERE id=$5 AND edit_version=COALESCE($7,edit_version) RETURNING uses,NULLIF(icon,''),edit_version`,
