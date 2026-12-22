@@ -40,10 +40,13 @@ type Usage = { providers: Record<string, number>, shortcuts: Record<string, numb
 
 export async function loadDirectory(options: Required<Options>, previous?: Directory): Promise<Directory> {
   if (!previous) {
-    const [providers, shortcuts] = await Promise.all([
+    // The workspace rechecks the account after both reads, even on failure.
+    const [providers, shortcuts] = await Promise.allSettled([
       api<Provider[]>('providers', 'GET', undefined, options), loadShortcuts(options),
     ])
-    return { providers, shortcuts }
+    if (providers.status === 'rejected') throw providers.reason
+    if (shortcuts.status === 'rejected') throw shortcuts.reason
+    return { providers: providers.value, shortcuts: shortcuts.value }
   }
   const counts = await api<Usage>('usage', 'GET', undefined, options)
   function update<T extends Provider | Shortcut>(items: T[], usage: Record<string, number>) {
