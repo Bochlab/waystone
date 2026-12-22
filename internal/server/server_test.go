@@ -229,10 +229,51 @@ func exercise(t *testing.T, dsn string) {
 		t.Fatal("wrong export version")
 	}
 	request("PUT", "/api/providers/go", `{"name":"Waystone","key":"go","icon":"github"}`, 403)
-	var issued struct{ Token string }
-	if err := json.Unmarshal([]byte(request("POST", "/api/tokens", `{"name":"member"}`, 201)), &issued); err != nil || issued.Token == "" {
-		t.Fatal("member token")
+	checkReadOnly := func(own, hidden string) string {
+		t.Helper()
+		var issued struct{ Token string }
+		if err := json.Unmarshal([]byte(request("POST", "/api/tokens", `{"name":"lookup","readOnly":true}`, 201)), &issued); err != nil || issued.Token == "" {
+			t.Fatal("read-only token")
+		}
+		token = issued.Token
+		defer func() { token = "" }()
+		store.WaitForVisits()
+		before := store.Revision(reader.ID)
+		for _, result := range []string{
+			get("/api/shortcuts?q=nas", 200), get("/api/resolve?provider=go&q=nas", 200),
+			request("POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_shortcuts","arguments":{"query":"nas"}}}`, 200),
+			request("POST", "/mcp", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"resolve_shortcut","arguments":{"provider":"go","query":"nas"}}}`, 200),
+		} {
+			if !strings.Contains(result, own) || strings.Contains(result, hidden) {
+				t.Fatal("wrong read-only visibility", result)
+			}
+		}
+		get("/s/go?q=nas", 403)
+		request("POST", "/api/shortcuts", "{"+mine, 403)
+		request("PUT", "/api/shortcuts/"+private.ID, "{"+mine, 403)
+		request("DELETE", "/api/shortcuts/"+private.ID, "", 403)
+		request("PUT", "/api/shortcuts/"+private.ID+"/favorite", `{"favorite":false}`, 403)
+		request("PUT", "/api/providers/go", `{"key":"go","name":"Blocked"}`, 403)
+		request("DELETE", "/api/providers/go", "", 403)
+		request("POST", "/api/import", `{"data":"version: 1"}`, 403)
+		request("POST", "/api/import/preview", `{"data":"version: 1"}`, 200)
+		for _, params := range []string{
+			`{"name":"create_shortcut","arguments":{"provider":"go","name":"Blocked","url":"https://example.org","keyword":"blocked","personal":true}}`,
+			`{"name":"save_provider","arguments":{"key":"lab","name":"Blocked","enabled":true,"template":""}}`,
+			`{"name":"delete_provider","arguments":{"id":"go"}}`,
+		} {
+			reply := request("POST", "/mcp", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":`+params+`}`, 200)
+			if !strings.Contains(reply, `"isError":true`) || !strings.Contains(reply, "read-only") {
+				t.Fatal(reply)
+			}
+		}
+		store.WaitForVisits()
+		if store.Revision(reader.ID) != before {
+			t.Fatal("read-only token changed directory or visits")
+		}
+		return issued.Token
 	}
+	memberToken := checkReadOnly(private.URL, "lab.local")
 	for _, format := range []string{"yaml", "json"} {
 		var parts []string
 		raw := get("/api/export?parts=true&format="+format, 200)
@@ -246,6 +287,19 @@ func exercise(t *testing.T, dsn string) {
 	}
 	memberJar := client.Jar
 	client.Jar = ownerJar
+	adminToken := checkReadOnly("storage.local", private.URL)
+	var tokens []struct {
+		ID       string
+		ReadOnly bool
+	}
+	if json.Unmarshal([]byte(get("/api/tokens", 200)), &tokens) != nil || len(tokens) != 1 || !tokens[0].ReadOnly {
+		t.Fatal("token metadata")
+	}
+	request("DELETE", "/api/tokens/"+tokens[0].ID, "", 204)
+	token = adminToken
+	get("/api/shortcuts", 401)
+	request("POST", "/mcp", "{}", 401)
+	token = ""
 	if strings.Contains(get("/api/export?version=2", 200), "generic-storage") || strings.Contains(get("/api/shortcuts", 200), "generic-storage") {
 		t.Fatal("personal icon leaked to administrator")
 	}
@@ -261,7 +315,7 @@ func exercise(t *testing.T, dsn string) {
 	if get("/s/go?q=nas", 302) != "http://storage.local" {
 		t.Fatal("suspended session used a personal override")
 	}
-	token = issued.Token
+	token = memberToken
 	get("/api/shortcuts", 401)
 	request("POST", "/mcp", "{}", 401)
 	token = ""
@@ -269,7 +323,7 @@ func exercise(t *testing.T, dsn string) {
 	request("PUT", path, `{"suspended":false}`, 204)
 	client.Jar = memberJar
 	get("/api/shortcuts", 401)
-	token = issued.Token
+	token = memberToken
 	request("POST", "/mcp", "{}", 401)
 	token = ""
 	request("POST", "/api/login", member, 204)

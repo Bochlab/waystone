@@ -241,6 +241,7 @@ export function Authentication({ session, onSession }: { session: Session, onSes
 }
 
 interface Token {
+  readOnly: boolean
   id: string
   name: string
   createdAt: string
@@ -253,13 +254,16 @@ export function Tokens({ mcp }: { mcp: boolean }) {
   return <div className="api-grid">
     <section className="panel stack">
       <h2><KeyRound />Create API token</h2>
-      <p>Use one token per integration. Each token has your shortcut and provider permissions until you revoke it.</p>
+      <p>Use one token per integration. Read-only tokens can search and preview your visible shortcuts. Choose read/write to allow changes within your permissions.</p>
       <Form className="token-form" onSave={async data => {
-        const result = await api<{ token: string }>('tokens', 'POST', { name: data.get('name') })
+        const result = await api<{ token: string }>('tokens', 'POST', { name: data.get('name'), readOnly: data.get('access') === 'read' })
         setSecret(result.token)
         reload()
       }}>
-        <label>Token name<input required maxLength={64} name="name" placeholder="My integration" /></label>
+        <label className="col-span-full">Token name<input required maxLength={64} name="name" placeholder="My integration" /></label>
+        <label>Access
+          <select name="access"><option value="read">Read-only</option><option value="write">Read/write</option></select>
+        </label>
         <Button type="submit"><Plus />Create token</Button>
       </Form>
       {secret && <Dialog title="Save your token" close={() => setSecret(undefined)}>
@@ -274,7 +278,7 @@ export function Tokens({ mcp }: { mcp: boolean }) {
         <ul>{rows.map(token => <li key={token.id} className="line">
           <div className="flex-1">
             <strong>{token.name}</strong>
-            <small className="block">Created {new Date(token.createdAt).toLocaleString()}</small>
+            <small className="block">{token.readOnly ? 'Read-only' : 'Read/write'} · Created {new Date(token.createdAt).toLocaleString()}</small>
           </div>
           <Button className="danger" variant="ghost" onClick={() => setRevoke(token)}>Revoke</Button>
         </li>)}</ul>}

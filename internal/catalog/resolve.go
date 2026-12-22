@@ -12,6 +12,9 @@ import (
 )
 
 func (s Store) Resolve(ctx context.Context, user auth.User, provider, input string, navigate bool) (Resolution, error) {
+	if navigate && user.TokenReadOnly {
+		return Resolution{}, readOnly
+	}
 	return s.resolve(ctx, user, provider, input, navigate, 5)
 }
 

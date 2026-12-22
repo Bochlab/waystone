@@ -69,6 +69,7 @@ func (p *Problem) Error() string   { return p.Message }
 func invalid(message string) error { return &Problem{400, message} }
 
 var (
+	readOnly   = &Problem{403, "This API token is read-only."}
 	forbidden  = &Problem{403, "Administrator access required."}
 	missing    = &Problem{404, "Entry not found."}
 	keyPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)

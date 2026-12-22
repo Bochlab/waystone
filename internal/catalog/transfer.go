@@ -251,6 +251,9 @@ func readImport(user auth.User, data string) (Export, error) {
 }
 
 func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts, error) {
+	if user.TokenReadOnly {
+		return Counts{}, readOnly
+	}
 	var counts Counts
 	payload, err := readImport(user, data)
 	if err != nil {

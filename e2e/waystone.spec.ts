@@ -297,10 +297,17 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
   expect((await saved.json())[0].tags).toEqual(['home, family', 'home, family'])
   await go('API tokens & MCP')
   await expect(field('MCP server')).toHaveValue(baseURL + '/mcp')
+  await expect(page.getByRole('combobox', { name: 'Access' })).toHaveValue('read')
   await field('Token name').fill('example')
   await button('Create token').click()
   await expect(field('API token')).toHaveValue(/^ws_/)
   await page.keyboard.press('Escape')
+  await expect(page.getByText(/Read-only · Created/)).toBeVisible()
+  await page.getByRole('combobox', { name: 'Access' }).selectOption('write')
+  await field('Token name').fill('directory editor')
+  await button('Create token').click()
+  await button('Done').click()
+  await expect(page.getByText(/Read\/write · Created/)).toBeVisible()
   const snippet = page.locator('.mcp pre code')
   const codex = `[mcp_servers.waystone]
 url = "${baseURL}/mcp"

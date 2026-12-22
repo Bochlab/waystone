@@ -125,6 +125,9 @@ func providers(ctx context.Context, db reader) ([]Provider, error) {
 func (s Store) Providers(ctx context.Context) ([]Provider, error) { return providers(ctx, s.DB.Read) }
 
 func (s Store) SaveProvider(ctx context.Context, user auth.User, id string, p Provider) (Provider, error) {
+	if user.TokenReadOnly {
+		return Provider{}, readOnly
+	}
 	if !user.Admin {
 		return Provider{}, forbidden
 	}
@@ -177,6 +180,9 @@ func saveProvider(ctx context.Context, tx *sql.Tx, id string, p *Provider) error
 }
 
 func (s Store) DeleteProvider(ctx context.Context, user auth.User, id string) error {
+	if user.TokenReadOnly {
+		return readOnly
+	}
 	if !user.Admin {
 		return forbidden
 	}
@@ -304,6 +310,9 @@ nextItem:
 }
 
 func (s Store) SaveShortcut(ctx context.Context, user auth.User, id string, item Shortcut) (Shortcut, error) {
+	if user.TokenReadOnly {
+		return Shortcut{}, readOnly
+	}
 	scope := ""
 	// An admin editing an existing item may be converting a shared entry.
 	if item.Personal && (id == "" || !user.Admin) {
@@ -442,6 +451,9 @@ func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, it
 }
 
 func (s Store) DeleteShortcut(ctx context.Context, user auth.User, id string) error {
+	if user.TokenReadOnly {
+		return readOnly
+	}
 	var scope string
 	err := s.DB.Write.QueryRowContext(ctx, `DELETE FROM shortcuts WHERE id=$1 AND (source='' OR stale)
  AND (owner=$2 OR (owner IS NULL AND $3)) RETURNING COALESCE(owner,'')`, id, user.ID, user.Admin).Scan(&scope)
@@ -468,6 +480,9 @@ func favorite(ctx context.Context, tx *sql.Tx, user, id string, value bool) erro
 }
 
 func (s Store) Favorite(ctx context.Context, user auth.User, id string, value bool) error {
+	if user.TokenReadOnly {
+		return readOnly
+	}
 	return s.transaction(ctx, user.ID, func(tx *sql.Tx) error {
 		var visible bool
 		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM shortcuts WHERE id=$1 AND (owner IS NULL OR owner=$2))", id, user.ID).Scan(&visible); err != nil {

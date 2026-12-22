@@ -2,7 +2,7 @@
 
 [REST reference](https://waystone.bochlab.dev/api/) · [MCP tools](https://waystone.bochlab.dev/api/mcp/) · [Connect an AI client](#optional-mcp-server)
 
-Open **API tokens & MCP**. Create a named token for one integration and copy it when it appears. Waystone stores a digest. Tokens inherit their owner’s current permissions until revoked. Use a regular account for personal shortcuts. Reserve administrator tokens for shared links and provider changes.
+Open **API tokens & MCP**. Create a named token for one integration and copy it when it appears. Waystone stores a digest. Choose **Read-only** (the initial UI selection) to list, search, preview or export what you can see. This includes your personal entries. Read-only tokens cannot write, change favorites, import or use counted `/s/` routes. Use `/api/resolve` or MCP `resolve_shortcut` instead. Writes return HTTP 403 or an MCP tool error. **Read/write** inherits your current permissions. Existing tokens keep this access. Revoke and replace a token to change access. Use a regular account for personal shortcuts. Reserve administrator tokens for shared links and provider changes.
 
 ![API tokens and MCP setup with the server URL and a copyable Codex configuration](assets/token.webp)
 
@@ -10,7 +10,7 @@ Set `WAYSTONE_URL` to your origin, such as `https://go.example.com`. Load `WAYST
 
 ## REST quick start
 
-In **API tokens & MCP → Try the API with curl**, copy commands with your server address filled in. These two requests save a personal shortcut and preview its destination.
+In **API tokens & MCP → Try the API with curl**, copy commands with your server address filled in. With a **read/write** token, these two requests save a personal shortcut and preview its destination.
 
 ```sh
 curl -fsS "$WAYSTONE_URL/api/shortcuts" \
@@ -90,7 +90,7 @@ Use a same-origin browser session for account management. API tokens cannot chan
 | GET or POST `/api/users` | Administrators list users or create a local user with `username`, `password` and `admin`. |
 | PUT `/api/users/{id}/suspension` | Administrators send `{"suspended":true}` to block access and revoke sessions and tokens, or false to allow a fresh sign-in. Excludes yourself and the owner. Returns 204. |
 | DELETE `/api/users/{id}` | Remove an account as an administrator. |
-| GET or POST `/api/tokens` | List your token metadata or send `name` to create one. Only the create response contains `token`. |
+| GET or POST `/api/tokens` | List your tokens including `readOnly`, or send `{"name":"lookup","readOnly":true}` to create one. Omission defaults to read/write for compatibility. Only the create response contains `token`. |
 | DELETE `/api/tokens/{id}` | Revoke one of your tokens. |
 
 ## Discovered shortcuts
@@ -102,7 +102,7 @@ Use a same-origin browser session for account management. API tokens cannot chan
 ## Optional MCP server
 
 1. Set `WAYSTONE_MCP=true` and restart Waystone. With Compose, add it to `.env` and run `docker compose up -d`.
-2. Create a token in **API tokens & MCP**. Set `WAYSTONE_TOKEN` in the environment that launches your client, on the remote host if applicable.
+2. Create a token in **API tokens & MCP**. Use read-only to search and preview, or read/write for the creation example below. Set `WAYSTONE_TOKEN` in the environment that launches your client, on the remote host if applicable.
 3. Choose [Codex](#codex), [Claude Code](#claude-code) or [Copilot](#copilot). Copy the configuration and merge the Waystone entry into your existing file. Replace `https://go.example.com` in the examples with your reachable origin.
 4. Restart the client and try this request.
 

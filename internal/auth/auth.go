@@ -55,7 +55,11 @@ var UsernameMigration = []string{`DROP INDEX local_username`, LocalUsernameIndex
 
 var SuspensionMigration = []string{`ALTER TABLE users ADD COLUMN suspended BOOLEAN NOT NULL DEFAULT FALSE`}
 
+var TokenAccessMigration = []string{`ALTER TABLE api_tokens ADD COLUMN read_only BOOLEAN NOT NULL DEFAULT FALSE`}
+
 type User struct {
+	TokenReadOnly bool `json:"-"`
+
 	ID        string `json:"id"`
 	Username  string `json:"username"`
 	Admin     bool   `json:"admin"`
@@ -183,7 +187,7 @@ const userFields = `u.id, u.username, u.admin, u.password_hash IS NOT NULL, u.id
 
 func findUser(row *sql.Row) (*User, error) {
 	u := new(User)
-	if err := row.Scan(&u.ID, &u.Username, &u.Admin, &u.Local, &u.Owner); err != nil {
+	if err := row.Scan(&u.ID, &u.Username, &u.Admin, &u.Local, &u.Owner, &u.TokenReadOnly); err != nil {
 		return nil, err
 	}
 	return u, nil
@@ -195,7 +199,7 @@ func (s *Service) Bearer(r *http.Request) (*User, error) {
 	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || !strings.HasPrefix(parts[1], "ws_") {
 		return nil, ErrUnauthorized
 	}
-	u, err := findUser(s.read.QueryRowContext(r.Context(), `SELECT `+userFields+`
+	u, err := findUser(s.read.QueryRowContext(r.Context(), `SELECT `+userFields+`, t.read_only
 		FROM users u JOIN api_tokens t ON t.user_id = u.id
 		WHERE t.digest = $1 AND NOT u.suspended AND (u.issuer IS NULL OR u.issuer = $2)`, digest(parts[1]), s.oidc.issuer))
 	if errors.Is(err, sql.ErrNoRows) {
