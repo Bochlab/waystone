@@ -320,8 +320,11 @@ details > .example-layout { margin-top: 16px; }
   .example-switch button { font-size: .92rem; }
 }
 .loading, .welcome { display: grid; place-items: center; min-height: 100dvh; padding: var(--spacing-page) 14px; }
-.welcome .panel { width: min(480px, 100%); padding: 0; }
+.welcome > .panel { width: min(480px, 100%); padding: 0; }
 .welcome-body { padding: 26px 30px 30px; }
+.suggestions { display: grid; gap: 10px; }
+.suggestions .tile { width: 100%; min-height: 0; padding-block: 12px; color: var(--ink); }
+.suggestions .tile > svg { color: var(--accent); }
 .scenery { background: url('./scenery.webp') 50% 48% / cover no-repeat; }
 .welcome .scenery {
   display: flex; align-items: center; padding: 0 28px; border-radius: 7px 7px 0 0;
@@ -612,7 +615,7 @@ p.count { margin-bottom: 6px; }
   .filters > :last-child { grid-column: 1 / -1; }
   .welcome .scenery { min-height: 116px; padding: 0 18px; }
   .welcome-body { padding: 20px; }
-  [data-theme="materia"] .welcome .brand { font-size: 3rem; }
+  [data-theme="materia"] .welcome .brand { font-size: min(3rem, 20vw); }
   [data-theme="materia"] .welcome h1 { font-size: 2.55rem; }
   .provider-list, .themes { grid-template-columns: minmax(0,1fr); }
   .theme { display: flex; align-items: center; padding: 9px; }

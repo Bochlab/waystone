@@ -53,6 +53,7 @@ export interface Resolution {
   url: string
   message: string
   suggestions: Shortcut[]
+  missingKeyword?: string
 }
 
 export const keywordPattern = '[a-z0-9][a-z0-9._\\-]{0,63}'

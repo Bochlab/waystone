@@ -6,19 +6,22 @@ import {
 import { NameField, SiteIcon } from './icon-picker'
 import { api } from './api'
 import { commaList, commandPath, exampleShortcut, launchBlock, keywordPattern, matches, needsInput, searchPath, shortcutAction, sourceNames,
-  type Catalog, type Resolution, type Shortcut } from './model'
+  type Catalog, type Resolution, type Session, type Shortcut } from './model'
 import { Alert, Button, Confirm, Dialog, Form, keepListFocus } from './ui'
 import { Welcome } from './access'
 
-function ShortcutEditor({ item, catalog, close, favorite }: {
-  item?: Shortcut
+type Draft = Pick<Shortcut, 'provider' | 'keyword'>
+
+function ShortcutEditor({ shortcut, catalog, close, favorite }: {
+  shortcut: Shortcut | Draft
   catalog: Catalog
   close: () => void
   favorite: boolean
 }) {
+  const item = 'id' in shortcut ? shortcut : undefined
   const [remove, setRemove] = useState(false)
-  const [provider, setProvider] = useState(item?.provider ?? 'go')
-  const [keyword, setKeyword] = useState(item?.keyword ?? '')
+  const [provider, setProvider] = useState(shortcut.provider)
+  const [keyword, setKeyword] = useState(shortcut.keyword)
   const [aliases, setAliases] = useState(item?.aliases.join(', ') ?? '')
   const [url, setUrl] = useState(item?.url ?? '')
   const [personal, setPersonal] = useState(item?.personal ?? !catalog.admin)
@@ -314,50 +317,84 @@ function Directory({ catalog, favorites, edit }: Omit<ListProps, 'items'> & { fa
   </section>
 }
 
+const newShortcutPath = new RegExp('^#shortcuts/new/(' + keywordPattern + ')/(' + keywordPattern + ')$')
+
 export function Library({ catalog, page, title }: { catalog: Catalog, page: string, title: string }) {
-  const [editing, setEditing] = useState<Shortcut | 'new' | null>(null)
-  const create = () => setEditing('new')
+  const [editing, setEditing] = useState<Shortcut | Draft | null>(() => {
+    const match = newShortcutPath.exec(location.hash)
+    if (!match || !catalog.providers.some(p => p.enabled && p.key === match[1])) return null
+    return { provider: match[1], keyword: match[2] }
+  })
+  useEffect(() => {
+    // Consume the draft once so reloads and account changes don't reopen it.
+    if (newShortcutPath.test(location.hash)) history.replaceState(null, '', '#shortcuts')
+  }, [])
+  const create = () => setEditing({ provider: 'go', keyword: '' })
   return <>
     <header className="page-top">
       <h1>{title}</h1>
-      <Button onClick={create}><Plus />New shortcut</Button>
+      <Button onClick={create} autoFocus={!!editing}><Plus />New shortcut</Button>
     </header>
     {page === 'dashboard' ? <Dashboard catalog={catalog} edit={setEditing} create={create} />
       : <Directory catalog={catalog} favorites={page === 'favorites'} edit={setEditing} />}
-    {editing && <ShortcutEditor item={editing === 'new' ? undefined : editing} catalog={catalog}
+    {editing && <ShortcutEditor shortcut={editing} catalog={catalog}
       favorite={page === 'favorites'} close={() => setEditing(null)} />}
   </>
 }
 
-export function Missing({ loggedIn }: { loggedIn: boolean }) {
-  const provider = location.pathname.slice(3)
+function Suggestion({ item, args }: { item: Shortcut, args: string }) {
+  const label = <>
+    <SiteIcon item={item} />
+    <span className="min-w-0">
+      <strong>{item.name}</strong>
+      <small className="block">{item.provider} {item.keyword}</small>
+    </span>
+    <ArrowUpRight className="ml-auto" />
+  </>
+  const template = needsInput(item)
+  if (template && !args) return <Launch item={item} className="tile">{label}</Launch>
+  return <a className="tile" href={searchPath(item.provider, item.keyword + (template ? args : ''))}>{label}</a>
+}
+
+export function Missing({ session }: { session: Session }) {
+  const provider = location.pathname.slice(3).toLowerCase()
   const query = new URLSearchParams(location.search).get('q') ?? ''
   const [result, setResult] = useState<Resolution>()
   const [error, setError] = useState('')
   useEffect(() => {
-    api<Resolution>('resolve?' + new URLSearchParams({provider, q: query}))
-      .then(setResult).catch(err => setError(err.message))
-  }, [provider, query])
+    const controller = new AbortController()
+    const path = 'resolve?' + new URLSearchParams({ provider, q: query })
+    api<Resolution>(path, 'GET', undefined, { signal: controller.signal }).then(current => {
+      setResult(current)
+      setError('')
+    }).catch(err => {
+      if (controller.signal.aborted) return
+      setResult(undefined)
+      setError(err.message)
+    })
+    return () => controller.abort()
+  }, [provider, query, session.directoryRevision])
+  const title = result?.missingKeyword && result.suggestions.length ? 'Did you mean?'
+    : result?.message || (result?.url ? 'Shortcut found' : 'Find a shortcut')
+  const args = result?.missingKeyword ? query.trim().replace(/^\S+/, '') : ''
   return <Welcome>
-    <h1>{result?.message || (result?.url ? 'Shortcut found' : 'Find a shortcut')}</h1>
+    <h1 aria-live="polite">{title}</h1>
     {error && <Alert>{error}</Alert>}
+    {!!result?.suggestions.length && <ul className="suggestions" aria-label="Suggested shortcuts">
+      {result.suggestions.map(s => <li key={s.id}><Suggestion item={s} args={args} /></li>)}
+    </ul>}
     <form className="flex gap-2" onSubmit={e => {
       e.preventDefault()
       location.assign(searchPath(provider, String(new FormData(e.currentTarget).get('q'))))
     }}>
       <input aria-label="Keyword or search terms" name="q" defaultValue={query} required />
-      <Button type="submit" aria-label="Try again"><ArrowRight /></Button>
+      <Button type="submit" className="shrink-0">Try again</Button>
     </form>
     {result?.url && <a href={searchPath(provider, query)}>Open shortcut</a>}
-    {!!result?.suggestions.length && <>
-      <p>Did you mean one of these?</p>
-      <div className="stack">
-        {result.suggestions.map(s => <Launch item={s} key={s.id} className="tile">
-          <kbd>{s.provider} {s.keyword}</kbd>{s.name}
-        </Launch>)}
-      </div>
-    </>}
-    {loggedIn ? <a href="/">Back to dashboard</a> :
+    {session.user && result?.missingKeyword && <a className="outline-link" href={'/#shortcuts/new/' + provider + '/' + result.missingKeyword}>
+      <Plus /><span className="wrap-anywhere">Add “{result.missingKeyword}” as a new shortcut</span>
+    </a>}
+    {session.user ? <a href="/">Back to dashboard</a> :
       <a href={'/?next=' + encodeURIComponent(searchPath(provider, query))}>Sign in</a>}
   </Welcome>
 }
