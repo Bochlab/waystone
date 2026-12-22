@@ -622,7 +622,8 @@ func TestOperationalAccess(t *testing.T) {
 	s := server{store: catalog.NewStore(db)}
 	const secret = "private.example.org"
 	sources := []discovery.Status{
-		{Source: "docker", State: "error", LastSync: time.Unix(1, 0)},
+		{Source: "docker", State: "error", LastSync: time.Unix(1, 0),
+			DiscoveryReport: catalog.DiscoveryReport{Skipped: 1, Details: []catalog.SkippedEntry{{Identifier: secret, Reason: "Invalid keyword"}}}},
 		{Source: "kubernetes", State: secret},
 		{Source: secret},
 	}

@@ -46,13 +46,14 @@ func Docker(endpoint string) (func(context.Context) ([]catalog.DiscoveredShortcu
 			if _, ok := labels["waystone.keyword"]; !ok || (container.State != "" && container.State != "running") {
 				continue
 			}
-			key := "container/" + strings.TrimPrefix(container.Names[0], "/")
+			name := strings.TrimPrefix(container.Names[0], "/")
+			key := "container/" + name
 			project, service := labels["com.docker.compose.project"], labels["com.docker.compose.service"]
 			if project != "" && service != "" && !strings.ContainsAny(project+service, "/") {
 				key = "compose/" + project + "/" + service
 			}
 			item := candidate(key, labels, "waystone.", "homepage.", dockerURL(labels))
-			item.Identifier = strings.TrimPrefix(container.Names[0], "/")
+			item.Identifier = name
 			// Identical Compose replicas describe one shortcut. Report disagreements as conflicts.
 			s := item.Shortcut
 			if prev, ok := seen[key]; ok && prev.Keyword == s.Keyword && prev.Name == s.Name && prev.URL == s.URL && prev.Category == s.Category {
