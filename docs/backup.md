@@ -65,7 +65,6 @@ Before [upgrading](deployment.md#health-and-upgrades), back up the database and 
 - **Schemas 5 and 6** add account suspension and a directory index. Existing accounts start active. Allow extra disk space and startup time for large indexes.
 - **Schema 7** protects the search destination of a used `go` provider during [imports](#portable-directory-files). The migration treats a positive visit count as prior use.
 - **Schema 8** in v0.4.0 adds `icon` to shortcuts and providers on both engines. Existing rows use automatic matching. Manual choices store an icon ID. Ownership, favorites and counters stay intact.
-
 - **Schema 9** adds edit versions to existing providers and shortcuts. Visits leave these versions unchanged.
 - **Schema 10** adds token access levels. Existing tokens retain read/write access within their owner’s permissions.
 
