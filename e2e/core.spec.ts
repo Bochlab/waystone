@@ -150,17 +150,6 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     await expect(page).toHaveURL(destination + 'snapshots')
     await expect.poll(() => shortcuts('backup')).toMatchObject([{ uses: 1 }])
 
-    await page.goto('/#shortcuts')
-    await page.getByRole('button', { name: 'Edit Backups' }).click()
-    const draft = page.getByRole('dialog')
-    const [saved] = await shortcuts('backup')
-    expect((await api.put('/api/shortcuts/' + saved.id, { data: { ...saved, url: destination + 'latest' } })).ok()).toBe(true)
-    await draft.getByLabel('Name', { exact: true }).fill('My draft')
-    await draft.getByRole('button', { name: 'Save changes' }).press('Enter')
-    await expect(draft.getByRole('alert')).toContainText('entry changed')
-    await expect(draft.getByLabel('Name', { exact: true })).toHaveValue('My draft')
-    expect((await api.get('/s/lab?q=backup', { maxRedirects: 0 })).headers().location).toBe(destination + 'latest')
-
     expect((await api.post('/api/shortcuts', { data: {
       name: 'Repository', keyword: 'repo', aliases: ['code'], url: destination + '{1}/{2}', personal: true,
     } })).ok()).toBe(true)

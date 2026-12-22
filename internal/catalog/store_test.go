@@ -491,3 +491,43 @@ func TestCompetingSaves(t *testing.T) {
 		})
 	}
 }
+
+func TestShortcutDraftChanges(t *testing.T) {
+	for name, postgres := range map[string]bool{"SQLite": false, "PostgreSQL": true} {
+		t.Run(name, func(t *testing.T) {
+			s := testStore(t, postgres)
+			ctx := t.Context()
+			p, err := s.SaveProvider(ctx, admin, "", Provider{Key: "lab", Name: "Lab", Enabled: true})
+			check(t, err)
+			link, err := s.SaveShortcut(ctx, admin, "", Shortcut{Provider: p.Key, Name: "Photos", Keyword: "photos", URL: "https://example.org"})
+			check(t, err)
+			// Another account's star cannot invalidate the administrator's draft.
+			check(t, s.Favorite(ctx, guest, link.ID, true))
+			link, err = s.SaveShortcut(ctx, admin, link.ID, link)
+			check(t, err)
+			// The same account stars the shortcut in another tab before a rename.
+			check(t, s.Favorite(ctx, admin, link.ID, true))
+			link.Keyword = "immich"
+			_, err = s.SaveShortcut(ctx, admin, link.ID, link)
+			status(t, err, 409)
+			for _, user := range []auth.User{admin, guest} {
+				items, err := s.ShortcutsPage(ctx, user, "", 1, 0)
+				check(t, err)
+				if len(items) != 1 || items[0].Keyword != "photos" || !items[0].Favorite {
+					t.Fatalf("stale rename changed %s's shortcut: %+v", user.ID, items)
+				}
+				if user.Admin {
+					link = items[0]
+				}
+			}
+			link.Favorite = false
+			link, err = s.SaveShortcut(ctx, admin, link.ID, link)
+			check(t, err)
+			p.Key = "work"
+			_, err = s.SaveProvider(ctx, admin, p.ID, p)
+			check(t, err)
+			_, err = s.SaveShortcut(ctx, admin, link.ID, link)
+			status(t, err, 409)
+		})
+	}
+}

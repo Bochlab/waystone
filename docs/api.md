@@ -46,7 +46,7 @@ Errors use `{"error":"message"}`. Check the HTTP status for invalid input (400),
 
 ### Conditional edits
 
-Keep the integer `editVersion` returned with each shortcut or provider. Include it in the PUT body, MCP `update_shortcut` or MCP `save_provider` alongside the fields to keep. A competing save returns HTTP 409 or an MCP tool error without changing the entry. Read it again and reconcile the draft before retrying. Use the new version returned on success. Visits do not change it. Older clients that omit the version still replace the entry unconditionally. Directory files omit it.
+Keep the integer `editVersion` returned with each shortcut or provider. Treat it as opaque. Shortcut versions include your own favorite state, so starring a shared entry never invalidates another account’s draft. Include it in the PUT body, MCP `update_shortcut` or MCP `save_provider` alongside the fields to keep. A competing save returns HTTP 409 or an MCP tool error without changing the entry. Read it again and reconcile the draft before retrying. Use the new version returned on success. Visits do not change it. Older clients that omit the version still replace the entry unconditionally. Directory files omit it.
 
 ### Shortcut previews
 

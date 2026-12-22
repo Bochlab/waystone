@@ -212,33 +212,26 @@ func readImport(user auth.User, data string) (Export, error) {
 	if len(payload.Providers)+len(payload.Shortcuts) > maxImportEntries {
 		return payload, invalid("Import up to 10,000 entries at a time.")
 	}
-	for _, item := range payload.Shortcuts {
-		if item.EditVersion != nil {
+	// Pointers alone cannot distinguish a missing field from an explicit null.
+	var fields struct {
+		Version   int              `json:"version"`
+		Providers []map[string]any `json:"providers"`
+		Shortcuts []map[string]any `json:"shortcuts"`
+	}
+	if !decodeExport(data, &fields) {
+		return payload, invalid("Invalid directory file.")
+	}
+	for _, item := range append(fields.Providers, fields.Shortcuts...) {
+		if _, present := item["editVersion"]; present {
 			return payload, invalid("Omit editVersion from directory files.")
 		}
-	}
-	if payload.Version == 1 {
-		// A nil *string cannot distinguish a missing field from an explicit null.
-		var fields struct {
-			Version   int              `json:"version"`
-			Providers []map[string]any `json:"providers"`
-			Shortcuts []map[string]any `json:"shortcuts"`
-		}
-		if !decodeExport(data, &fields) {
-			return payload, invalid("Invalid version 1 export.")
-		}
-		for _, item := range append(fields.Providers, fields.Shortcuts...) {
-			if _, present := item["icon"]; present {
-				return payload, invalid("Icon fields require version 2.")
-			}
+		if _, present := item["icon"]; present && payload.Version == 1 {
+			return payload, invalid("Icon fields require version 2.")
 		}
 	}
 	seen := make(map[string]bool, len(payload.Providers))
 	for i := range payload.Providers {
 		p := &payload.Providers[i]
-		if p.EditVersion != nil {
-			return payload, invalid("Omit editVersion from directory files.")
-		}
 		if err := p.validate(); err != nil {
 			return payload, err
 		}
@@ -267,7 +260,7 @@ func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts,
 		for _, p := range payload.Providers {
 			id := ""
 			if p.Key == "go" {
-				reuse, err := s.reuseDefault(ctx, tx, p, payload.Version)
+				reuse, err := s.reuseDefault(ctx, tx, &p, payload.Version)
 				if err != nil {
 					return err
 				}
@@ -295,11 +288,11 @@ func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts,
 	return counts, err
 }
 
-func (s Store) reuseDefault(ctx context.Context, tx *sql.Tx, p Provider, version int) (bool, error) {
+func (s Store) reuseDefault(ctx context.Context, tx *sql.Tx, p *Provider, version int) (bool, error) {
 	var original, same bool
 	err := tx.QueryRowContext(ctx, `SELECT name='Waystone' AND template='' AND enabled AND icon='' AND NOT import_locked AND uses=0,
- name=$1 AND template=$2 AND enabled=$3 AND ($4 OR icon=COALESCE($5,'')) FROM providers WHERE id='go'`,
-		p.Name, p.Template, p.Enabled, version == 1, p.Icon).Scan(&original, &same)
+ name=$1 AND template=$2 AND enabled=$3 AND ($4 OR icon=COALESCE($5,'')),edit_version FROM providers WHERE id='go'`,
+		p.Name, p.Template, p.Enabled, version == 1, p.Icon).Scan(&original, &same, &p.EditVersion)
 	s.visits.mu.Lock()
 	original = original && !s.visits.defaultUsed
 	s.visits.mu.Unlock()
@@ -332,7 +325,7 @@ func (s Store) PreviewImport(ctx context.Context, user auth.User, data string) (
 	}
 	for _, p := range payload.Providers {
 		if p.Key == "go" {
-			reuse, err := s.reuseDefault(ctx, tx, p, payload.Version)
+			reuse, err := s.reuseDefault(ctx, tx, &p, payload.Version)
 			if err != nil {
 				return counts, err
 			}

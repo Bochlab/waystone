@@ -92,7 +92,7 @@ export const rest = {
       fields: { provider: shortcutFields.provider, q: query, limit }, required: ['provider'] },
     { ...create, method: 'POST', path: '/api/shortcuts', ...restShortcut },
     { ...update, method: 'PUT', path: '/api/shortcuts/{id}', ...restShortcut,
-      fields: { ...restShortcut.fields, editVersion }, body: { ...photo, editVersion: 1 }, response: { ...shortcut, editVersion: 2 } },
+      fields: { ...restShortcut.fields, editVersion }, body: { ...photo, editVersion: 1 }, response: { ...shortcut, editVersion: 3 } },
     { title: 'Set favorite', method: 'PUT', path: '/api/shortcuts/{id}/favorite',
       description: 'Pin or unpin a visible shortcut for your account, including a shared or discovered link.',
       fields: { favorite: ['boolean', 'Send true to pin. False or an omitted field unpins the link.'] }, body: { favorite: true }, result: 'Favorite updated. No response body.' },
@@ -163,7 +163,7 @@ export const mcp = {
       fields: { query: search, ...pagination }, required: ['query'], args: { query: 'photos' } },
     { ...resolve, tool: 'resolve_shortcut', fields: { provider: shortcutFields.provider, query, limit }, required: ['provider', 'query'], args: { provider: 'go', query: 'photos' } },
     { ...create, ...write, tool: 'create_shortcut' },
-    { ...update, tool: 'update_shortcut', fields: { id, editVersion, ...shortcutFields }, required: ['id', ...write.required], args: { id: shortcut.id, editVersion: 1, ...photo }, response: { ...shortcut, editVersion: 2 } },
+    { ...update, tool: 'update_shortcut', fields: { id, editVersion, ...shortcutFields }, required: ['id', ...write.required], args: { id: shortcut.id, editVersion: 1, ...photo }, response: { ...shortcut, editVersion: 3 } },
     { ...icons, tool: 'list_icons' },
   ],
   Providers: [

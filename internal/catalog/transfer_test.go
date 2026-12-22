@@ -330,6 +330,9 @@ func TestIconTransfers(t *testing.T) {
 			s := testStore(t, postgres)
 			for _, bad := range []string{
 				strings.Replace(custom, "2", "1", 1),
+				`{"version":1,"shortcuts":[{"provider":"go","keyword":"img","name":"Test","url":"https://example.com","editVersion":null}]}`,
+				`{"version":2,"providers":[{"key":"go","name":"Waystone","enabled":true,"editVersi\u006fn":null}]}`,
+				`{"version":2,"shortcuts":[{"provider":"go","keyword":"img","name":"Test","url":"https://example.com","editVersion":1}]}`,
 				strings.Replace(custom, "generic-code", "unknown", 1),
 				`{"version":1,"shortcuts":[{"provider":"go","keyword":"img","name":"Test","url":"https://example.com","icon":null}]}`,
 				`{"version":1,"providers":[{"key":"go","name":"Waystone","enabled":true,"ic\u006fn":null}]}`,

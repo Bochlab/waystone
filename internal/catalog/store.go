@@ -212,12 +212,23 @@ const shortcutColumns = `s.id,s.provider,s.keyword,s.name,s.url,s.aliases,s.cate
  EXISTS(SELECT 1 FROM favorites f WHERE f.shortcut=s.id AND f.user_id=$1),s.uses,s.source,s.stale,NULLIF(s.icon,''),s.edit_version`
 const shortcutOrder = " ORDER BY s.provider,s.keyword,s.owner IS NULL,s.id"
 
+// Give each edit two versions so a draft includes the caller's favorite
+// without revealing or conflicting with other accounts' preferences.
+func shortcutVersion(edit int64, favorite bool) *int64 {
+	if favorite {
+		return new(edit * 2)
+	}
+	return new(edit*2 - 1)
+}
+
 func scanShortcut(row interface{ Scan(...any) error }) (Shortcut, error) {
 	var item Shortcut
+	var edit int64
 	var aliases, tags string
 	err := row.Scan(&item.ID, &item.Provider, &item.Keyword, &item.Name, &item.URL, &aliases, &item.Category, &tags,
-		&item.Personal, &item.Favorite, &item.Uses, &item.Source, &item.Stale, &item.Icon, &item.EditVersion)
+		&item.Personal, &item.Favorite, &item.Uses, &item.Source, &item.Stale, &item.Icon, &edit)
 	if err == nil {
+		item.EditVersion = shortcutVersion(edit, item.Favorite)
 		err = json.Unmarshal([]byte(aliases), &item.Aliases)
 	}
 	if err == nil {
@@ -383,6 +394,24 @@ func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, it
 	if err := item.validateManual(user); err != nil {
 		return err
 	}
+	var expected *int64
+	saveFavorite := true
+	if id != "" && item.EditVersion != nil {
+		var starred bool
+		err := tx.QueryRowContext(ctx, `SELECT edit_version, EXISTS(SELECT 1 FROM favorites WHERE shortcut=$1 AND user_id=$2)
+ FROM shortcuts WHERE id=$1 AND source='' AND (owner=$2 OR (owner IS NULL AND $3))`, id, user.ID, user.Admin).Scan(&expected, &starred)
+		if errors.Is(err, sql.ErrNoRows) {
+			return missing
+		}
+		if err != nil {
+			return err
+		}
+		if *item.EditVersion != *shortcutVersion(*expected, starred) {
+			return staleEdit
+		}
+		// An unrelated edit must not undo a star toggled while this save is in flight.
+		saveFavorite = starred != item.Favorite
+	}
 	var exists bool
 	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM providers WHERE key=$1)", item.Provider).Scan(&exists); err != nil {
 		return err
@@ -403,32 +432,27 @@ func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, it
 	item.Uses = 0
 	if id == "" {
 		item.ID = rand.Text()
-		item.EditVersion = new(int64(1))
+		item.EditVersion = shortcutVersion(1, item.Favorite)
 		_, err := tx.ExecContext(ctx, `INSERT INTO shortcuts(provider,keyword,name,url,aliases,category,tags,owner,id,icon)
  VALUES($1,$2,$3,$4,$5,$6,$7,NULLIF($8,''),$9,COALESCE($10,''))`, item.Provider, item.Keyword, item.Name, item.URL, string(aliases), item.Category, string(tags), owner, item.ID, item.Icon)
 		if err != nil {
 			return err
 		}
 	} else {
+		var edit int64
 		err := tx.QueryRowContext(ctx, `UPDATE shortcuts SET provider=$1,keyword=$2,name=$3,url=$4,aliases=$5,category=$6,tags=$7,owner=NULLIF($8,''),icon=COALESCE($12,icon),edit_version=edit_version+1
  WHERE id=$9 AND source='' AND (owner=$10 OR (owner IS NULL AND $11)) AND edit_version=COALESCE($13,edit_version)
- RETURNING uses,NULLIF(icon,''),edit_version`, item.Provider, item.Keyword, item.Name, item.URL, string(aliases), item.Category, string(tags), owner, id, user.ID, user.Admin, item.Icon, item.EditVersion).Scan(&item.Uses, &item.Icon, &item.EditVersion)
+ RETURNING uses,NULLIF(icon,''),edit_version`, item.Provider, item.Keyword, item.Name, item.URL, string(aliases), item.Category, string(tags), owner, id, user.ID, user.Admin, item.Icon, expected).Scan(&item.Uses, &item.Icon, &edit)
 		if errors.Is(err, sql.ErrNoRows) {
-			if item.EditVersion != nil {
-				var editable bool
-				err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM shortcuts WHERE id=$1 AND source='' AND (owner=$2 OR (owner IS NULL AND $3)))`, id, user.ID, user.Admin).Scan(&editable)
-				if err != nil {
-					return err
-				}
-				if editable {
-					return staleEdit
-				}
+			if expected != nil {
+				return staleEdit
 			}
 			return missing
 		}
 		if err != nil {
 			return err
 		}
+		item.EditVersion = shortcutVersion(edit, item.Favorite)
 		if _, err = tx.ExecContext(ctx, "DELETE FROM keywords WHERE shortcut=$1", id); err != nil {
 			return err
 		}
@@ -447,7 +471,10 @@ func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, it
 			return &Problem{409, "Keyword or alias already taken: " + k}
 		}
 	}
-	return favorite(ctx, tx, user.ID, item.ID, item.Favorite)
+	if saveFavorite {
+		return favorite(ctx, tx, user.ID, item.ID, item.Favorite)
+	}
+	return nil
 }
 
 func (s Store) DeleteShortcut(ctx context.Context, user auth.User, id string) error {
