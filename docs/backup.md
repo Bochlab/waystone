@@ -66,7 +66,9 @@ At startup Waystone checks `schema_versions` and runs pending schema changes in 
 
 Schema version 5 adds account suspension. Existing users start active. Version 6 replaces the provider-only shortcut index with one that also orders directory pages. Allow space and startup time for an index build on large installations. Restoring an older backup also restores its previous access state. Review suspended accounts and revoke obsolete credentials before reconnecting users.
 
-Schema version 8 adds an `icon` text column to shortcuts and providers on SQLite and PostgreSQL. Existing rows get an empty identifier for automatic matching. Only manual selections store an icon ID. Ownership, favorites and counters stay intact. Keep the pre-upgrade backup for rollback, since an older executable will refuse schema 8.
+Schema version 7 records when the default `go` provider has been used so a later [directory import](#portable-directory-files) cannot silently change its search destination. The migration marks an existing `go` provider as used if it already has a positive visit count.
+
+Waystone v0.4.0 adds an `icon` text column to shortcuts and providers in schema version 8 on SQLite and PostgreSQL. Existing rows get an empty identifier for automatic matching. Only manual selections store an icon ID. Ownership, favorites and counters stay intact. Keep the pre-upgrade backup for rollback, since an older executable will refuse schema 8.
 
 Rehearse on a separate copy. Sign in as an administrator and a regular user, compare shortcut IDs, aliases, favorites and counts, and check that a personal override still takes priority only for its owner. Test rollback independently with the original version and another restore of the pre-upgrade backup. The release workflow rehearses this with synthetic data on both engines. Keep your own tested backup.
 

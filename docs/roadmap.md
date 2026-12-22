@@ -12,12 +12,14 @@ Waystone should feel instant when you type `go photos` and stay simple enough to
 
 ## Accepted work
 
-The [readiness tracker](https://github.com/Bochlab/waystone/issues/17) records scope and completion. Check release notes for availability. There are no target dates.
+The [icon picker](shortcuts.md#choose-an-icon), [icon catalog for REST and MCP](api.md#icons) and [version 2 directory files](backup.md#portable-directory-files) require Waystone v0.4.0 or later. Check the [latest release](https://github.com/Bochlab/waystone/releases/latest) before upgrading.
 
-- **Speed** — measure [address-bar latency](https://github.com/Bochlab/waystone/issues/18), keep [counting failures](https://github.com/Bochlab/waystone/issues/2) off the redirect path and reduce [directory transfers](https://github.com/Bochlab/waystone/issues/11).
-- **Reliable updates** — verify [published downloads](https://github.com/Bochlab/waystone/issues/5), rehearse [upgrade and rollback](https://github.com/Bochlab/waystone/issues/4) and clarify [release support](https://github.com/Bochlab/waystone/issues/12) and [compatibility](https://github.com/Bochlab/waystone/issues/15).
-- **Administration** — provide [owner recovery](https://github.com/Bochlab/waystone/issues/3), [account suspension](https://github.com/Bochlab/waystone/issues/7), [large transfers](https://github.com/Bochlab/waystone/issues/6), [optional metrics](https://github.com/Bochlab/waystone/issues/8) and [safe diagnostics](https://github.com/Bochlab/waystone/issues/16).
-- **Everyday use** — explain [search privacy](https://github.com/Bochlab/waystone/issues/9), exercise [browser compatibility](https://github.com/Bochlab/waystone/issues/10), test [accessibility](https://github.com/Bochlab/waystone/issues/13) and [publish these principles](https://github.com/Bochlab/waystone/issues/14).
+Version 0.3.1 restored clipboard copying on local HTTP sites. Version 0.3.0 completed the [readiness tracker](https://github.com/Bochlab/waystone/issues/17).
+
+- **Speed** — measured [address-bar latency](https://github.com/Bochlab/waystone/issues/18), kept [counting failures](https://github.com/Bochlab/waystone/issues/2) off the redirect path and reduced [directory transfers](https://github.com/Bochlab/waystone/issues/11).
+- **Reliable updates** — added checks for [published downloads](https://github.com/Bochlab/waystone/issues/5), rehearsed [upgrade and rollback](https://github.com/Bochlab/waystone/issues/4) and clarified [release support](https://github.com/Bochlab/waystone/issues/12) and [compatibility](https://github.com/Bochlab/waystone/issues/15).
+- **Administration** — added [owner recovery](https://github.com/Bochlab/waystone/issues/3), [account suspension](https://github.com/Bochlab/waystone/issues/7), [large transfers](https://github.com/Bochlab/waystone/issues/6), [optional metrics](https://github.com/Bochlab/waystone/issues/8) and [safe diagnostics](https://github.com/Bochlab/waystone/issues/16).
+- **Everyday use** — explained [search privacy](https://github.com/Bochlab/waystone/issues/9), checked [browser compatibility](https://github.com/Bochlab/waystone/issues/10) and [accessibility](https://github.com/Bochlab/waystone/issues/13), and [published these principles](https://github.com/Bochlab/waystone/issues/14).
 
 Follow the [release support](support.md) and [compatibility](compatibility.md) policies when planning changes. Before 1.0, maintainers still need to arrange an independent security review and watch first-time users set up their own browser and launch a shortcut.
 
