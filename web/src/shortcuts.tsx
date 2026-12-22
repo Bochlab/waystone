@@ -185,7 +185,7 @@ function Launcher({ catalog }: { catalog: Catalog }) {
   const input = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState<{ query: ReturnType<typeof parseCommand>, revision?: string }>()
   // A new provider can change how the same words parse. Counts alone cannot.
-  const command = preview?.revision === catalog.revision ? preview?.query : undefined
+  const command = !catalog.stale && preview?.revision === catalog.revision ? preview?.query : undefined
   const { result, error } = useResolution(command, catalog.account)
   useEffect(() => {
     function focus(e: KeyboardEvent) {
@@ -211,10 +211,10 @@ function Launcher({ catalog }: { catalog: Catalog }) {
         placeholder="Try a shortcut" onInput={() => setPreview(undefined)} required />
       <kbd>Ctrl K</kbd>
       <Button type="submit" aria-label="Launch"><ArrowRight /></Button>
-      <Button type="submit" name="preview" variant="ghost">Preview</Button>
+      <Button type="submit" name="preview" variant="ghost" disabled={catalog.stale}>Preview</Button>
     </form>
     <div role="status" aria-atomic="false" className="max-w-full empty:sr-only">
-      {preview && !command && 'The directory changed. Preview again to check this command.'}
+      {preview && !command && 'The directory changed. Preview again after it reloads.'}
       {command && (error ? <Alert>{error}</Alert> : result
         ? <div className="inset whitespace-pre-line wrap-anywhere leading-relaxed first-line:font-semibold">{previewText(result, command.provider)}</div>
         : <span aria-hidden="true">Checking…</span>)}

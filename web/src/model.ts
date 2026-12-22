@@ -100,6 +100,7 @@ export function parseCommand(command: string, providers: Provider[]) {
 
 export interface Catalog {
   revision?: string
+  stale: boolean
   account: string
   shortcuts: Shortcut[]
   providers: Provider[]

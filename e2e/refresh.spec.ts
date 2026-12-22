@@ -371,8 +371,17 @@ test('a new provider invalidates an explicit preview but a visit does not', asyn
   await expect(status).toContainText('go/home photos')
   state.revision = 'renamed'
   state.provider = 'home'
+  state.unavailable = true
   await returnToTab(page)
+  await expect(page.getByRole('alert')).toContainText('Directory offline')
+  await expect(status).not.toContainText('This stays in Waystone')
+  await expect(status).toContainText('The directory changed')
+  await expect(preview).toBeDisabled()
+  state.unavailable = false
+  await returnToTab(page)
+  await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(status).toContainText('Preview again')
+  await expect(preview).toBeEnabled()
   expect(requests).toBe(1)
   await preview.press('Enter')
   await expect(status).toContainText('home/photos')

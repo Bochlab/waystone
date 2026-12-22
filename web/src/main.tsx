@@ -53,9 +53,9 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
     async function load() {
       let before = revision === 0 ? session : await api<Session>('session', 'GET', undefined, { signal })
       if (signal.aborted) return
-      if (before.user?.id !== user.id) return onSession(before)
+      onSession(before)
+      if (before.user?.id !== user.id) return
       if (before.directoryRevision && before.directoryRevision === data?.revision && before.usageRevision === data.usageRevision) {
-        onSession(before)
         setError('')
         return
       }
@@ -151,7 +151,9 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
     } catch (err) { setError((err as Error).message) }
   }
 
-  const catalog: Catalog | undefined = data && { ...data, account: user.id, admin: user.admin, open: session.open, refresh }
+  const catalog: Catalog | undefined = data && {
+    ...data, stale: data.revision !== session.directoryRevision, account: user.id, admin: user.admin, open: session.open, refresh,
+  }
   const navigation = <>
     <nav aria-label="Main">
       {pages.map(([key, label, Icon]) => {
