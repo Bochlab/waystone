@@ -88,7 +88,7 @@ httpRoute:
 
 ### Discover shortcuts from routes
 
-The default pod has no Kubernetes API token. To publish selected routes under `go`, [configure discovery](discovery.md#kubernetes) for specific namespaces. The chart creates a ServiceAccount and grants it `list` on the chosen route types in each namespace.
+The default pod has no Kubernetes API token. To publish selected routes under `go`, [configure discovery](discovery.md#kubernetes) for specific namespaces. The chart creates a ServiceAccount and grants it `list` on the chosen route types in each namespace. Keep the [Cilium HTTPRoute or Traefik IngressRoute annotations](discovery.md#cilium-and-traefik-routes) in each app’s manifest.
 
 ### Storage and PostgreSQL
 
