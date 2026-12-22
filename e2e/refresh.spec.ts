@@ -27,6 +27,25 @@ function returnToTab(page: Page) {
   return page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
 }
 
+test('the dashboard loads only visible local logos and falls back when a file is missing', async ({ page, baseURL }) => {
+  await directory(page, 'a')
+  const photos = { provider: 'lab', name: 'Photos', keyword: 'photos', tags: [], aliases: [], category: '', personal: false, favorite: true, uses: 1 }
+  await page.route('**/api/shortcuts?*', route => route.fulfill({ json: [
+    { ...photos, id: 'a', url: 'https://immich.example.com', source: 'docker' },
+    { ...photos, id: 'b', name: 'DNS', keyword: 'dns', url: 'https://pi-hole.example.com', source: 'kubernetes' },
+  ] }))
+  await page.route('**/assets/pi-hole-*.svg', route => route.abort())
+  const requests = new Set<string>()
+  page.on('request', request => requests.add(request.url()))
+  await page.goto('/')
+  await expect(page.locator('.tile [data-icon="immich"] img')).toHaveJSProperty('complete', true)
+  await expect(page.locator('.tile .site-icon .lucide-globe')).toBeVisible()
+  await expect(page.locator('.shortcut-row .source')).toHaveText(['Docker', 'Kubernetes'])
+  await expect(page.getByRole('button', { name: 'Edit Photos' })).toHaveCount(0)
+  expect([...requests].filter(url => !url.startsWith(baseURL + '/') || url.includes('/api/icons'))).toEqual([])
+  expect([...requests].filter(url => /\/assets\/.*\.svg$/.test(url))).toHaveLength(2)
+})
+
 test('an unchanged tab rechecks the account without downloading the directory', async ({ page }) => {
   const state = await directory(page, 'a')
   await expect(page.getByRole('button', { name: 'Edit Photos' })).toBeVisible()
@@ -164,6 +183,32 @@ test('keyboard navigation, reduced motion and reflow at phone and desktop widths
   await edit.press('Enter')
   await expect(dialog.getByLabel('Keyword')).toBeFocused()
   await checkReflow(page, 'Phone editor')
+  const trigger = page.getByRole('button', { name: /Choose icon/ })
+  await trigger.press('Space')
+  const picker = page.getByRole('dialog', { name: 'Choose icon' })
+  await expect(picker.getByRole('searchbox')).toBeFocused()
+  await audit(page, 'Phone icon picker')
+  await page.emulateMedia({ forcedColors: 'active' })
+  await page.evaluate(() => { document.documentElement.style.fontSize = '28px' })
+  await checkReflow(page, 'Phone picker at 200% text size and forced colors')
+  await page.evaluate(() => { document.documentElement.style.fontSize = '' })
+  await page.emulateMedia({ forcedColors: 'none' })
+  await key('ArrowDown')
+  await expect(picker.getByRole('button', { name: 'Photos', exact: true })).toBeFocused()
+  await key('ArrowDown')
+  await expect(picker.getByRole('button', { name: 'Actual Budget' })).toBeFocused()
+  await key('ArrowUp')
+  await key('ArrowUp')
+  await expect(picker.getByRole('searchbox')).toBeFocused()
+  await key('ArrowDown')
+  await key('ArrowDown')
+  await key('End')
+  await expect(picker.getByRole('button', { name: 'Video' })).toBeFocused()
+  await key('Home')
+  await key('ArrowRight')
+  await expect(picker.getByRole('button', { name: 'AdGuard Home' })).toBeFocused()
+  await key('Escape')
+  await expect(trigger).toBeFocused()
   await key('Escape')
   await expect(edit).toBeFocused()
   await menu.press('Enter')

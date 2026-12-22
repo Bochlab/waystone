@@ -24,6 +24,12 @@ For live UI changes, leave Go running and start `npm run dev --prefix web` in an
 
 The [public address-bar preview and documentation](https://waystone.bochlab.dev/) are a separate static site. Edit the guides in `docs/` and the quick start in `README.md`. To preview them, run the site build below and serve `dist/pages` at the root of a static HTTP server.
 
+### Application icons
+
+Go and the frontend share [the icon catalog](internal/catalog/icons.json). Keep IDs stable for saved selections, REST, MCP and version 2 directory files. Use exact app names, distinctive aliases and public service hosts. Keep destination matching in the browser. Reserve `generic-` for the Lucide symbols in `web/src/icon-picker.tsx`.
+
+Review the source license and brand guidance. Record the source revision, modifications and notices in [licenses.txt](web/public/licenses.txt). Add a compact, static `web/src/icons/<id>.svg` and, only when needed, a light foreground variant named `<id>-light.svg` for dark surfaces. Inspect the XML for active content, external references and embedded images. Check the frontend tests, contrast in all themes and the built asset sizes. Vite emits separate hashed SVGs so adding a logo should never put its image data in JavaScript.
+
 ## Tests
 
 Run checks that cover your change. [CI](.github/workflows/ci.yml) runs the regression suite on pull requests.

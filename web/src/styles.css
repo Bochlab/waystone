@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not "./icons";
 
 @font-face {
   font-family: Inter;
@@ -242,7 +243,7 @@ dialog.compact { max-width: 420px; }
 :is([data-variant="outline"], [data-variant="ghost"], .outline-link, .icon):hover {
   color: var(--ink); background: var(--hover); text-decoration: none;
 }
-label, .copy-field { display: grid; gap: 6px; font-size: .95rem; font-weight: 550; min-width: 0; }
+label, .copy-field, .icon-field { display: grid; gap: 6px; font-size: .95rem; font-weight: 550; min-width: 0; }
 input, select, textarea {
   width: 100%; min-width: 0; min-height: 40px; padding: 9px 12px; font-size: 1rem;
   line-height: 1.45; border: 1px solid var(--border); border-radius: 7px; color: var(--ink);
@@ -432,6 +433,36 @@ nav a[aria-current="page"] svg { color: currentColor; }
   background: color-mix(in srgb, currentColor 12%, transparent); border-radius: 9px;
 }
 .site-icon svg { width: 21px; height: 21px; }
+.site-icon.logo { background: #fff; border-color: #1118271a; forced-color-adjust: none; }
+.logo img { width: 72%; height: 72%; object-fit: contain; }
+.logo.adaptive { background: var(--control); border-color: var(--line); }
+.logo:is([data-icon="imdb"], [data-icon="netbox"]) { background: #161b22; }
+.logo[data-icon="walmart"] { background: #0053e2; }
+.icon-trigger { flex: none; min-height: calc(1.45rem + 20px); padding: 3px 6px; gap: 3px; }
+.icon-trigger .site-icon { height: 32px; width: 32px; }
+dialog.icon-picker { width: min(650px, calc(100% - 24px)); }
+.icon-picker .stack { gap: 14px; }
+.icon-picker [data-slot="button"] { padding-inline: 10px; }
+.icon-results {
+  height: min(44dvh, 390px); padding: 6px; margin: -6px;
+  overflow-y: auto; scroll-padding: 7px;
+}
+.icon-results h3 { color: var(--muted); margin-bottom: 8px; font-size: .95rem; font-weight: 600; }
+.icon-grid + h3 { margin-top: 16px; }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7rem), 1fr)); gap: 8px; }
+.icon-grid button {
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+  position: relative; padding: 10px 4px; background: var(--control); border-radius: 8px;
+  border: 1px solid var(--line); font-size: .9rem; line-height: 1.3; overflow-wrap: anywhere;
+}
+.icon-grid button:hover { background: var(--hover); border-color: var(--border); }
+.icon-grid button[aria-pressed="true"], .icon-footer button[aria-pressed="true"] {
+  background: var(--active); border-color: var(--accent);
+}
+.icon-grid button > svg { position: absolute; right: 3px; top: 3px; background: var(--primary); color: var(--on-primary); border-radius: 50%; padding: 2px; }
+.icon-footer { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }
+.icon-footer button { text-align: left; }
+.icon-footer a { font-size: .92rem; }
 .violet { color: #d4b1ff; }
 .blue { color: #8fd8ff; }
 .green { color: #79f0c5; }
@@ -520,7 +551,7 @@ p.count { margin-bottom: 6px; }
   .sidebar { position: static; height: auto; overflow: visible; padding: 9px 12px; }
   .desktop-nav { display: none; }
   .menu-button { display: inline-grid; }
-  [data-theme="materia"] .brand { font-size: 2.55rem; }
+  [data-theme="materia"] .brand { font-size: min(2.55rem, 12vw); }
   .mobile-nav nav { padding-bottom: 14px; gap: 2px; }
   .mobile-nav nav a { padding-block: 9px; }
 }
@@ -607,7 +638,7 @@ p.count { margin-bottom: 6px; }
   [data-theme="materia"] h1 { font-size: 2.4rem; }
   .page-top button, .actions button { padding-inline: 8px; }
   .icon { width: 36px; }
-  .line .site-icon { display: none; }
+  .providers .line { flex-wrap: wrap; }
   .welcome .scenery { min-height: 97px; }
   .welcome-body { padding: 16px; }
 }
