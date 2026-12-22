@@ -27,7 +27,7 @@ docker build --build-arg VERSION=0.4.0 -t waystone:0.4.0 https://github.com/Boch
 For a new installation, run the image locally and open [localhost:8080](http://localhost:8080).
 
 ```sh
-docker run -d --name waystone --restart unless-stopped -p 127.0.0.1:8080:8080 -v waystone-data:/data waystone:0.4.0
+docker run -d --name waystone --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v waystone-data:/data waystone:0.4.0
 ```
 
 For Compose, skip `docker run`. Set `WAYSTONE_IMAGE=waystone:0.4.0` in the `.env` file beside `compose.yaml` and run `docker compose up -d --wait`.

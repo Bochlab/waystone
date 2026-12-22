@@ -72,6 +72,8 @@ For directory transfer changes, run `go test ./internal/catalog -run '^$' -bench
 
 Run the [native browser check](#native-browser-release-check) before a release.
 
+Review the security impact of changes since the last release, especially those affecting authentication, shortcut visibility and deployment defaults.
+
 Before tagging, run `go list -m -u all` and `npm outdated --prefix web`, repeating the npm check for `site` and `e2e`. Refresh compatible versions and lockfiles together. Check image index digests and action commit pins when updating them.
 
 The Release workflow runs `scripts/test-upgrade.sh` in the existing Docker job before packaging, including for manual snapshots. To rehearse locally, build `waystone:ci` first. The script uses GitHub CLI, Docker, OpenSSL, jq and curl with synthetic accounts. It upgrades and restores independent copies of a stopped SQLite directory and a PostgreSQL dump from the latest stable image. It removes the test containers, volumes, network and backups on exit. A hard kill or host crash can bypass cleanup. If that happens, identify and remove only resources from the interrupted run.
