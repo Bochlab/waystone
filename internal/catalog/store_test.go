@@ -88,6 +88,16 @@ func exercise(t *testing.T, postgres bool) {
 	status(t, err, 404)
 	check(t, s.Favorite(ctx, guest, shared.ID, true))
 	s.WaitForVisits()
+	counts, err := s.Usage(ctx, guest)
+	check(t, err)
+	if counts.Providers["go"] != 4 || counts.Shortcuts[private.ID] != 1 || counts.Shortcuts[shared.ID] != 3 {
+		t.Fatal(counts)
+	}
+	counts, err = s.Usage(ctx, admin)
+	check(t, err)
+	if len(counts.Shortcuts) != 1 || counts.Shortcuts[shared.ID] != 3 {
+		t.Fatal("private usage leaked", counts)
+	}
 	items, err := s.ShortcutsPage(ctx, guest, "apps PIC meDia", MaxPageSize, 0)
 	check(t, err)
 	if len(items) != 1 || !items[0].Favorite || items[0].Uses != 3 {

@@ -76,7 +76,7 @@ Look up names and aliases with [GET /api/icons](https://waystone.bochlab.dev/api
 
 `GET /api/session` returns capability flags and the current user or `null`. Administrators can also receive `oidcRedirectURI`. In open mode visitors have owner access. Anonymous resolution permits only shared destinations and provider fallbacks, without suggestions.
 
-Before reusing a directory, compare the account ID, `directoryRevision` and `usageRevision`. Restart pagination if the directory revision changes. Count changes alone do not move cursors. Send the optional `X-Waystone-Account` header on directory requests to reject an account mismatch with 409. It never grants access.
+Before reusing a directory, compare the account ID, `directoryRevision` and `usageRevision`. Restart pagination if the directory revision changes. Count changes alone do not move cursors. If only `usageRevision` changed, `GET /api/usage` returns `providers` and `shortcuts` objects mapping visible IDs to nonzero counts. Treat omitted IDs as zero. Recheck the session after the request and discard the result if the account or directory changed. Send the optional `X-Waystone-Account` header on directory requests to reject an account mismatch with 409. It never grants access.
 
 Use a same-origin browser session for account management. API tokens cannot change accounts or issue tokens.
 

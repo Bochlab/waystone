@@ -98,6 +98,10 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	r.Get("/api/icons", s.private(func(w http.ResponseWriter, _ *http.Request, _ auth.User) {
 		respond(w, catalog.Icons(), nil)
 	}))
+	r.Get("/api/usage", s.private(func(w http.ResponseWriter, r *http.Request, user auth.User) {
+		counts, err := s.store.Usage(r.Context(), user)
+		respond(w, counts, err)
+	}))
 	r.Get("/api/providers", s.private(s.providers))
 	r.Post("/api/providers", s.private(s.providers))
 	r.Put("/api/providers/{id}", s.private(s.providers))

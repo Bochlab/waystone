@@ -90,6 +90,7 @@ test('a moved cursor restarts once, while new visit counts never interrupt a wal
   await returnToTab(page)
   await expect(page.getByText('1200 shortcuts', { exact: true })).toBeVisible()
   expect(starts).toBe(2)
+  state.revision = 'another-edit'
   renames = 2
   await returnToTab(page)
   await expect(page.getByRole('alert')).toContainText('Directory changed')
@@ -323,6 +324,51 @@ test('browser setup after saving and when joining a directory', async ({ page })
       await tip.getByRole('button', { name: 'Dismiss' }).press('Space')
       await expect(tip).toHaveCount(0)
       await page.goto('/#shortcuts')
+    }
+  }
+})
+
+test('visits refresh rankings and filters, while edits and account switches invalidate counts', async ({ page }) => {
+  const state = await directory(page, 'first')
+  let loads = 0
+  await page.route('**/api/shortcuts?*', route => {
+    loads++
+    return route.fulfill({ json: ['alpha', 'beta'].map(id => ({
+      id, provider: 'lab', keyword: id, name: id + state.revision, url: 'https://example.org/',
+      aliases: [], tags: [], category: 'Lab', favorite: true, personal: false, uses: 0,
+    })) })
+  })
+  let uses = 1
+  await page.route('**/api/usage', route => {
+    expect(route.request().headers()['x-waystone-account']).toBe('admin')
+    if (uses === 3) state.revision = 'edited'
+    if (uses === 4) state.user = member
+    return route.fulfill({ json: { providers: { lab: uses }, shortcuts: { beta: uses } } })
+  })
+  await page.goto('/')
+  await expect(page.locator('.shortcut-row').first()).toContainText('alphafirst')
+  const initial = loads
+  state.usageRevision = '1'
+  await returnToTab(page)
+  await expect(page.locator('.shortcut-row').first()).toContainText('betafirst')
+  await page.goto('/#favorites')
+  const filter = page.getByLabel('Filter by category')
+  await filter.selectOption('Lab')
+  await page.getByLabel('Search shortcuts').fill('beta')
+  for (uses = 2; uses <= 4; uses++) {
+    state.usageRevision = String(uses)
+    await returnToTab(page)
+    if (uses === 2) {
+      await expect(page.locator('.shortcut-row')).toContainText('2 uses')
+      await expect(filter).toHaveValue('Lab')
+      expect(loads).toBe(initial)
+    } else if (uses === 3) {
+      await expect(page.locator('.shortcut-row')).toContainText('betaedited')
+      expect(loads).toBe(initial + 1)
+    } else {
+      await expect(page.getByText('Alex', { exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Edit betaedited' })).toHaveCount(0)
+      await expect(page.getByText('4 uses')).toHaveCount(0)
     }
   }
 })

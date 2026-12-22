@@ -1,4 +1,4 @@
-import type { Shortcut } from './model'
+import type { Provider, Shortcut } from './model'
 
 interface Options { signal?: AbortSignal, account?: string }
 
@@ -33,4 +33,24 @@ export async function loadShortcuts(options: Required<Options>): Promise<Shortcu
     if (page.at(-1)!.id === after) throw new Error('Directory changed. Reload the page.')
     after = page.at(-1)!.id
   }
+}
+
+type Directory = { providers: Provider[], shortcuts: Shortcut[] }
+type Usage = { providers: Record<string, number>, shortcuts: Record<string, number> }
+
+export async function loadDirectory(options: Required<Options>, previous?: Directory): Promise<Directory> {
+  if (!previous) {
+    const [providers, shortcuts] = await Promise.all([
+      api<Provider[]>('providers', 'GET', undefined, options), loadShortcuts(options),
+    ])
+    return { providers, shortcuts }
+  }
+  const counts = await api<Usage>('usage', 'GET', undefined, options)
+  function update<T extends Provider | Shortcut>(items: T[], usage: Record<string, number>) {
+    return items.map(item => {
+      const uses = usage[item.id] ?? 0
+      return item.uses === uses ? item : { ...item, uses }
+    })
+  }
+  return { providers: update(previous.providers, counts.providers), shortcuts: update(previous.shortcuts, counts.shortcuts) }
 }

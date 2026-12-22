@@ -4,7 +4,7 @@ import {
   ArrowLeftRight, Check, Globe, KeyRound, LayoutDashboard, Link2, LogOut, Menu, Monitor,
   Settings2, Shield, Star, Volume2, VolumeX,
 } from 'lucide-react'
-import { api, loadShortcuts } from './api'
+import { api, loadDirectory } from './api'
 import { Login, Setup, Welcome } from './access'
 import { type Catalog, type Provider, type Session, type Shortcut } from './model'
 import { chime, initialPalette, initialSound, initialTheme, save, type Theme } from './preferences'
@@ -61,9 +61,8 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
       }
       const options = { signal, account: user.id }
       for (let attempt = 0; ; attempt++) {
-        const [providers, shortcuts] = await Promise.allSettled([
-          api<Provider[]>('providers', 'GET', undefined, options), loadShortcuts(options),
-        ])
+        const previous = before.directoryRevision && before.directoryRevision === data?.revision ? data : undefined
+        const [loaded] = await Promise.allSettled([loadDirectory(options, previous)])
         if (signal.aborted) return
         // Even a failed refresh must discard the previous account's drafts.
         const current = await api<Session>('session', 'GET', undefined, { signal })
@@ -75,10 +74,9 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
           before = current
           continue
         }
-        if (providers.status === 'rejected') throw providers.reason
-        if (shortcuts.status === 'rejected') throw shortcuts.reason
+        if (loaded.status === 'rejected') throw loaded.reason
         // Counts can change mid-walk. Recheck them on the next refresh.
-        setData({ providers: providers.value, shortcuts: shortcuts.value,
+        setData({ ...loaded.value,
           revision: before.directoryRevision, usageRevision: before.usageRevision })
         setError('')
         return

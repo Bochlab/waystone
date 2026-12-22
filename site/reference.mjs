@@ -93,6 +93,10 @@ export const rest = {
     { title: 'Delete shortcut', method: 'DELETE', path: '/api/shortcuts/{id}',
       description: 'Delete a personal link you own. Administrators can also delete shared and stale discovered links.',
       result: 'Shortcut removed. No response body.' },
+    { title: 'Get usage', method: 'GET', path: '/api/usage',
+      description: 'Refresh visit counts when only usageRevision changes. Recheck the account and directoryRevision afterward.',
+      result: 'Nonzero counts by visible shortcut and provider ID. Missing IDs have zero uses.',
+      response: { providers: { go: 8 }, shortcuts: { 'demo-link': 3 } } },
     { ...icons, method: 'GET', path: '/api/icons' },
   ],
   Providers: [

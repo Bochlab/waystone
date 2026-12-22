@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/bochlab/waystone/internal/auth"
 	"golang.org/x/time/rate"
 )
 
@@ -123,4 +124,34 @@ func (s Store) writeVisits() {
 		}
 		v.mu.Unlock()
 	}
+}
+
+type Usage struct {
+	Providers map[string]int64 `json:"providers"`
+	Shortcuts map[string]int64 `json:"shortcuts"`
+}
+
+// Usage reads both sets of counters in one snapshot. Omitted IDs have zero uses.
+func (s Store) Usage(ctx context.Context, user auth.User) (Usage, error) {
+	counts := Usage{Providers: map[string]int64{}, Shortcuts: map[string]int64{}}
+	rows, err := s.DB.Read.QueryContext(ctx, `SELECT TRUE,id,uses FROM providers WHERE uses>0
+ UNION ALL SELECT FALSE,id,uses FROM shortcuts WHERE uses>0 AND (owner IS NULL OR owner=$1)`, user.ID)
+	if err != nil {
+		return counts, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var provider bool
+		var id string
+		var uses int64
+		if err := rows.Scan(&provider, &id, &uses); err != nil {
+			return counts, err
+		}
+		if provider {
+			counts.Providers[id] = uses
+		} else {
+			counts.Shortcuts[id] = uses
+		}
+	}
+	return counts, rows.Err()
 }

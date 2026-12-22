@@ -103,6 +103,7 @@ func exercise(t *testing.T, dsn string) {
 	if get("/assets/app.js", 200) != "app" {
 		t.Fatal("missing frontend asset")
 	}
+	get("/api/usage", 401)
 	get("/api/icons", 401)
 	get("/api/discovery", 401)
 	get("/api/metrics", 401)
@@ -123,6 +124,7 @@ func exercise(t *testing.T, dsn string) {
 	get("/api/export?parts=true", 409)
 	request("POST", "/api/import", `{"data":"version: 1"}`, 409)
 	request("POST", "/api/shortcuts", "{}", 409)
+	get("/api/usage", 409)
 	get("/api/shortcuts", 409)
 	get("/api/resolve?provider=go&q=photos", 409)
 	account = ""
