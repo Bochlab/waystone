@@ -36,8 +36,13 @@ test('preview commands and search the public docs under a project path', async (
   const install = page.locator('#install')
   const version = (await install.locator('#docker').innerText()).match(/ghcr\.io\/bochlab\/waystone:(\d+\.\d+\.\d+)$/)![1]
   await install.getByRole('button', { name: 'Proxmox VE' }).click()
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: root })
   const helper = `bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v${version}/deploy/proxmox.sh)"`
   await expect(install.locator('code:visible')).toHaveText(helper)
+  const copy = install.locator('[data-copy]:visible')
+  await copy.click()
+  await expect(copy).toHaveText('Copied')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(helper)
   await install.getByRole('link', { name: 'Review the helper' }).click()
   await expect(page).toHaveURL(root + 'docs/proxmox/#quick-install')
   await expect(page.locator('pre code').first()).toHaveText(helper)
@@ -55,6 +60,17 @@ test('preview commands and search the public docs under a project path', async (
   await expect(page.locator('#codex')).toBeInViewport()
   await expect(page.locator('#codex + p + .code .hljs-section').first()).toContainText('mcp_servers')
   await page.setViewportSize({ width: 360, height: 740 })
+  const config = page.locator('#codex + p + .code')
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new DOMException('Blocked', 'NotAllowedError') }
+  })
+  await config.getByRole('button', { name: 'Copy' }).click()
+  await expect(config.getByRole('button')).toHaveText('Copied')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await config.locator('code').textContent())
+  await page.evaluate(() => { document.execCommand = () => { throw new Error('Blocked') } })
+  await config.getByRole('button').click()
+  await expect(config.getByRole('button')).toHaveText('Copy manually')
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(await config.locator('code').textContent())
   const blocks = page.locator('article pre')
   expect(await blocks.evaluateAll(items => items.every(el => el.scrollHeight <= el.clientHeight + 1))).toBe(true)
   await page.getByText('Guides', { exact: true }).click()

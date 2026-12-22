@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { AlertTriangle, Check, Copy, X } from 'lucide-react'
+import { copyText } from './clipboard.js'
 
 // shadcn/ui button adapted for native controls and Waystone's two themes.
 export function Button({ variant = 'default', type = 'button', className = '', ...props }:
@@ -101,15 +102,16 @@ export function useCopy() {
     return () => clearTimeout(timer)
   }, [status])
   async function copy(value: string, select: () => void) {
-    try {
-      await navigator.clipboard.writeText(value)
+    if (await copyText(value)) {
       setStatus('Copied')
-    } catch {
+    } else {
       select()
       setStatus('Use your device’s copy command.')
     }
   }
-  return { copy, status }
+  const copied = status === 'Copied'
+  const message = <small role="status" className={!status || copied ? 'sr-only' : ''}>{status}</small>
+  return { copy, copied, message }
 }
 
 export function CopyField({ label, value, multiline = false }: {
@@ -118,7 +120,7 @@ export function CopyField({ label, value, multiline = false }: {
   multiline?: boolean
 }) {
   const id = useId()
-  const { copy, status } = useCopy()
+  const { copy, copied, message } = useCopy()
   const Control = multiline ? 'textarea' : 'input'
   function select() {
     const input = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement
@@ -130,9 +132,9 @@ export function CopyField({ label, value, multiline = false }: {
     <div className="flex gap-2 items-start">
       <Control id={id} readOnly value={value} onFocus={e => e.target.select()} />
       <Button variant="outline" onClick={() => copy(value, select)} aria-label={'Copy ' + label} title={'Copy ' + label} className="icon">
-        {status === 'Copied' ? <Check /> : <Copy />}
+        {copied ? <Check /> : <Copy />}
       </Button>
     </div>
-    <small role="status" className={status === 'Copied' ? 'sr-only' : ''}>{status}</small>
+    {message}
   </div>
 }

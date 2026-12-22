@@ -8,7 +8,7 @@ Open **Browser setup** on your Waystone server. Choose your browser and select t
 
 ![Waystone Browser setup with the settings address and the three values to copy](assets/browser.webp)
 
-**Use the URL from your own installation.** The screenshots use `go.example.com` as an example. Keep the literal `%s` at the end. If a copy button selects the text, press Ctrl+C or ⌘C.
+**Use the URL from your own installation.** The screenshots use `go.example.com` as an example. Keep the literal `%s` at the end. Choose **Copy** beside each value. If the browser blocks automatic copying, Waystone selects the text for you. Press Ctrl+C or ⌘C, or tap **Copy** in the selection menu.
 
 **Prefer a different keyword?** Enter an unused word such as `ws` in the browser’s **Shortcut** or **Keyword** field. Keep `/s/go?q=%s` in the URL. You can now type `ws photos` while others keep using `go photos`.
 

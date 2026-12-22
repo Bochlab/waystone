@@ -60,14 +60,14 @@
   <div id="install-docker">
     <p>Run the prebuilt image on Linux AMD64 or ARM64, or <a href="docs/deployment/#build-the-docker-image">build from source</a>.</p>
     <div class="snippet"><code id="docker">{{docker}}</code>
-      <button type="button" data-copy>Copy</button>
+      <button type="button" data-copy aria-live="polite">Copy</button>
     </div>
     <p>Open <a href="http://localhost:8080">localhost:8080</a>, create an administrator, then follow <a href="docs/browser/">Browser setup</a> to add <kbd>go</kbd>.</p>
   </div>
   <div id="install-proxmox" hidden>
     <p><a href="docs/proxmox/#quick-install">Review the helper</a>, then run this as root in the Proxmox node shell.</p>
     <div class="snippet"><code>{{proxmox}}</code>
-      <button type="button" data-copy>Copy</button>
+      <button type="button" data-copy aria-live="polite">Copy</button>
     </div>
     <p>Confirm <strong>Bochlab/waystone</strong> in the Community Scripts wizard. Choose <strong>Default Install</strong> for an unprivileged Debian LXC or <strong>Advanced Install</strong> to customize it. Follow the printed <a href="docs/proxmox/#finish-setup">setup instructions</a>.</p>
   </div>

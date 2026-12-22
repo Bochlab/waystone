@@ -1,6 +1,6 @@
 ## What changed and why?
 
-<!-- Link the issue if there is one. Mention any migration, configuration or compatibility impact. -->
+<!-- Use "Closes #123" for each issue this PR fully resolves. Mention any migration, configuration or compatibility impact. -->
 
 ## How did you verify it?
 

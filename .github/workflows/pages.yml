@@ -6,6 +6,7 @@ on:
       - 'site/**'
       - 'docs/**'
       - 'web/public/**'
+      - 'web/src/clipboard.js'
       - 'web/src/scenery.webp'
       - 'deploy/**'
       - 'compose.yaml'

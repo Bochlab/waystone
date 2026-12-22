@@ -1,3 +1,5 @@
+import { copyText } from './clipboard.js'
+
 const palette = document.querySelector('#palette')
 const preference = 'waystone-palette'
 
@@ -23,12 +25,11 @@ document.querySelectorAll('[data-copy]').forEach(button => {
   const code = button.closest('.code, .snippet').querySelector('code')
   let reset
   button.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(code.textContent)
+    if (await copyText(code.textContent)) {
       button.textContent = 'Copied'
-    } catch {
+    } else {
       window.getSelection().selectAllChildren(code)
-      button.textContent = 'Selected'
+      button.textContent = 'Copy manually'
     }
     clearTimeout(reset)
     reset = setTimeout(() => { button.textContent = label }, 2000)
