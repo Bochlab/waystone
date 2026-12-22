@@ -9,6 +9,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -528,7 +529,10 @@ func TestOperationalAccess(t *testing.T) {
 }
 
 func TestTransferAdmission(t *testing.T) {
-	s := server{imports: make(chan struct{}, 1), exports: make(chan struct{}, 1)}
+	s := server{
+		uploads: make(chan struct{}, 2), uploaders: new(sync.Map),
+		imports: make(chan struct{}, 1), exports: make(chan struct{}, 1),
+	}
 	s.exports <- struct{}{}
 	rec := httptest.NewRecorder()
 	s.export(rec, httptest.NewRequest("GET", "/api/export?parts=true", nil), auth.User{})
@@ -541,11 +545,29 @@ func TestTransferAdmission(t *testing.T) {
 		r.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		headers(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			s.importData(w, r, auth.User{})
+			s.importData(w, r, auth.User{ID: "member"})
 		})).ServeHTTP(rec, r)
 		return rec
 	}
+	s.uploaders.Store("member", struct{}{})
+	if res := try("{}"); res.Code != 429 {
+		t.Fatal("expected one upload per account")
+	}
+	s.uploaders.Delete("member")
+	s.uploads <- struct{}{}
+	if res := try("{}"); res.Code != 400 {
+		t.Fatal("a different account should be able to submit a file")
+	}
+	s.uploads <- struct{}{}
+	if res := try("{}"); res.Code != 429 {
+		t.Fatal("expected bounded uploads")
+	}
+	<-s.uploads
+	<-s.uploads
 	s.imports <- struct{}{}
+	if res := try("{"); res.Code != 400 {
+		t.Fatal("check the request body before reserving the catalog")
+	}
 	if res := try("{}"); res.Code != 429 || res.Header().Get("Retry-After") == "" {
 		t.Fatal("expected busy response")
 	}
@@ -553,7 +575,7 @@ func TestTransferAdmission(t *testing.T) {
 	if res := try(`{"data":"` + strings.Repeat(" ", catalog.MaxImportBytes) + `"}`); res.Code != 413 {
 		t.Fatal("streamed import exceeded limit")
 	}
-	if res := try("{}"); res.Code != 400 || len(s.imports) != 0 {
+	if res := try("{}"); res.Code != 400 || len(s.imports) != 0 || len(s.uploads) != 0 {
 		t.Fatal("failed import held the import slot")
 	}
 }
