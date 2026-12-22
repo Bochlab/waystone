@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,15 +95,22 @@ func exercise(t *testing.T, postgres bool) {
 	}
 	_, err = s.ShortcutsPage(ctx, guest, "invalid\x00", MaxPageSize, 0)
 	status(t, err, 400)
-	res, err := s.Resolve(ctx, admin, "go", "phtos", false)
+	res, err := s.Resolve(ctx, admin, "go", "  Potos  holiday album", false)
 	check(t, err)
-	if len(res.Suggestions) != 1 || res.Suggestions[0].Favorite {
+	if res.MissingKeyword != "potos" || len(res.Suggestions) != 1 || res.Suggestions[0].ID != shared.ID || res.Suggestions[0].Favorite {
 		t.Fatal(res)
 	}
-	res, err = s.Resolve(ctx, auth.User{}, "go", "phtos", false)
+	res, err = s.Resolve(ctx, auth.User{}, "go", "potos", false)
 	check(t, err)
-	if len(res.Suggestions) != 0 {
+	if res.MissingKeyword != "" || len(res.Suggestions) != 0 {
 		t.Fatal("anonymous enumeration")
+	}
+	for _, q := range []string{"", "pic", "pic one", "pic album ..", "not/valid", strings.Repeat("a", 65)} {
+		res, err := s.Resolve(ctx, guest, "go", q, false)
+		check(t, err)
+		if res.MissingKeyword != "" {
+			t.Fatalf("unexpected new keyword for %q: %+v", q, res)
+		}
 	}
 	private.Aliases = []string{"photos"}
 	_, err = s.SaveShortcut(ctx, guest, private.ID, private)
@@ -132,7 +140,7 @@ func exercise(t *testing.T, postgres bool) {
 	status(t, err, 409)
 	res, err = s.Resolve(ctx, guest, "git", "two words", false)
 	check(t, err)
-	if res.URL != "https://git.example/search?q=two%20words" {
+	if res.MissingKeyword != "" || res.URL != "https://git.example/search?q=two%20words" {
 		t.Fatal(res)
 	}
 	res, err = s.Resolve(ctx, guest, "git", "a/b & c", true)

@@ -188,8 +188,9 @@ func exercise(t *testing.T, dsn string) {
 		t.Fatal(err)
 	}
 	store.WaitForVisits()
-	if !strings.Contains(get("/api/resolve?provider=go&q=na", 200), "storage.local") {
-		t.Fatal("suggestion")
+	preview := get("/api/resolve?provider=go&q=NA+other+words", 200)
+	if !strings.Contains(preview, "storage.local") || !strings.Contains(preview, `"missingKeyword":"na"`) {
+		t.Fatal("missing suggestion or normalized keyword")
 	}
 	if !strings.Contains(get("/api/export?format=yaml", 200), "storage.local") {
 		t.Fatal("export")
@@ -284,7 +285,8 @@ func exercise(t *testing.T, dsn string) {
 	if get("/s/go?q=nas", 302) != "http://storage.local" || get("/s/go?q=lab", 200) != "Waystone UI" {
 		t.Fatal("anonymous resolution")
 	}
-	if strings.Contains(get("/api/resolve?provider=go&q=na", 200), "storage.local") {
+	preview = get("/api/resolve?provider=go&q=na", 200)
+	if strings.Contains(preview, "storage.local") || strings.Contains(preview, "missingKeyword") {
 		t.Fatal("anonymous suggestions")
 	}
 	request("POST", "/api/login", member, 204)
@@ -348,6 +350,10 @@ func exercise(t *testing.T, dsn string) {
 	}
 	if !strings.Contains(call("resolve_shortcut", `{"provider":"go","query":"argo"}`), "argo.local") {
 		t.Fatal("resolution")
+	}
+	preview = call("resolve_shortcut", `{"provider":"go","query":"Argoz other words"}`)
+	if !strings.Contains(preview, `"missingKeyword":"argoz"`) || !strings.Contains(preview, "argo.local") {
+		t.Fatal("missing MCP suggestion or normalized keyword")
 	}
 	const search = "https://git.example/search?q=two%20words"
 	if !strings.Contains(get("/api/resolve?provider=git&q=two+words", 200), search) ||

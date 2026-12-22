@@ -48,6 +48,9 @@ func (s Store) Resolve(ctx context.Context, user auth.User, provider, input stri
 		result.URL, result.Message = expand(template, input)
 	default:
 		result.Message = "No matching shortcut."
+		if !navigate && user.ID != "" && keyPattern.MatchString(keyword) {
+			result.MissingKeyword = keyword
+		}
 	}
 	if result.URL == "" {
 		// The browser fetches suggestions through /api/resolve after loading a miss.

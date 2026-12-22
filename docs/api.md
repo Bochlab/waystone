@@ -67,6 +67,14 @@ Send JSON with `Content-Type: application/json` on POST and PUT. Shortcut and pr
 | POST `/api/import` | Send `{"data":"...file contents..."}` as for preview. Checks the file again and commits it atomically. Returns counts. See [transfer rules](backup.md). |
 | GET `/healthz` and `/readyz` | Unauthenticated liveness and database readiness |
 
+### Shortcut previews
+
+`GET /api/resolve` and MCP `resolve_shortcut` return the destination in `url` or a message and up to five visible `suggestions`. Previews never count visits.
+
+For a signed-in user, a [local miss](shortcuts.md#unknown-keywords) can include `missingKeyword`. For example, `Potos holiday album` returns `"missingKeyword":"potos"` when `potos` has no active match. Use this optional field to prefill a new shortcut after the user chooses to create one. Normal validation and permissions apply when saving.
+
+The field is absent for invalid keywords, unavailable providers, external fallbacks and existing shortcuts that need arguments.
+
 ### Icons
 
 Call `GET /api/icons` or MCP `list_icons` with your usual credentials. The response is a catalog such as `{"proxmox":{"name":"Proxmox VE","aliases":["pve","Proxmox Virtual Environment"]}, "generic-server":{"name":"Server"}}`. It contains no directory data.
