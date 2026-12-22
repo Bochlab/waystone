@@ -17,7 +17,7 @@ curl -fsS "$WAYSTONE_URL/api/shortcuts" \
   -H "Authorization: Bearer $WAYSTONE_TOKEN" \
   --json '{
     "provider": "go", "keyword": "repo", "name": "Repository",
-    "url": "https://github.com/{1}/{2}",
+    "url": "https://github.com/{1}/{2}", "icon": "github",
     "aliases": ["gh"], "tags": ["code"],
     "personal": true, "favorite": true
   }'
@@ -45,11 +45,12 @@ curl -fsS "$WAYSTONE_URL/api/providers" \
 
 ## Endpoints
 
-Send JSON with `Content-Type: application/json` on POST and PUT. Collections are arrays. Use the string `id` from a list or save response in item paths. PUT replaces editable fields. Include the existing values you want to keep. Successful saves return the stored item and successful deletions return 204. Errors use `{"error":"message"}` for invalid data (400), missing authentication (401), insufficient permission (403), unknown items (404) and conflicts (409).
+Send JSON with `Content-Type: application/json` on POST and PUT. Shortcut and provider lists are arrays. Use the string `id` from a list or save response in item paths. PUT replaces editable fields with one exception for [icons](#icons). Include the existing values you want to keep. Successful saves return the stored item and successful deletions return 204. Errors use `{"error":"message"}` for invalid data (400), missing authentication (401), insufficient permission (403), unknown items (404) and conflicts (409).
 
 | Method and path | Behavior |
 | --- | --- |
 | GET `/api/session` | Current user, role and capability flags |
+| GET `/api/icons` | Bundled icons keyed by identifier, with display names and optional aliases |
 | GET `/api/providers` | List providers, including disabled entries |
 | POST `/api/providers` | Create a provider as administrator |
 | PUT or DELETE `/api/providers/{id}` | Replace or delete as administrator. Move shortcuts before deletion. The default go key is permanent. |
@@ -61,10 +62,20 @@ Send JSON with `Content-Type: application/json` on POST and PUT. Collections are
 | GET `/api/diagnostics` | Signed-in administrators can request a [support summary](support.md#collect-diagnostics) in the `summary` field. Open mode is excluded. |
 | GET `/api/metrics` | [Aggregate operational metrics](performance.md#operational-metrics) for signed-in administrators. Disabled by default. |
 | GET `/api/discovery` | Administrators can check sync status for each configured source. Returns `[]` when disabled. |
-| GET `/api/export?format=yaml` | Download YAML or JSON for this account. Append `&parts=true` for an ordered JSON array of complete version 1 file strings from one snapshot. Wait for the complete array before using any file. |
+| GET `/api/export?format=yaml` | Download YAML or JSON for this account. Defaults to version 1. Add `&version=2` to keep icon selections. Append `&parts=true` for an ordered JSON array of complete file strings from one snapshot in the requested version. Wait for the complete array before using any file. |
 | POST `/api/import/preview` | Check one file in a read-only snapshot. Returns `providers` and `shortcuts` counts, or the first conflict. |
 | POST `/api/import` | Send `{"data":"...file contents..."}` as for preview. Checks the file again and commits it atomically. Returns counts. See [transfer rules](backup.md). |
 | GET `/healthz` and `/readyz` | Unauthenticated liveness and database readiness |
+
+### Icons
+
+Call `GET /api/icons` or MCP `list_icons` with your usual credentials. The response is a catalog such as `{"proxmox":{"name":"Proxmox VE","aliases":["pve","Proxmox Virtual Environment"]}, "generic-server":{"name":"Server"}}`. It contains no directory data.
+
+Use an exact identifier in the optional `icon` field on a shortcut or provider. For example, send `"icon":"proxmox"` to select Proxmox VE. Unknown identifiers, file paths and image URLs fail validation. With REST, this returns 400.
+
+- Omit `icon` on create for [automatic matching](shortcuts.md#choose-an-icon). Lists omit the field for automatic entries.
+- Omit it on update to keep the current selection. Send `"icon":""` to reset. Include the rest of the editable fields on every update.
+- You need permission to edit the entry. Discovered shortcuts always use automatic matching.
 
 ### Limits and pagination
 
@@ -72,9 +83,11 @@ Shortcut lists and searches return up to 500 items by default. Set `limit` from 
 
 An account can have 1,000 personal shortcuts. Existing entries above the limit remain editable. New personal shortcuts and moves into the personal directory return 409 at the limit. Shared and discovered shortcuts are separate.
 
-The server enforces same-origin browser writes. The encoded JSON body is limited to 128 KiB, or 1 MiB for imports. Larger requests return 413. Use the dedicated preview path to check a file. Older servers ignore unknown query parameters on `POST /api/import` and commit the file. One export and one import (including previews) can run at the same time. A second transfer of the same kind or a sign-in rate limit returns 429 with `Retry-After` in seconds. An unrecognized hostname returns 421. See [network access](deployment.md#network-access).
+The server enforces same-origin browser writes. The encoded JSON body is limited to 128 KiB, or 1 MiB for imports. Larger requests return 413. Use the dedicated preview path to check a file. Older servers ignore unknown query parameters on `POST /api/import` and commit the file.
 
-Provider fields are `key`, `name`, `enabled` and `template`. Leave the template empty for suggestions or use an HTTP(S) search URL containing `{q}`. A shortcut takes `provider` (key), `keyword`, `name`, `url`, optional `category`, string arrays `aliases` and `tags`, and booleans `personal` and `favorite`. The server assigns `id` and `uses`. Keywords, aliases and provider keys use 1–64 ASCII letters, digits, dots, underscores and hyphens, starting with a letter or digit. They are saved lowercase. Use at most 20 tags and 20 aliases. Names are at most 120 bytes, categories and tags 64 bytes, URLs and queries 4096 bytes. URL placeholders can only appear after the host. [Template examples](shortcuts.md#url-parameters).
+Up to four accounts can upload one file each at a time. Waystone processes one complete import or preview alongside one export. A busy transfer or a sign-in rate limit returns 429 with `Retry-After` in seconds. An unrecognized hostname returns 421. See [network access](deployment.md#network-access).
+
+Providers and shortcuts accept an optional [`icon` ID](#icons). Provider fields are `key`, `name`, `enabled` and `template`. Leave the template empty for suggestions or use an HTTP(S) search URL containing `{q}`. A shortcut takes `provider` (key), `keyword`, `name`, `url`, optional `category`, string arrays `aliases` and `tags`, and booleans `personal` and `favorite`. The server assigns `id` and `uses`. Keywords, aliases and provider keys use 1–64 ASCII letters, digits, dots, underscores and hyphens, starting with a letter or digit. They are saved lowercase. Use at most 20 tags and 20 aliases. Names are at most 120 bytes, categories and tags 64 bytes, URLs and queries 4096 bytes. URL placeholders can only appear after the host. [Template examples](shortcuts.md#url-parameters).
 
 For an unfiltered walk, use `?limit=500&after=LAST_ID` instead of an offset after the first page. Supply the final visible item ID from the preceding page. Omit `q` and `offset`. A missing or no-longer-visible position returns 409. Restart the walk after a concurrent change.
 
@@ -112,7 +125,7 @@ Each object in `GET /api/discovery` includes `source`, `status` (`pending`, `ok`
 3. Choose [Codex](#codex), [Claude Code](#claude-code) or [Copilot](#copilot) and copy the configuration into the file shown. If it already contains other servers, add only the Waystone entry. The copied URL uses the address in your browser. Check that the client can reach it.
 4. Restart the client and try a request. If using the examples below, replace `https://go.example.com` with your Waystone origin first.
 
-> Create a personal Waystone shortcut called Photos with keyword `photos` under `go` for `https://photos.example.com/`. Ask before replacing anything. Preview `go photos` and show me the destination.
+> Create a personal Waystone shortcut called Photos with keyword `photos` under `go` for `https://photos.example.com/`. Look up Immich with `list_icons` and set that icon. Ask before replacing anything. Preview `go photos` and show me the destination.
 
 The `/mcp` endpoint uses stateless Streamable HTTP. Every request needs a bearer token, including on an open installation. Keep client approvals enabled for changes. External clients may send your directory contents to their model providers.
 
@@ -161,12 +174,15 @@ Use the [Copilot user configuration](https://code.visualstudio.com/docs/agents/r
 
 ### Tools
 
+For a successful call, read the JSON in the first text block. Object results such as `list_icons` also include `structuredContent`. With the [2025 protocol](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#structured-content), clients expect that field to be an object. Waystone includes structured arrays and strings for list, search and delete results starting with [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog).
+
 | Tool | Arguments |
 | --- | --- |
+| `list_icons` | Empty object. Returns the [icon catalog](#icons). |
 | `list_providers` | Empty object |
 | `list_shortcuts` | `{}` or optional [pagination](#limits-and-pagination) such as `{"limit":50,"offset":0}` |
 | `search_shortcuts` | `{"query":"photos"}` with the same optional `limit` and `offset` |
 | `resolve_shortcut` | `{"provider":"go","query":"repo bochlab waystone"}` |
-| `create_shortcut`, `update_shortcut` | Complete shortcut fields including `personal`. Supply `id` for update only. Omit `uses`. |
-| `save_provider` | All provider fields. Supply an existing `id` to update. Administrator only. |
+| `create_shortcut`, `update_shortcut` | Complete shortcut fields including `personal` and optional `icon`. Supply `id` for update only. Omit `uses`. |
+| `save_provider` | Provider fields including optional `icon`. Supply an existing `id` to update. Administrator only. |
 | `delete_provider` | `{"id":"..."}` for an empty non-default provider. Administrator only. |

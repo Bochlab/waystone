@@ -1,39 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  ArrowRight, ArrowUpRight, BookOpen, Box, ChartNoAxesColumn, Clapperboard, Cloud, CodeXml,
-  Database, Gamepad2, Globe, HardDrive, Image, KeyRound, Link2, LockKeyhole, Mail, MapPin, MessageSquare,
-  Monitor, Music2, Pencil, Plus, Radar, Search, Server, Shield, ShoppingCart, Star, Trash2, Users,
+  ArrowRight, ArrowUpRight, ChartNoAxesColumn, Link2, LockKeyhole, Monitor, Pencil,
+  Plus, Radar, Search, Star, Trash2, Users,
 } from 'lucide-react'
+import { NameField, SiteIcon } from './icon-picker'
 import { api } from './api'
 import { commaList, commandPath, exampleShortcut, launchBlock, keywordPattern, matches, needsInput, searchPath, shortcutAction, sourceNames,
   type Catalog, type Resolution, type Shortcut } from './model'
-import { Alert, Button, Confirm, Dialog, Form } from './ui'
+import { Alert, Button, Confirm, Dialog, Form, keepListFocus } from './ui'
 import { Welcome } from './access'
-
-export function SiteIcon({ name }: { name: string }) {
-  const icon = [
-    [/github|gitlab|code|npm|source|stack overflow|pypi/i, CodeXml, 'violet'],
-    [/photo|immich|image|gallery/i, Image, 'pink'],
-    [/grafana|metric|monitor|status/i, ChartNoAxesColumn, 'orange'],
-    [/music|audio|spotify|soundcloud/i, Music2, 'violet'],
-    [/video|media|youtube|plex|jellyfin|imdb|netflix|twitch/i, Clapperboard, 'pink'],
-    [/docker|kube|argo|container|artifact hub/i, Box, 'blue'],
-    [/maps|openstreetmap/i, MapPin, 'green'],
-    [/reddit|news|facebook|linkedin|pinterest|^x$/i, MessageSquare, 'orange'],
-    [/wiki|doc|book|manual|goodreads|scholar/i, BookOpen, 'green'],
-    [/amazon|ebay|etsy|walmart|aliexpress/i, ShoppingCart, 'orange'],
-    [/steam|games/i, Gamepad2, 'violet'],
-    [/mail/i, Mail, 'pink'],
-    [/nas|storage|synology|drive|file/i, HardDrive, 'blue'],
-    [/cloud/i, Cloud, 'blue'],
-    [/auth|login|vault|password/i, KeyRound, 'orange'],
-    [/firewall|security|shield/i, Shield, 'green'],
-    [/database|sql/i, Database, 'violet'],
-    [/lab|proxmox|server/i, Server, 'green'],
-  ] as const
-  const [, Icon, color] = icon.find(([pattern]) => pattern.test(name)) ?? [null, Globe, 'blue']
-  return <span className={'site-icon ' + color}><Icon /></span>
-}
 
 function ShortcutEditor({ item, catalog, close, favorite }: {
   item?: Shortcut
@@ -44,6 +19,7 @@ function ShortcutEditor({ item, catalog, close, favorite }: {
   const [remove, setRemove] = useState(false)
   const [provider, setProvider] = useState(item?.provider ?? 'go')
   const [keyword, setKeyword] = useState(item?.keyword ?? '')
+  const [aliases, setAliases] = useState(item?.aliases.join(', ') ?? '')
   const [url, setUrl] = useState(item?.url ?? '')
   const [personal, setPersonal] = useState(item?.personal ?? !catalog.admin)
   const shared = personal && catalog.shortcuts.some(s => !s.personal && !s.stale && s.provider === provider && s.id !== item?.id &&
@@ -54,7 +30,7 @@ function ShortcutEditor({ item, catalog, close, favorite }: {
     <Form onSave={async data => {
       await api(path, item ? 'PUT' : 'POST', {
         provider, keyword, name: String(data.get('name')).trim(), url: url.trim(),
-        aliases: commaList(String(data.get('aliases')).toLowerCase()),
+        aliases: commaList(aliases.toLowerCase()), icon: data.get('icon'),
         category: String(data.get('category')).trim(),
         tags: String(data.get('tags')).split(lineTags ? '\n' : ',').map(t => t.trim()).filter(Boolean),
         personal, favorite: data.has('favorite'),
@@ -74,7 +50,7 @@ function ShortcutEditor({ item, catalog, close, favorite }: {
             title="Start with a letter or number. Use lowercase letters, numbers, dots, underscores or hyphens." />
         </label>
       </div>
-      <label>Name<input name="name" required maxLength={120} defaultValue={item?.name} placeholder="Immich" /></label>
+      <NameField item={{ name: item?.name ?? '', icon: item?.icon, keyword, url, aliases: commaList(aliases) }} placeholder="Immich" />
       <div>
         <label>Destination URL
           <input type="url" name="url" required pattern="https?://.+" maxLength={4096} autoCapitalize="none" spellCheck={false}
@@ -86,7 +62,7 @@ function ShortcutEditor({ item, catalog, close, favorite }: {
           <p><code>https://github.com/{'{1}/{2}'}</code> opens a repository with <kbd>{provider} {keyword || 'repo'} tailscale golink</kbd>.</p>
         </details>
       </div>
-      <label>Aliases<input name="aliases" defaultValue={item?.aliases.join(', ')} placeholder="pics, gallery" autoCapitalize="none" /></label>
+      <label>Aliases<input name="aliases" value={aliases} onChange={e => setAliases(e.target.value)} placeholder="pics, gallery" autoCapitalize="none" /></label>
       <div className="fields">
         <label>Category<input name="category" maxLength={64} defaultValue={item?.category} placeholder="Media" list="categories" />
           <datalist id="categories">{[...new Set(catalog.shortcuts.map(s => s.category).filter(Boolean))].map(name =>
@@ -201,9 +177,9 @@ function ShortcutList({ catalog, items, edit }: ListProps) {
       {items.map(s => {
         const blocked = launchBlock(s, catalog)
         const action = shortcutAction(s, catalog.admin)
-        return <li key={s.id} className="shortcut-row">
+        return <li key={s.id} className="shortcut-row" ref={keepListFocus}>
           <Launch item={s} reason={blocked} className="shortcut-label">
-            <SiteIcon name={s.keyword + ' ' + s.name} />
+            <SiteIcon item={s} />
             <span className="min-w-0">
               <strong className="truncate block">{s.name}</strong>
               <small className="truncate block">{blocked || s.url}</small>
@@ -265,7 +241,7 @@ function Dashboard({ catalog, edit, create }: Omit<ListProps, 'items'> & { creat
           {favorites.length > 0 ? <div className="favorite-grid">
             {favorites.slice(0, 6).map(s =>
               <Launch item={s} key={s.id} className="tile" reason={launchBlock(s, catalog)}>
-                <SiteIcon name={s.keyword + ' ' + s.name} />
+                <SiteIcon item={s} />
                 <span className="min-w-0">
                   <strong className="truncate block">{s.name}</strong>
                   <small className="truncate block">{launchBlock(s, catalog) || s.provider + ' ' + s.keyword}</small>
@@ -280,7 +256,7 @@ function Dashboard({ catalog, edit, create }: Omit<ListProps, 'items'> & { creat
           </div>
           <ul className="provider-list">
             {active.slice(0, 4).map(p => <li key={p.id}><a href={'#browser/' + p.key}>
-              <SiteIcon name={p.name} /><span className="truncate">{p.name}</span><kbd>{p.key}</kbd>
+              <SiteIcon item={p} /><span className="truncate">{p.name}</span><kbd>{p.key}</kbd>
             </a></li>)}
             {!active.length && <li className="placeholder">No active providers.</li>}
           </ul>

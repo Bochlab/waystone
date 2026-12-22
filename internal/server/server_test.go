@@ -9,6 +9,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -63,6 +64,9 @@ func exercise(t *testing.T, dsn string) {
 		}
 		r.Header.Set("Accept", "application/json, text/event-stream")
 		r.Header.Set("X-Waystone-Account", account)
+		if path == "/mcp" {
+			r.Header.Set("MCP-Protocol-Version", "2025-11-25")
+		}
 		if method == "POST" || method == "PUT" {
 			r.Header.Set("Content-Type", "application/json")
 		}
@@ -99,6 +103,7 @@ func exercise(t *testing.T, dsn string) {
 	if get("/assets/app.js", 200) != "app" {
 		t.Fatal("missing frontend asset")
 	}
+	get("/api/icons", 401)
 	get("/api/discovery", 401)
 	get("/api/metrics", 401)
 	get("/api/diagnostics", 401)
@@ -189,6 +194,9 @@ func exercise(t *testing.T, dsn string) {
 	if !strings.Contains(get("/api/export?format=yaml", 200), "storage.local") {
 		t.Fatal("export")
 	}
+	get("/api/export?version=3", 400)
+	request("POST", "/api/providers", `{"key":"bad","name":"Bad","icon":"../github"}`, 400)
+	request("POST", "/api/shortcuts", `{"name":"Bad","keyword":"bad","url":"https://example.com","icon":"https://example.com/logo.svg"}`, 400)
 	const member = `{"username":"reader","password":"local-member-pass"}`
 	var reader auth.User
 	if err := json.Unmarshal([]byte(request("POST", "/api/users", member, 201)), &reader); err != nil {
@@ -197,10 +205,21 @@ func exercise(t *testing.T, dsn string) {
 	ownerJar := client.Jar
 	client.Jar, _ = cookiejar.New(nil)
 	request("POST", "/api/login", member, 204)
+	if !strings.Contains(get("/api/icons", 200), `"proxmox":{"name":"Proxmox VE"`) {
+		t.Fatal("missing application catalog")
+	}
+	const mine = `"name":"Mine","keyword":"nas","url":"https://private.example","personal":true,"favorite":true}`
 	var private catalog.Shortcut
-	if err := json.Unmarshal([]byte(request("POST", "/api/shortcuts", `{"name":"Mine","keyword":"nas","url":"https://private.example","personal":true,"favorite":true}`, 200)), &private); err != nil {
+	if err := json.Unmarshal([]byte(request("POST", "/api/shortcuts", `{"icon":"generic-storage",`+mine, 200)), &private); err != nil {
 		t.Fatal(err)
 	}
+	if saved := request("PUT", "/api/shortcuts/"+private.ID, "{"+mine, 200); !strings.Contains(saved, `"icon":"generic-storage"`) {
+		t.Fatal("older client cleared an icon")
+	}
+	if strings.Contains(get("/api/export", 200), `"icon"`) || !strings.Contains(get("/api/export?version=2&parts=true", 200), "generic-storage") {
+		t.Fatal("wrong export version")
+	}
+	request("PUT", "/api/providers/go", `{"name":"Waystone","key":"go","icon":"github"}`, 403)
 	var issued struct{ Token string }
 	if err := json.Unmarshal([]byte(request("POST", "/api/tokens", `{"name":"member"}`, 201)), &issued); err != nil || issued.Token == "" {
 		t.Fatal("member token")
@@ -218,6 +237,10 @@ func exercise(t *testing.T, dsn string) {
 	}
 	memberJar := client.Jar
 	client.Jar = ownerJar
+	if strings.Contains(get("/api/export?version=2", 200), "generic-storage") || strings.Contains(get("/api/shortcuts", 200), "generic-storage") {
+		t.Fatal("personal icon leaked to administrator")
+	}
+	request("PUT", "/api/shortcuts/"+private.ID, `{"icon":"github",`+mine, 404)
 	path := "/api/users/" + reader.ID + "/suspension"
 	request("PUT", path, `{"suspended":true}`, 204)
 	if strings.Contains(get("/api/export", 200), private.URL) || !strings.Contains(get("/api/users", 200), `"suspended":true`) {
@@ -241,8 +264,12 @@ func exercise(t *testing.T, dsn string) {
 	request("POST", "/mcp", "{}", 401)
 	token = ""
 	request("POST", "/api/login", member, 204)
-	if list := get("/api/shortcuts", 200); !strings.Contains(list, private.ID) || !strings.Contains(list, `"favorite":true`) || get("/s/go?q=nas", 302) != private.URL {
+	if list := get("/api/shortcuts", 200); !strings.Contains(list, private.ID) || !strings.Contains(list, "generic-storage") || !strings.Contains(list, `"favorite":true`) || get("/s/go?q=nas", 302) != private.URL {
 		t.Fatal("personal favorite or override lost on reactivation")
+	}
+	request("PUT", "/api/shortcuts/"+private.ID, `{"icon":"",`+mine, 200)
+	if strings.Contains(get("/api/shortcuts", 200), "generic-storage") {
+		t.Fatal("icon reset lost")
 	}
 	request("DELETE", "/api/shortcuts/"+private.ID, "", 204)
 	client.Jar = ownerJar
@@ -286,9 +313,30 @@ func exercise(t *testing.T, dsn string) {
 	}
 	call := func(name, args string) string {
 		t.Helper()
-		return rpc("tools/call", `{"name":"`+name+`","arguments":`+args+`}`)
+		data := rpc("tools/call", `{"name":"`+name+`","arguments":`+args+`}`)
+		// Clients using the 2025 protocol reject non-object structuredContent.
+		var reply struct {
+			Result struct {
+				Content           []struct{ Text string }
+				StructuredContent map[string]json.RawMessage
+			}
+		}
+		if err := json.Unmarshal([]byte(data), &reply); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(reply.Result.Content) != 1 || !json.Valid([]byte(reply.Result.Content[0].Text)) {
+			t.Fatalf("%s: missing JSON text result", name)
+		}
+		return reply.Result.Content[0].Text
 	}
-	call("create_shortcut", `{"provider":"go","name":"Argo CD","url":"https://argo.local","keyword":"argo","personal":true}`)
+	if !strings.Contains(call("list_icons", "{}"), "Proxmox VE") {
+		t.Fatal("missing MCP icon catalog")
+	}
+	invalidIcon := request("POST", "/mcp", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"create_shortcut","arguments":{"provider":"go","keyword":"bad","name":"Bad","url":"https://example.org","personal":true,"icon":"unknown"}}}`, 200)
+	if !strings.Contains(invalidIcon, `"isError":true`) || !strings.Contains(invalidIcon, "Unknown icon") {
+		t.Fatal("MCP accepted an unknown icon")
+	}
+	call("create_shortcut", `{"icon":"generic-cloud","provider":"go","name":"Argo CD","url":"https://argo.local","keyword":"argo","personal":true}`)
 	if page := call("list_shortcuts", `{"limit":1,"offset":1}`); !strings.Contains(page, "lab.local") || strings.Contains(page, "argo.local") {
 		t.Fatal("unexpected MCP directory page")
 	}
@@ -311,10 +359,15 @@ func exercise(t *testing.T, dsn string) {
 		t.Fatal("MCP shortcut missing from REST directory")
 	}
 	call("update_shortcut", `{"id":"`+created[0].ID+`","provider":"go","name":"Argo CD","url":"https://new.local","keyword":"argo","personal":true}`)
-	if !strings.Contains(call("list_shortcuts", "{}"), "new.local") || get("/s/go?q=argo", 302) != "https://new.local" {
+	if !strings.Contains(get("/api/shortcuts?q=argo", 200), "generic-cloud") || !strings.Contains(call("list_shortcuts", "{}"), "new.local") || get("/s/go?q=argo", 302) != "https://new.local" {
 		t.Fatal("MCP edit was not applied")
 	}
-	call("save_provider", `{"key":"yt","name":"YouTube","template":"https://video.example/results?search_query={q}","enabled":true}`)
+	call("update_shortcut", `{"id":"`+created[0].ID+`","provider":"go","name":"Argo CD","url":"https://new.local","keyword":"argo","personal":true,"icon":""}`)
+	if strings.Contains(call("list_shortcuts", "{}"), "generic-cloud") {
+		t.Fatal("MCP did not clear icon")
+	}
+	const video = `"key":"yt","name":"YouTube","template":"https://video.example/results?search_query={q}","enabled":true}`
+	call("save_provider", `{"icon":"generic-video",`+video)
 	if !strings.Contains(call("list_providers", "{}"), "YouTube") {
 		t.Fatal("provider")
 	}
@@ -324,6 +377,14 @@ func exercise(t *testing.T, dsn string) {
 	}
 	for _, p := range providers {
 		if p.Key == "yt" {
+			call("save_provider", `{"id":"`+p.ID+`",`+video)
+			if !strings.Contains(request("PUT", "/api/providers/"+p.ID, "{"+video, 200), "generic-video") {
+				t.Fatal("MCP or REST cleared omitted provider icon")
+			}
+			request("PUT", "/api/providers/"+p.ID, `{"icon":"",`+video, 200)
+			if strings.Contains(call("list_providers", "{}"), "generic-video") {
+				t.Fatal("provider reset did not reach MCP")
+			}
 			call("delete_provider", `{"id":"`+p.ID+`"}`)
 		}
 	}
@@ -468,7 +529,10 @@ func TestOperationalAccess(t *testing.T) {
 }
 
 func TestTransferAdmission(t *testing.T) {
-	s := server{imports: make(chan struct{}, 1), exports: make(chan struct{}, 1)}
+	s := server{
+		uploads: make(chan struct{}, 2), uploaders: new(sync.Map),
+		imports: make(chan struct{}, 1), exports: make(chan struct{}, 1),
+	}
 	s.exports <- struct{}{}
 	rec := httptest.NewRecorder()
 	s.export(rec, httptest.NewRequest("GET", "/api/export?parts=true", nil), auth.User{})
@@ -481,11 +545,29 @@ func TestTransferAdmission(t *testing.T) {
 		r.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		headers(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			s.importData(w, r, auth.User{})
+			s.importData(w, r, auth.User{ID: "member"})
 		})).ServeHTTP(rec, r)
 		return rec
 	}
+	s.uploaders.Store("member", struct{}{})
+	if res := try("{}"); res.Code != 429 {
+		t.Fatal("expected one upload per account")
+	}
+	s.uploaders.Delete("member")
+	s.uploads <- struct{}{}
+	if res := try("{}"); res.Code != 400 {
+		t.Fatal("a different account should be able to submit a file")
+	}
+	s.uploads <- struct{}{}
+	if res := try("{}"); res.Code != 429 {
+		t.Fatal("expected bounded uploads")
+	}
+	<-s.uploads
+	<-s.uploads
 	s.imports <- struct{}{}
+	if res := try("{"); res.Code != 400 {
+		t.Fatal("check the request body before reserving the catalog")
+	}
 	if res := try("{}"); res.Code != 429 || res.Header().Get("Retry-After") == "" {
 		t.Fatal("expected busy response")
 	}
@@ -493,7 +575,7 @@ func TestTransferAdmission(t *testing.T) {
 	if res := try(`{"data":"` + strings.Repeat(" ", catalog.MaxImportBytes) + `"}`); res.Code != 413 {
 		t.Fatal("streamed import exceeded limit")
 	}
-	if res := try("{}"); res.Code != 400 || len(s.imports) != 0 {
+	if res := try("{}"); res.Code != 400 || len(s.imports) != 0 || len(s.uploads) != 0 {
 		t.Fatal("failed import held the import slot")
 	}
 }

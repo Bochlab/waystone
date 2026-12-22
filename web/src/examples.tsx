@@ -117,7 +117,7 @@ export function DiscoveryExamples() {
       'Docker Compose': {
         title: 'compose.yaml',
         hint: <>Connect a <a href="https://waystone.bochlab.dev/docs/discovery/#docker-compose" target="_blank" rel="noreferrer">restricted Docker proxy ↗</a>.
-          {' '}Merge these labels into the service you want to open, then redeploy it.</>,
+          {' '}Merge these labels into the service you want to open, then redeploy it. You can reuse a simple Traefik Host rule.</>,
         text: `labels:
   waystone.keyword: photos
   waystone.name: Immich
@@ -127,7 +127,7 @@ export function DiscoveryExamples() {
       Kubernetes: {
         title: 'Route metadata',
         hint: <>Choose the <a href="https://waystone.bochlab.dev/docs/discovery/#kubernetes" target="_blank" rel="noreferrer">namespaces and route types in Helm ↗</a>.
-          {' '}Merge these annotations into an Ingress, HTTPRoute or Traefik IngressRoute.</>,
+          {' '}Merge these annotations into an Ingress, an HTTPRoute served by Cilium or another gateway, or a Traefik IngressRoute.</>,
         text: `metadata:
   annotations:
     waystone.bochlab.dev/keyword: photos
@@ -137,7 +137,7 @@ export function DiscoveryExamples() {
       },
     }}>
       <p>Only watch services you trust. Anyone who can edit this metadata can publish shared links.</p>
-      <p>Replace the example URL. After the next sync, try <kbd>go photos</kbd>. Waystone checks once a minute.</p>
+      <p>Replace the URL or omit it for a single HTTPS host at the root path. Waystone checks once a minute. Try <kbd>go photos</kbd> after the next sync.</p>
     </Examples>
   </details>
 }

@@ -7,13 +7,15 @@ if [[ $EUID != 0 || ! -d /run/systemd/system ]]; then
 fi
 base=https://github.com/bochlab/waystone/releases
 if [[ $# == 0 ]]; then
-  url="$base/latest/download"
-elif [[ $# == 1 && $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  url="$base/download/$1"
-else
+  # Pin both downloads and the provenance check to the same release.
+  release=$(curl --proto '=https' -fsSIL --retry 3 -o /dev/null -w '%{url_effective}' "$base/latest")
+  set -- "${release##*/}"
+fi
+if [[ $# != 1 || ! $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "Usage: waystone-update [vX.Y.Z]" >&2
   exit 1
 fi
+url="$base/download/$1"
 case "$(uname -m)" in
   x86_64) arch=amd64 ;;
   aarch64) arch=arm64 ;;
@@ -27,5 +29,12 @@ archive=waystone_linux_${arch}.tar.gz
 curl --proto '=https' -fsSLO --retry 3 "$url/$archive"
 curl --proto '=https' -fsSLO --retry 3 "$url/checksums.txt"
 awk -v file="$archive" '$2 == file' checksums.txt | sha256sum --check --strict -
+if command -v gh >/dev/null; then
+  gh attestation verify "$archive" --repo Bochlab/waystone --source-ref "refs/tags/$1" \
+    --signer-workflow Bochlab/waystone/.github/workflows/release.yml
+else
+  echo "Checksum verified. GitHub CLI unavailable, skipping provenance verification." >&2
+  echo "See https://waystone.bochlab.dev/docs/downloads/#verify-release-provenance" >&2
+fi
 tar --no-same-owner -xzf "$archive"
 bash deploy/install.sh

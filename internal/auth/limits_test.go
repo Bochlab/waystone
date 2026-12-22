@@ -29,6 +29,9 @@ func TestClientAddress(t *testing.T) {
 		{"disabled", nil, peer, []string{"192.0.2.2"}, "192.0.2.1"},
 		{"direct", proxies, "192.0.2.2:4567", []string{"192.0.2.3"}, "192.0.2.2"},
 		{"mapped", proxies, "[::ffff:192.0.2.2]:6789", nil, "192.0.2.2"},
+		{"IPv6", nil, "[2001:db8:1:2::1]:6789", nil, "2001:db8:1:2::/64"},
+		{"IPv6 proxy", proxies, peer, []string{"2001:db8:1:2::abcd"}, "2001:db8:1:2::/64"},
+		{"IPv6 fallback", proxies, "[2001:db8::1]:1234", []string{"invalid"}, "2001:db8::/64"},
 		{"chain", proxies, peer, []string{"192.0.2.3, 192.0.2.2", "2001:db8::1"}, "192.0.2.2"},
 		{"malformed", proxies, peer, []string{"192.0.2.2, invalid, 2001:db8::1"}, "192.0.2.1"},
 	} {
@@ -82,7 +85,16 @@ func TestIndependentAuthLimits(t *testing.T) {
 	other := b.fresh()
 	other.remoteAddr = "192.0.2.2:1234"
 	other.call("POST", "/api/login", `{"username":"mEmBer"}`, 429)
+
+	// A refusal for a single pair must not spend another account-wide token.
+	b.service.logins = newThrottle(0, 4)
+	b.service.loginPairs = newThrottle(0, 1)
+	b.service.usernames = newThrottle(0, 2)
 	other.call("POST", "/api/login", ownerLogin, 204)
+	other.call("POST", "/api/login", strings.ToLower(ownerLogin), 429)
+	third := b.fresh()
+	third.remoteAddr = "192.0.2.3:1234"
+	third.call("POST", "/api/login", ownerLogin, 204)
 }
 
 func TestHashCapacity(t *testing.T) {
@@ -110,6 +122,12 @@ func TestAccountEvents(t *testing.T) {
 	b := newBrowser(t, testDB(t))
 	b.call("POST", "/api/setup", ownerLogin, 204)
 	b.call("POST", "/api/login", `{"username":"private-user","password":"private-password"}`, 401)
+	b.service.logins = newThrottle(0, 0)
+	b.call("POST", "/api/login", ownerLogin, 429)
+	b.call("POST", "/api/login", ownerLogin, 429)
+	if strings.Count(logs.String(), "local sign-in throttled") != 1 {
+		t.Fatal("expected one throttling summary")
+	}
 	token := decode[map[string]string](t, b.call("POST", "/api/tokens", `{"name":"private-label"}`, 201))["token"]
 	for _, want := range []string{`"action":"setup"`, `"actor":"` + b.session().User.ID + `"`, `"action":"token.create"`, `"msg":"local sign-in failed"`} {
 		if !strings.Contains(logs.String(), want) {

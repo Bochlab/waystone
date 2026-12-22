@@ -34,6 +34,12 @@ grep -q 'value: "ingresses,httproutes"' <<<"$discovery"
 [[ $(grep -Fc 'verbs: ["list"]' <<<"$discovery") == 4 ]]
 [[ "$discovery" != *ClusterRole* && "$discovery" != *traefik.io* && "$discovery" != *secrets* ]]
 
+traefik=$(render --set 'discovery.namespaces={tools},discovery.resources={ingressroutes}')
+grep -Fq 'apiGroups: ["traefik.io"]' <<<"$traefik"
+grep -Fq 'resources: ["ingressroutes"]' <<<"$traefik"
+grep -q 'value: "ingressroutes"' <<<"$traefik"
+[[ $(grep -Fc 'verbs: ["list"]' <<<"$traefik") == 1 ]]
+
 existing=$(render --set persistence.existingClaim=restored)
 grep -q 'claimName: "restored"' <<<"$existing"
 [[ "$existing" != *"kind: PersistentVolumeClaim"* ]]

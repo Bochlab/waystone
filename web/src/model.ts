@@ -24,6 +24,7 @@ export interface Provider {
   id: string
   key: string
   name: string
+  icon?: string
   template: string
   enabled: boolean
   uses: number
@@ -36,6 +37,7 @@ export interface Shortcut {
   provider: string
   keyword: string
   name: string
+  icon?: string
   url: string
   aliases: string[]
   category: string

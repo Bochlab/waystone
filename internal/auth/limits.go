@@ -35,6 +35,14 @@ func (p trustedProxies) contains(addr netip.Addr) bool {
 	return slices.ContainsFunc(p, func(prefix netip.Prefix) bool { return prefix.Contains(addr) })
 }
 
+// Group IPv6 privacy addresses only after resolving the trusted proxy chain.
+func clientKey(addr netip.Addr) string {
+	if addr.Is6() {
+		return netip.PrefixFrom(addr, 64).Masked().String()
+	}
+	return addr.String()
+}
+
 func (p trustedProxies) client(r *http.Request) string {
 	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
@@ -46,12 +54,12 @@ func (p trustedProxies) client(r *http.Request) string {
 	for _, line := range slices.Backward(r.Header.Values("X-Forwarded-For")) {
 		for {
 			if !p.contains(addr) {
-				return addr.String()
+				return clientKey(addr)
 			}
 			i := strings.LastIndexByte(line, ',')
 			hop, err := netip.ParseAddr(strings.TrimSpace(line[i+1:]))
 			if err != nil || hop.Zone() != "" {
-				return peer.Addr().Unmap().String()
+				return clientKey(peer.Addr().Unmap())
 			}
 			addr = hop.Unmap()
 			if i < 0 {
@@ -60,7 +68,7 @@ func (p trustedProxies) client(r *http.Request) string {
 			line = line[:i]
 		}
 	}
-	return addr.String()
+	return clientKey(addr)
 }
 
 // Each operation has its own buckets. Expire fully replenished buckets lazily
@@ -100,8 +108,8 @@ func (t *throttle) allow(key string, now time.Time) bool {
 	return bucket.AllowN(now, 1)
 }
 
-func retryLater(w http.ResponseWriter) {
-	w.Header().Set("Retry-After", "2")
+func retryLater(w http.ResponseWriter, seconds string) {
+	w.Header().Set("Retry-After", seconds)
 	httpjson.Error(w, 429, "Too many requests. Try again in a moment.")
 }
 
@@ -111,7 +119,7 @@ func perAccount(next accountHandler) accountHandler {
 	limits := newThrottle(1, 12)
 	return func(w http.ResponseWriter, r *http.Request, session Session) {
 		if !limits.allow(session.User.ID, time.Now()) {
-			retryLater(w)
+			retryLater(w, "2")
 			return
 		}
 		next(w, r, session)
@@ -124,7 +132,7 @@ func (s *Service) beginHash(w http.ResponseWriter) bool {
 	case s.hashes <- struct{}{}:
 		return true
 	default:
-		retryLater(w)
+		retryLater(w, "2")
 		return false
 	}
 }

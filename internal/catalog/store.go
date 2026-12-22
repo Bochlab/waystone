@@ -96,14 +96,14 @@ func (s Store) write(ctx context.Context, fn func(*sql.Tx) error) error {
 }
 
 func eachProvider(ctx context.Context, db reader, visit func(Provider) error) error {
-	rows, err := db.QueryContext(ctx, "SELECT id,key,name,template,enabled,uses FROM providers ORDER BY key")
+	rows, err := db.QueryContext(ctx, "SELECT id,key,name,template,enabled,uses,NULLIF(icon,'') FROM providers ORDER BY key")
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var p Provider
-		if err := rows.Scan(&p.ID, &p.Key, &p.Name, &p.Template, &p.Enabled, &p.Uses); err != nil {
+		if err := rows.Scan(&p.ID, &p.Key, &p.Name, &p.Template, &p.Enabled, &p.Uses, &p.Icon); err != nil {
 			return err
 		}
 		if err := visit(p); err != nil {
@@ -147,9 +147,9 @@ func saveProvider(ctx context.Context, tx *sql.Tx, id string, p *Provider) error
 	var err error
 	if id == "" {
 		p.ID = rand.Text()
-		_, err = tx.ExecContext(ctx, "INSERT INTO providers(id,key,name,template,enabled) VALUES($1,$2,$3,$4,$5)", p.ID, p.Key, p.Name, p.Template, p.Enabled)
+		_, err = tx.ExecContext(ctx, "INSERT INTO providers(id,key,name,template,enabled,icon) VALUES($1,$2,$3,$4,$5,COALESCE($6,''))", p.ID, p.Key, p.Name, p.Template, p.Enabled, p.Icon)
 	} else {
-		err = tx.QueryRowContext(ctx, "UPDATE providers SET key=$1,name=$2,template=$3,enabled=$4 WHERE id=$5 RETURNING uses", p.Key, p.Name, p.Template, p.Enabled, id).Scan(&p.Uses)
+		err = tx.QueryRowContext(ctx, "UPDATE providers SET key=$1,name=$2,template=$3,enabled=$4,icon=COALESCE($6,icon) WHERE id=$5 RETURNING uses,NULLIF(icon,'')", p.Key, p.Name, p.Template, p.Enabled, id, p.Icon).Scan(&p.Uses, &p.Icon)
 	}
 	if uniqueViolation(err) {
 		return &Problem{409, "That provider key already exists."}
@@ -187,14 +187,14 @@ func (s Store) DeleteProvider(ctx context.Context, user auth.User, id string) er
 }
 
 const shortcutColumns = `s.id,s.provider,s.keyword,s.name,s.url,s.aliases,s.category,s.tags,s.owner IS NOT NULL,
- EXISTS(SELECT 1 FROM favorites f WHERE f.shortcut=s.id AND f.user_id=$1),s.uses,s.source,s.stale`
+ EXISTS(SELECT 1 FROM favorites f WHERE f.shortcut=s.id AND f.user_id=$1),s.uses,s.source,s.stale,NULLIF(s.icon,'')`
 const shortcutOrder = " ORDER BY s.provider,s.keyword,s.owner IS NULL,s.id"
 
 func scanShortcut(row interface{ Scan(...any) error }) (Shortcut, error) {
 	var item Shortcut
 	var aliases, tags string
 	err := row.Scan(&item.ID, &item.Provider, &item.Keyword, &item.Name, &item.URL, &aliases, &item.Category, &tags,
-		&item.Personal, &item.Favorite, &item.Uses, &item.Source, &item.Stale)
+		&item.Personal, &item.Favorite, &item.Uses, &item.Source, &item.Stale, &item.Icon)
 	if err == nil {
 		err = json.Unmarshal([]byte(aliases), &item.Aliases)
 	}
@@ -378,14 +378,14 @@ func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, it
 	item.Uses = 0
 	if id == "" {
 		item.ID = rand.Text()
-		_, err := tx.ExecContext(ctx, `INSERT INTO shortcuts(provider,keyword,name,url,aliases,category,tags,owner,id)
- VALUES($1,$2,$3,$4,$5,$6,$7,NULLIF($8,''),$9)`, item.Provider, item.Keyword, item.Name, item.URL, string(aliases), item.Category, string(tags), owner, item.ID)
+		_, err := tx.ExecContext(ctx, `INSERT INTO shortcuts(provider,keyword,name,url,aliases,category,tags,owner,id,icon)
+ VALUES($1,$2,$3,$4,$5,$6,$7,NULLIF($8,''),$9,COALESCE($10,''))`, item.Provider, item.Keyword, item.Name, item.URL, string(aliases), item.Category, string(tags), owner, item.ID, item.Icon)
 		if err != nil {
 			return err
 		}
 	} else {
-		err := tx.QueryRowContext(ctx, `UPDATE shortcuts SET provider=$1,keyword=$2,name=$3,url=$4,aliases=$5,category=$6,tags=$7,owner=NULLIF($8,'')
- WHERE id=$9 AND source='' AND (owner=$10 OR (owner IS NULL AND $11)) RETURNING uses`, item.Provider, item.Keyword, item.Name, item.URL, string(aliases), item.Category, string(tags), owner, id, user.ID, user.Admin).Scan(&item.Uses)
+		err := tx.QueryRowContext(ctx, `UPDATE shortcuts SET provider=$1,keyword=$2,name=$3,url=$4,aliases=$5,category=$6,tags=$7,owner=NULLIF($8,''),icon=COALESCE($12,icon)
+ WHERE id=$9 AND source='' AND (owner=$10 OR (owner IS NULL AND $11)) RETURNING uses,NULLIF(icon,'')`, item.Provider, item.Keyword, item.Name, item.URL, string(aliases), item.Category, string(tags), owner, id, user.ID, user.Admin, item.Icon).Scan(&item.Uses, &item.Icon)
 		if errors.Is(err, sql.ErrNoRows) {
 			return missing
 		}

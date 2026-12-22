@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/bochlab/waystone/internal/auth"
 	"github.com/bochlab/waystone/internal/catalog"
@@ -21,12 +22,14 @@ import (
 )
 
 type server struct {
-	accounts *auth.Service
-	store    catalog.Store
-	index    []byte
-	imports  chan struct{}
-	exports  chan struct{}
-	metrics  *metrics
+	accounts  *auth.Service
+	store     catalog.Store
+	index     []byte
+	uploads   chan struct{}
+	uploaders *sync.Map
+	imports   chan struct{}
+	exports   chan struct{}
+	metrics   *metrics
 }
 
 type Config struct {
@@ -45,6 +48,7 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 		return nil, err
 	}
 	s := server{accounts: accounts, store: store, index: index,
+		uploads: make(chan struct{}, 4), uploaders: new(sync.Map),
 		imports: make(chan struct{}, 1), exports: make(chan struct{}, 1)}
 	if cfg.Metrics {
 		s.metrics = &metrics{}
@@ -90,6 +94,9 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 			return
 		}
 		respond(w, syncer.Status(), nil)
+	}))
+	r.Get("/api/icons", s.private(func(w http.ResponseWriter, _ *http.Request, _ auth.User) {
+		respond(w, catalog.Icons(), nil)
 	}))
 	r.Get("/api/providers", s.private(s.providers))
 	r.Post("/api/providers", s.private(s.providers))
@@ -319,6 +326,11 @@ func (s server) favorite(w http.ResponseWriter, r *http.Request, user auth.User)
 	respond(w, nil, s.store.Favorite(r.Context(), user, chi.URLParam(r, "id"), input.Favorite))
 }
 
+func transferBusy(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "2")
+	httpjson.Error(w, 429, "Another transfer of this kind is running. Try again in a moment.")
+}
+
 // Streaming a snapshot to a slow client holds a database reader. Reserve
 // separate slots so imports and exports can overlap without using every reader.
 func admitTransfer(w http.ResponseWriter, slot chan struct{}) bool {
@@ -326,8 +338,7 @@ func admitTransfer(w http.ResponseWriter, slot chan struct{}) bool {
 	case slot <- struct{}{}:
 		return true
 	default:
-		w.Header().Set("Retry-After", "2")
-		httpjson.Error(w, 429, "Another transfer of this kind is running. Try again in a moment.")
+		transferBusy(w)
 		return false
 	}
 }
@@ -345,6 +356,10 @@ func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
 		return
 	}
 	defer func() { <-s.exports }()
+	version := 1
+	if r.URL.Query().Has("version") {
+		version, _ = strconv.Atoi(r.URL.Query().Get("version"))
+	}
 	parts := r.URL.Query().Get("parts") == "true"
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	if !parts {
@@ -354,7 +369,7 @@ func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
 		}
 	}
 	started := false
-	err := s.store.WriteExport(r.Context(), user, format, parts, func(data []byte) error {
+	err := s.store.WriteExport(r.Context(), user, format, version, parts, func(data []byte) error {
 		if parts {
 			separator := "["
 			if started {
@@ -383,16 +398,23 @@ func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
 }
 
 func (s server) importData(w http.ResponseWriter, r *http.Request, user auth.User) {
-	if !admitTransfer(w, s.imports) {
+	// Bound buffered request bodies separately from catalog work, one per account.
+	if _, busy := s.uploaders.LoadOrStore(user.ID, struct{}{}); busy {
+		transferBusy(w)
 		return
 	}
-	defer func() { <-s.imports }()
+	defer s.uploaders.Delete(user.ID)
+	if !admitTransfer(w, s.uploads) {
+		return
+	}
+	defer func() { <-s.uploads }()
 	var input struct {
 		Data string `json:"data"`
 	}
-	if !httpjson.Read(w, r, &input) {
+	if !httpjson.Read(w, r, &input) || !admitTransfer(w, s.imports) {
 		return
 	}
+	defer func() { <-s.imports }()
 	// A separate route makes a preview safe even against older servers
 	// that ignore query parameters and commit every POST to /api/import.
 	if r.URL.Path == "/api/import/preview" {

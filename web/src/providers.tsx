@@ -3,13 +3,14 @@ import { ArrowRight, Globe, LayoutGrid, Monitor, Pencil, Plus, Search, Trash2 } 
 import { api } from './api'
 import { chromePolicy, exampleShortcut, keywordPattern, searchPath, type Catalog, type Provider } from './model'
 import { presets, type Preset } from './presets'
-import { SiteIcon } from './shortcuts'
-import { Button, Confirm, CopyField, Dialog, Form } from './ui'
+import { NameField, SiteIcon } from './icon-picker'
+import { Button, Confirm, CopyField, Dialog, Form, keepListFocus } from './ui'
 
 const all = Object.values(presets).flat()
 const groups: Record<string, Preset[]> = {
-  Popular: ['g', 'yt', 'wiki', 'maps', 'reddit', 'amazon', 'git', 'images', 'ddg']
+  Popular: ['g', 'yt', 'git', 'docker', 'pve', 'pves', 'ha', 'selfhst', 'ddg']
     .flatMap(key => all.filter(t => t.key === key)),
+  All: all,
   ...presets,
 }
 
@@ -18,6 +19,7 @@ function Templates({ providers, add }: { providers: Provider[], add: (t: Preset)
   const [query, setQuery] = useState('')
   const term = query.trim().toLowerCase()
   const installed = new Set(providers.map(p => p.template))
+  const available = all.filter(t => !installed.has(t.template))
   const keys = new Set(providers.map(p => p.key))
   const matches = (term ? all : groups[category]).filter(t =>
     !installed.has(t.template) && (t.name.toLowerCase().includes(term) || t.key.includes(term)))
@@ -26,7 +28,7 @@ function Templates({ providers, add }: { providers: Provider[], add: (t: Preset)
       <h2><LayoutGrid />Provider templates</h2>
       <div className="input-icon w-full sm:w-76">
         <Search />
-        <input type="search" aria-label="Search provider templates" placeholder={`Search all ${all.length} templates…`}
+        <input type="search" aria-label="Search provider templates" placeholder="Search all categories…"
           value={query} onChange={e => setQuery(e.target.value)} />
       </div>
     </div>
@@ -36,14 +38,14 @@ function Templates({ providers, add }: { providers: Provider[], add: (t: Preset)
     </div> :
       <div className="template-categories flex flex-wrap gap-2" role="group" aria-label="Template categories">
         {Object.keys(groups).map(name => <Button key={name} variant={category === name ? 'default' : 'outline'}
-          aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</Button>)}
+          aria-pressed={category === name} onClick={() => setCategory(name)}>{name === 'All' ? 'All (' + available.length + ')' : name}</Button>)}
       </div>}
     {!term && !matches.length && <p>All templates in this category are already in use.</p>}
     {!!matches.length && <div className="favorite-grid">
       {matches.map(t => {
         const key = keys.has(t.key) ? '' : t.key
-        return <button className="tile" key={t.key} onClick={() => add({ ...t, key })}>
-          <SiteIcon name={t.name} /><span className="min-w-0 flex-1"><strong>{t.name}</strong><small className="block">{key || 'Choose shortcut'}</small></span><Plus />
+        return <button className="tile" key={t.key} ref={keepListFocus} onClick={() => add({ ...t, key })}>
+          <SiteIcon item={t} /><span className="min-w-0 flex-1"><strong>{t.name}</strong><small className="block">{key || 'Choose shortcut'}</small></span><Plus />
         </button>
       })}
     </div>}
@@ -72,12 +74,12 @@ function ProviderEditor({ initial, close, catalog }: {
   return <Dialog title={existing ? 'Edit provider' : 'New provider'} close={close}>
     <Form onSave={async data => {
       await api(path, existing ? 'PUT' : 'POST', {
-        key, name: data.get('name'), template: data.get('template'), enabled: data.has('enabled'),
+        key, name: data.get('name'), icon: data.get('icon'), template: data.get('template'), enabled: data.has('enabled'),
       }, { account: catalog.account })
       catalog.refresh(existing ? 'Provider updated' : 'Provider created')
       close()
     }}>
-      <label>Name<input name="name" data-focus required maxLength={120} defaultValue={initial.name} placeholder="GitHub" /></label>
+      <NameField item={{ name: initial.name, icon: existing?.icon, key, template }} placeholder="GitHub" focus />
       <label>Shortcut
         <input required maxLength={64} value={key} pattern={keywordPattern} readOnly={existing?.key === 'go'} autoCapitalize="none"
           onChange={e => setKey(e.target.value.toLowerCase())} placeholder={initial.name && !initial.key ? 'Choose a shortcut' : 'git'} />
@@ -124,8 +126,8 @@ export function Providers({ catalog }: { catalog: Catalog }) {
       <h2><Globe />Search providers</h2>
       <p className="mt-2">Each provider gets one browser shortcut. Waystone checks your saved keywords before using the search URL.</p>
       <ul className="providers mt-4">
-        {catalog.providers.map(p => <li className="line" key={p.id}>
-          <SiteIcon name={p.name} />
+        {catalog.providers.map(p => <li className="line" key={p.id} ref={keepListFocus}>
+          <SiteIcon item={p} />
           <div className="flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <strong>{p.name}</strong><kbd>{p.key}</kbd>{!p.enabled && <small>Disabled</small>}
@@ -143,15 +145,17 @@ export function Providers({ catalog }: { catalog: Catalog }) {
   </>
 }
 
+const chrome = {
+  name: 'Chrome & Chromium',
+  settings: 'chrome://settings/searchEngines',
+  guide: 'chrome-and-chromium',
+  add: <>Under <strong>Site search</strong>, choose <strong>Add</strong>.</>,
+  nameLabel: 'Name',
+  save: 'Add',
+}
+
 const browsers = [
-  {
-    name: 'Chrome & Chromium',
-    settings: 'chrome://settings/searchEngines',
-    guide: 'chrome-and-chromium',
-    add: <>Under <strong>Site search</strong>, choose <strong>Add</strong>.</>,
-    nameLabel: 'Name',
-    save: 'Add',
-  },
+  chrome,
   {
     name: 'Edge',
     settings: 'edge://settings/privacy/services/search/searchEngines',
@@ -168,6 +172,7 @@ const browsers = [
     nameLabel: 'Search engine name',
     save: 'Add Engine',
   },
+  { ...chrome, name: 'Brave', settings: 'brave://settings/searchEngines' },
 ] as const
 
 export function BrowserSetup({ catalog, selected }: { catalog: Catalog, selected?: string }) {

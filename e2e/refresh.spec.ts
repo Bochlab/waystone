@@ -10,7 +10,7 @@ async function directory(page: Page, revision?: string) {
     json: { user: state.user, directoryRevision: state.revision, usageRevision: state.usageRevision },
   }))
   await page.route('**/api/providers', route => route.fulfill({ json: [
-    { id: 'lab', key: state.provider, name: 'Lab', enabled: true },
+    { id: 'lab', key: state.provider, name: 'Lab', enabled: true, template: '', uses: 0 },
   ] }))
   await page.route('**/api/shortcuts?*', route => {
     if (state.unavailable) return route.fulfill({ status: 503, json: { error: 'Directory offline' } })
@@ -26,6 +26,25 @@ async function directory(page: Page, revision?: string) {
 function returnToTab(page: Page) {
   return page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
 }
+
+test('the dashboard loads only visible local logos and falls back when a file is missing', async ({ page, baseURL }) => {
+  await directory(page, 'a')
+  const photos = { provider: 'lab', name: 'Photos', keyword: 'photos', tags: [], aliases: [], category: '', personal: false, favorite: true, uses: 1 }
+  await page.route('**/api/shortcuts?*', route => route.fulfill({ json: [
+    { ...photos, id: 'a', url: 'https://immich.example.com', source: 'docker' },
+    { ...photos, id: 'b', name: 'DNS', keyword: 'dns', url: 'https://pi-hole.example.com', source: 'kubernetes' },
+  ] }))
+  await page.route('**/assets/pi-hole-*.svg', route => route.abort())
+  const requests = new Set<string>()
+  page.on('request', request => requests.add(request.url()))
+  await page.goto('/')
+  await expect(page.locator('.tile [data-icon="immich"] img')).toHaveJSProperty('complete', true)
+  await expect(page.locator('.tile .site-icon .lucide-globe')).toBeVisible()
+  await expect(page.locator('.shortcut-row .source')).toHaveText(['Docker', 'Kubernetes'])
+  await expect(page.getByRole('button', { name: 'Edit Photos' })).toHaveCount(0)
+  expect([...requests].filter(url => !url.startsWith(baseURL + '/') || url.includes('/api/icons'))).toEqual([])
+  expect([...requests].filter(url => /\/assets\/.*\.svg$/.test(url))).toHaveLength(2)
+})
 
 test('an unchanged tab rechecks the account without downloading the directory', async ({ page }) => {
   const state = await directory(page, 'a')
@@ -164,6 +183,32 @@ test('keyboard navigation, reduced motion and reflow at phone and desktop widths
   await edit.press('Enter')
   await expect(dialog.getByLabel('Keyword')).toBeFocused()
   await checkReflow(page, 'Phone editor')
+  const trigger = page.getByRole('button', { name: /Choose icon/ })
+  await trigger.press('Space')
+  const picker = page.getByRole('dialog', { name: 'Choose icon' })
+  await expect(picker.getByRole('searchbox')).toBeFocused()
+  await audit(page, 'Phone icon picker')
+  await page.emulateMedia({ forcedColors: 'active' })
+  await page.evaluate(() => { document.documentElement.style.fontSize = '28px' })
+  await checkReflow(page, 'Phone picker at 200% text size and forced colors')
+  await page.evaluate(() => { document.documentElement.style.fontSize = '' })
+  await page.emulateMedia({ forcedColors: 'none' })
+  await key('ArrowDown')
+  await expect(picker.getByRole('option', { name: 'Photos', exact: true })).toBeFocused()
+  await key('ArrowDown')
+  await expect(picker.getByRole('option', { name: 'Actual Budget' })).toBeFocused()
+  await key('ArrowUp')
+  await key('ArrowUp')
+  await expect(picker.getByRole('searchbox')).toBeFocused()
+  await key('ArrowDown')
+  await key('ArrowDown')
+  await key('End')
+  await expect(picker.getByRole('option', { name: 'Video' })).toBeFocused()
+  await key('Home')
+  await key('ArrowRight')
+  await expect(picker.getByRole('option', { name: 'AdGuard Home' })).toBeFocused()
+  await key('Escape')
+  await expect(trigger).toBeFocused()
   await key('Escape')
   await expect(edit).toBeFocused()
   await menu.press('Enter')
@@ -177,6 +222,47 @@ test('keyboard navigation, reduced motion and reflow at phone and desktop widths
   await key('Enter')
   await expect(page.getByRole('main', { name: 'Dashboard' })).toBeFocused()
   await checkReflow(page, 'Phone dashboard')
+})
+
+test('desktop navigation stays in place as the directory scrolls', async ({ page }) => {
+  await directory(page, 'same')
+  const sidebar = page.getByRole('complementary')
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  const left = await sidebar.evaluate(el => el.getBoundingClientRect().left)
+  await sidebar.getByRole('link', { name: 'Providers' }).click()
+  await page.getByRole('button', { name: /^All \(/ }).click()
+  expect(await sidebar.evaluate(el => el.getBoundingClientRect().left)).toBe(left)
+  await page.setViewportSize({ width: 1280, height: 630 })
+  expect(await sidebar.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
+  const top = await sidebar.evaluate(el => el.getBoundingClientRect().top)
+  await sidebar.hover()
+  await page.mouse.wheel(0, 320)
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0)
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  expect(await sidebar.evaluate(el => el.getBoundingClientRect().top)).toBe(top)
+  await expect(sidebar.getByRole('link', { name: 'Waystone' })).toBeInViewport()
+  await expect(sidebar.getByRole('button', { name: 'Sign out' })).toBeInViewport()
+})
+
+test('provider categories fit at 200% text size', async ({ page }) => {
+  await directory(page, 'same')
+  await page.setViewportSize({ width: 540, height: 800 })
+  await page.goto('/#providers')
+  for (const theme of ['materia', 'light', 'dark']) {
+    await page.evaluate(value => localStorage.setItem('waystone.theme', value), theme)
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    const categories = page.getByRole('group', { name: 'Template categories' })
+    await expect(categories).toBeVisible()
+    await page.evaluate(async () => {
+      document.documentElement.style.fontSize = '28px'
+      await document.fonts.ready
+    })
+    const clipped = await categories.getByRole('button').evaluateAll(buttons =>
+      buttons.filter(b => b.scrollWidth > b.clientWidth).map(b => b.textContent))
+    expect.soft(clipped, theme).toEqual([])
+    await checkReflow(page, theme + ' provider templates')
+  }
 })
 
 test('contrast in every palette and both Modern themes', async ({ page }) => {

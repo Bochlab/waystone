@@ -66,6 +66,10 @@ At startup Waystone checks `schema_versions` and runs pending schema changes in 
 
 Schema version 5 adds account suspension. Existing users start active. Version 6 replaces the provider-only shortcut index with one that also orders directory pages. Allow space and startup time for an index build on large installations. Restoring an older backup also restores its previous access state. Review suspended accounts and revoke obsolete credentials before reconnecting users.
 
+Schema version 7 records when the default `go` provider has been used so a later [directory import](#portable-directory-files) cannot silently change its search destination. The migration marks an existing `go` provider as used if it already has a positive visit count.
+
+Waystone v0.4.0 adds an `icon` text column to shortcuts and providers in schema version 8 on SQLite and PostgreSQL. Existing rows get an empty identifier for automatic matching. Only manual selections store an icon ID. Ownership, favorites and counters stay intact. Keep the pre-upgrade backup for rollback, since an older executable will refuse schema 8.
+
 Rehearse on a separate copy. Sign in as an administrator and a regular user, compare shortcut IDs, aliases, favorites and counts, and check that a personal override still takes priority only for its owner. Test rollback independently with the original version and another restore of the pre-upgrade backup. The release workflow rehearses this with synthetic data on both engines. Keep your own tested backup.
 
 To switch between SQLite and PostgreSQL, use directory exports. A connection URL alone does not migrate data.
@@ -100,17 +104,21 @@ Open **Import & export → Example import files** to copy a working YAML or JSON
 
 An administrator exports providers, shared shortcuts and their own personal shortcuts. A regular user exports personal entries only. Favorite flags reflect the exporting account. Personal entries belong to the importing account. IDs are regenerated and counters start at zero for new entries. File contents may expose internal URLs, so review them before sharing.
 
+The dashboard exports version 2 to keep [manual icon selections](shortcuts.md#choose-an-icon). The optional `icon` field takes a [bundled ID](api.md#icons) on providers and shortcuts. Omit it or leave it empty for automatic matching. To move to an older installation, check **Legacy version 1 (omit icon selections)**. Both versions work with JSON, YAML and import previews. The [REST endpoint](api.md#endpoints) still defaults to version 1.
+
 ```yaml
-version: 1
+version: 2
 providers:
   - key: git
     name: GitHub
+    icon: github
     template: "https://github.com/search?q={q}"
     enabled: true
 shortcuts:
   - provider: go
     keyword: docs
     name: Internal docs
+    icon: generic-books
     url: "https://docs.example.com/search?q={q}"
     aliases: [manual]
     category: Work
@@ -121,9 +129,11 @@ shortcuts:
 
 A single JSON object with the same fields also works. Use one document and only recognized fields. Providers must already exist or be included in the same administrator import. Each provider key can appear only once, even with different capitalization. Conflicting keys, keywords or aliases roll back the entire file. The seeded `go` provider can be configured during import only while unused and unchanged. The first successful navigation protects it immediately, even while the visit count is zero. Previews and misses leave it available. A matching configured default is reused. For an intentional change, review the search destination in **Providers** first.
 
+For a configured `go` provider, version 1 preserves its current icon when the other settings match. Version 2 also checks the icon. A different selection causes a conflict, including during preview.
+
 Each import accepts up to 10,000 combined entries and **1 MiB after JSON encoding**, including the `data` wrapper. Each account can have 1,000 personal shortcuts. One export and one import or preview can run at the same time. If a transfer is busy, wait for it to finish and try again.
 
-For a large transfer, back up the target first. **Export JSON** or **Export YAML** downloads one file when it fits. Otherwise Waystone warns before download and offers numbered version 1 files from a single snapshot. Waystone streams the files to your browser, which holds the set in memory until you leave the page. Save every part from that set. Providers precede the shortcuts that need them. A regular user’s target providers must already exist.
+For a large transfer, back up the target first. **Export JSON** or **Export YAML** downloads one file when it fits. Otherwise Waystone warns before download and offers numbered files in the selected version from a single snapshot. Save every part from that set. Leaving the page or changing the export version clears the prepared downloads. Export again to prepare a new set. Providers precede the shortcuts that need them. A regular user’s target providers must already exist.
 
 On the target, sign in as the intended owner. Select each file in order and choose **Preview file**. Review the counts and fix any reported conflict. Preview makes no changes. **Confirm import** checks again and commits that file. If a later part fails, earlier files remain imported. Resume at the failed file after correcting the problem, or restore your backup to undo the whole transfer. Splitting does not bypass account quotas. For a complete restore, including accounts above the personal limit, use a database backup.
 

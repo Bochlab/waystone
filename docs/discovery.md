@@ -6,6 +6,10 @@ Give your photo service the keyword `photos`. Waystone adds `go photos` to the s
 
 Discovery is off by default. Administrators can copy annotations or labels from **Settings → Discovery** before enabling [Kubernetes](#kubernetes) or [Docker Compose](#docker-compose). Each service needs an explicit Waystone keyword. The first sync runs at startup, then once a minute.
 
+Discovered shortcuts use [automatic icons](shortcuts.md#choose-an-icon). A service named `Immich` or a host such as `immich.example.com` gets the Immich logo without extra configuration. Docker and Kubernetes remain responsible for the entry. The editor, API and MCP cannot override its icon.
+
+**Using GitOps?** Commit the keyword alongside the app’s existing [route annotations](#cilium-and-traefik-routes) or [Traefik labels](#traefik-labels). Your deployment tool applies the change. Waystone reads the running containers and routes, so it needs no access to Git. Remove the keyword to retire the shortcut on the next successful sync.
+
 **Choose trusted sources.** Anyone who can change the selected routes or container labels can publish shared destinations. These links also work for anonymous visitors if you allow anonymous resolution. Keep credentials out of labels, annotations and URLs.
 
 ## Kubernetes
@@ -37,16 +41,50 @@ kubectl annotate -n media httproute immich \
   waystone.bochlab.dev/category=Media --overwrite
 ```
 
-For GitOps, keep the annotations on the route in source control. Set an explicit URL for path-based services.
+### Cilium and Traefik routes
+
+Merge the annotations into the app’s existing route. For a [Cilium Gateway](https://docs.cilium.io/en/stable/network/servicemesh/gateway-api/gateway-api/), put them on the **HTTPRoute**. This example uses an existing HTTPS listener on a Gateway named `media` in the same namespace. A single hostname at the root path gives `go photos` the address `https://photos.example.com`.
 
 ```yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
 metadata:
+  name: immich
+  namespace: media
   annotations:
     waystone.bochlab.dev/keyword: photos
     waystone.bochlab.dev/name: Immich
     waystone.bochlab.dev/category: Media
-    waystone.bochlab.dev/url: https://apps.example.com/photos/
+spec:
+  parentRefs: [{name: media, sectionName: https}]
+  hostnames: [photos.example.com]
+  rules:
+    - backendRefs: [{name: immich, port: 80}]
 ```
+
+For [Traefik IngressRoute](https://doc.traefik.io/traefik/reference/routing-configuration/kubernetes/crd/http/ingressroute/), include `ingressroutes` in `discovery.resources`. This example registers `go docs` using the existing TLS router. A standard Ingress uses the same annotations with `ingresses` enabled.
+
+```yaml
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: paperless
+  namespace: tools
+  annotations:
+    waystone.bochlab.dev/keyword: docs
+    waystone.bochlab.dev/name: Paperless-ngx
+    waystone.bochlab.dev/category: Home
+spec:
+  entryPoints: [websecure]
+  routes:
+    - kind: Rule
+      match: 'Host(`docs.example.com`)'
+      services: [{name: paperless, port: 80}]
+  tls:
+    secretName: waystone-tls
+```
+
+If all three APIs are installed and in use, set `resources: [ingresses, httproutes, ingressroutes]`. For a path-based app, add the full address under `metadata.annotations`, for example `waystone.bochlab.dev/url: https://apps.example.com/photos/`.
 
 ## Docker Compose
 
@@ -55,7 +93,7 @@ Use the [Compose installation](deployment.md#docker-compose) on a Linux Docker h
 Run these commands in the directory with Waystone’s `compose.yaml`. Keep using both files on upgrades.
 
 ```sh
-curl -fSLO https://raw.githubusercontent.com/Bochlab/waystone/v0.3.1/deploy/examples/docker-discovery.yaml
+curl -fSLO https://raw.githubusercontent.com/Bochlab/waystone/v0.4.0/deploy/examples/docker-discovery.yaml
 export DOCKER_GID="$(stat -c '%g' /var/run/docker.sock)"
 docker compose -f compose.yaml -f docker-discovery.yaml up -d --wait
 ```
@@ -74,6 +112,24 @@ services:
 ```
 
 The proxy allows `GET /containers/json` from Waystone. This endpoint can expose container metadata, including labels. Waystone asks Docker to return running containers with the `waystone.keyword` label. The proxy restricts the path, so the label filter alone is not an access control. Never expose the daemon over an unauthenticated TCP port.
+
+### Traefik labels
+
+If you already have a [Traefik router](https://doc.traefik.io/traefik/reference/routing-configuration/other-providers/docker/) like this one, append `waystone.keyword` to its existing service labels. The name is optional. Keep your router settings and service port.
+
+```yaml
+services:
+  grafana:
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.grafana.rule: 'Host(`grafana.example.com`)'
+      traefik.http.routers.grafana.tls: "true"
+      traefik.http.services.grafana.loadbalancer.server.port: "3000"
+      waystone.keyword: metrics
+      waystone.name: Grafana
+```
+
+For a [list of labels](https://docs.docker.com/reference/compose-file/services/#labels), append `- "waystone.keyword=metrics"` instead. Recreate the app container with `docker compose up -d grafana` or your usual deployment tool. Try `go metrics` after the next sync.
 
 ## Reuse existing metadata
 

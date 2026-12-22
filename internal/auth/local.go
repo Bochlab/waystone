@@ -60,7 +60,7 @@ func (s *Service) hash(w http.ResponseWriter, c credentials) (string, bool) {
 
 func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 	if !s.setups.allow(s.proxies.client(r), time.Now()) {
-		retryLater(w)
+		retryLater(w, "2")
 		return
 	}
 	var in struct {
@@ -133,9 +133,18 @@ func invalidCredentials(w http.ResponseWriter) {
 	httpjson.Error(w, 401, "Incorrect username or password")
 }
 
+func (s *Service) limitLogin(w http.ResponseWriter) {
+	s.limited.Add(1)
+	if s.loginLog.Allow() {
+		slog.Warn("local sign-in throttled", "attempts", s.limited.Swap(0))
+	}
+	retryLater(w, "4")
+}
+
 func (s *Service) login(w http.ResponseWriter, r *http.Request) {
-	if !s.logins.allow(s.proxies.client(r), time.Now()) {
-		retryLater(w)
+	client := s.proxies.client(r)
+	if !s.logins.allow(client, time.Now()) {
+		s.limitLogin(w)
 		return
 	}
 	var c credentials
@@ -146,8 +155,9 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	if localName.MatchString(c.Username) {
 		name = strings.ToLower(c.Username)
 	}
-	if !s.usernames.allow(name, time.Now()) {
-		retryLater(w)
+	now := time.Now()
+	if !s.loginPairs.allow(client+"\x00"+name, now) || !s.usernames.allow(name, now) {
+		s.limitLogin(w)
 		return
 	}
 	if name != "" && len(c.Password) <= 1024 {

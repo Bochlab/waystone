@@ -2,6 +2,8 @@
 package catalog
 
 import (
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -12,12 +14,13 @@ import (
 )
 
 type Provider struct {
-	ID       string `json:"id,omitempty"`
-	Key      string `json:"key"`
-	Name     string `json:"name"`
-	Template string `json:"template"`
-	Enabled  bool   `json:"enabled"`
-	Uses     int64  `json:"uses"`
+	ID       string  `json:"id,omitempty"`
+	Key      string  `json:"key"`
+	Name     string  `json:"name"`
+	Icon     *string `json:"icon,omitempty" yaml:"icon,omitempty"`
+	Template string  `json:"template"`
+	Enabled  bool    `json:"enabled"`
+	Uses     int64   `json:"uses"`
 }
 
 type Shortcut struct {
@@ -25,6 +28,7 @@ type Shortcut struct {
 	Provider string   `json:"provider"`
 	Keyword  string   `json:"keyword"`
 	Name     string   `json:"name"`
+	Icon     *string  `json:"icon,omitempty" yaml:"icon,omitempty"`
 	URL      string   `json:"url"`
 	Aliases  []string `json:"aliases"`
 	Category string   `json:"category"`
@@ -63,7 +67,39 @@ func clean(s string, max int) bool {
 	return len(s) <= max && utf8.ValidString(s) && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
+//go:embed icons.json
+var iconCatalog []byte
+
+type Icon struct {
+	Name    string   `json:"name"`
+	Aliases []string `json:"aliases,omitempty"`
+}
+
+var icons map[string]Icon
+
+// Icons lists only bundled identifiers, never users' assignments.
+func Icons() map[string]Icon { return icons }
+
+func init() {
+	if err := json.Unmarshal(iconCatalog, &icons); err != nil {
+		panic(err)
+	}
+}
+
+// Omission preserves an existing selection. An empty string resets it.
+func validateIcon(icon *string) error {
+	if icon != nil && *icon != "" {
+		if _, ok := icons[*icon]; !ok {
+			return invalid("Unknown icon identifier.")
+		}
+	}
+	return nil
+}
+
 func (p *Provider) validate() error {
+	if err := validateIcon(p.Icon); err != nil {
+		return err
+	}
 	p.Key = key(p.Key)
 	p.Name = strings.TrimSpace(p.Name)
 	p.Template = strings.TrimSpace(p.Template)
@@ -83,6 +119,9 @@ func (p *Provider) validate() error {
 }
 
 func (s *Shortcut) validate() error {
+	if err := validateIcon(s.Icon); err != nil {
+		return err
+	}
 	s.Keyword = key(s.Keyword)
 	s.Provider = key(s.Provider)
 	s.Name = strings.TrimSpace(s.Name)
@@ -167,5 +206,31 @@ func expand(pattern, input string) (string, string) {
 	if len(target) > 16384 {
 		return "", "The resulting URL is too long."
 	}
+	if strings.Contains(input, ".") && expandsDotSegment(pattern, target) {
+		return "", "Choose a path value other than . or .."
+	}
 	return target, ""
+}
+
+// Escaped arguments preserve slash boundaries. Browsers normalize even encoded
+// dot segments, so check the whole substituted segment before redirecting.
+func expandsDotSegment(pattern, target string) bool {
+	path := func(raw string) string {
+		if i := strings.IndexAny(raw, "?#"); i >= 0 {
+			return raw[:i]
+		}
+		return raw
+	}
+	remaining := path(target)
+	for part := range strings.SplitSeq(path(pattern), "/") {
+		segment, rest, _ := strings.Cut(remaining, "/")
+		remaining = rest
+		if strings.Contains(part, "{") {
+			value, err := url.PathUnescape(segment)
+			if err != nil || value == "." || value == ".." {
+				return true
+			}
+		}
+	}
+	return false
 }

@@ -5,7 +5,7 @@
 Open **Node → Shell** in Proxmox VE. Run the command as root on the **host** to create a new container. For an existing Debian guest, use the [manual installer](#install-waystone).
 
 ```sh
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.3.1/deploy/proxmox.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.4.0/deploy/proxmox.sh)"
 ```
 
 Bochlab maintains this helper independently of the Community Scripts catalog. The **Unofficial Source** prompt should name `Bochlab/waystone`. Review the [launcher](../deploy/proxmox.sh) and [installation scripts](../deploy/proxmox/) before choosing **Continue**. The command pins the helper scripts to a Waystone release and the Community Scripts engine to a commit. The installer downloads the latest stable Waystone binary.
@@ -25,7 +25,7 @@ Use a DHCP reservation or a stable hostname so browser shortcuts survive address
 
 ### Update a helper installation
 
-If your helper was installed before v0.2.1, check `grep '^export COMMUNITY_SCRIPTS_URL=' /usr/bin/update` inside the guest. To pin an older Bochlab helper, change only `/Bochlab/waystone/main/deploy/proxmox` in that file to `/Bochlab/waystone/v0.3.1/deploy/proxmox`. Leave the Community Scripts engine URL intact.
+If your helper was installed before v0.2.1, check `grep '^export COMMUNITY_SCRIPTS_URL=' /usr/bin/update` inside the guest. To pin an older Bochlab helper, change only `/Bochlab/waystone/main/deploy/proxmox` in that file to `/Bochlab/waystone/v0.4.0/deploy/proxmox`. Leave the Community Scripts engine URL intact.
 
 [Back up the data](#updates-and-data), then run this inside the **container console** as root. Choose an update mode in the menu.
 
@@ -46,7 +46,7 @@ set -e
 apt-get update
 apt-get install -y ca-certificates curl
 cd "$(mktemp -d)"
-base=https://github.com/Bochlab/waystone/releases/download/v0.3.1
+base=https://github.com/Bochlab/waystone/releases/download/v0.4.0
 archive=waystone_linux_amd64.tar.gz
 curl -fSLO "$base/$archive"
 curl -fSLO "$base/checksums.txt"
@@ -71,6 +71,18 @@ For a forgotten owner password use [local recovery in the guest](backup.md#recov
 
 [Back up](backup.md#standalone-systemd-and-kubernetes) the SQLite directory `/var/lib/waystone` and the root-only environment file `/etc/waystone/waystone.env` before updating.
 
-For manual installations, run `/usr/local/sbin/waystone-update` to fetch the latest release or pass a verified release tag. The updater checks the archive against the release’s SHA-256 checksum, installs the executable and restarts the service. Use a systemd drop-in for custom settings. Each update replaces the unit file.
+For manual installations, run `/usr/local/sbin/waystone-update` to fetch the latest release or pass a release tag. The updater checks the archive against that release’s SHA-256 checksum before installation. With GitHub CLI (`gh`) available to root, the updated script also verifies the repository, release workflow and tag. A failed check stops the update. Without `gh`, it warns and continues with the checksum alone. For a first install or an older updater, [verify the archive manually](https://waystone.bochlab.dev/docs/downloads/#verify-release-provenance) before extracting it.
+
+The systemd service protects system files and kernel settings and uses private temporary and device directories. Keep persistent data under `/var/lib/waystone` or another writable data directory. Each update replaces the unit file. Use `systemctl edit waystone` for local changes.
+
+If the service only needs to write to its default state directory, you can further restrict filesystem access with this drop-in. Check any custom data and certificate paths first.
+
+```ini
+[Service]
+ProtectSystem=strict
+ProtectHome=true
+```
+
+Restart with `systemctl restart waystone` and check `/usr/local/bin/waystone healthcheck`.
 
 Run `journalctl -u waystone -n 50 --no-pager` to troubleshoot. Restore the matching backup when rolling back a database migration.

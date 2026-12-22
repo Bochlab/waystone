@@ -1,7 +1,8 @@
 FROM --platform=$BUILDPLATFORM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS ui
-WORKDIR /app
+WORKDIR /app/web
 COPY web/package*.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --no-audit --no-fund
+COPY internal/catalog/icons.json /app/internal/catalog/
 COPY web/ .
 RUN npm run build
 
@@ -10,7 +11,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-COPY --from=ui /app/dist ./web/dist
+COPY --from=ui /app/web/dist ./web/dist
 RUN scripts/notices.sh
 ARG TARGETOS
 ARG TARGETARCH

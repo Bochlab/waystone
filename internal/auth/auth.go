@@ -13,9 +13,11 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"golang.org/x/time/rate"
 
 	"github.com/bochlab/waystone/internal/httpjson"
 )
@@ -83,7 +85,10 @@ type Service struct {
 	proxies     trustedProxies
 	setups      *throttle
 	logins      *throttle
+	loginPairs  *throttle
 	usernames   *throttle
+	loginLog    *rate.Limiter
+	limited     atomic.Uint64
 	hashes      chan struct{}
 }
 
@@ -100,10 +105,12 @@ func New(ctx context.Context, read, write *sql.DB, baseURL string) (*Service, er
 		secure:   strings.HasPrefix(strings.ToLower(baseURL), "https://"),
 		proxies:  proxies,
 		setups:   newThrottle(1, 12),
-		// Give shared addresses more headroom than any one account.
-		logins:    newThrottle(2, 24),
-		usernames: newThrottle(0.5, 6),
-		hashes:    make(chan struct{}, 2),
+		// Leave room in the account budget for sign-ins from another network.
+		logins:     newThrottle(2, 24),
+		loginPairs: newThrottle(0.25, 4),
+		usernames:  newThrottle(0.5, 6),
+		loginLog:   rate.NewLimiter(rate.Every(time.Minute), 1),
+		hashes:     make(chan struct{}, 2),
 	}
 	if err := s.oidc.configure(baseURL); err != nil {
 		return nil, err

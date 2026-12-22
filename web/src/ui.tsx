@@ -14,6 +14,14 @@ export function Brand() {
   return <a href="/" className="brand flex items-center gap-2"><img src="/waystone.svg" alt="" width="34" height="38" />Waystone</a>
 }
 
+// A refresh can remove the button that just regained focus when its dialog closed.
+export function keepListFocus(item: HTMLElement | null) {
+  return () => {
+    if (!item?.contains(document.activeElement)) return
+    item.closest('main')?.querySelector<HTMLButtonElement>('.page-top button')?.focus()
+  }
+}
+
 export function Alert({ children, focus = false }: { children: ReactNode, focus?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => { if (focus) ref.current?.focus() }, [focus])
@@ -56,12 +64,15 @@ export function Dialog({ title, children, close, className = '', descriptionId }
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
-  // Close while still attached so the native dialog can restore focus.
+  // Close nested dialogs first so the browser can restore focus to each opener.
   useLayoutEffect(() => {
     const dialog = ref.current!
     dialog.querySelector<HTMLElement>('[data-focus]')?.setAttribute('autofocus', '')
     dialog.showModal()
-    return () => dialog.close()
+    return () => {
+      dialog.querySelector<HTMLDialogElement>('dialog[open]')?.close()
+      dialog.close()
+    }
   }, [])
   return <dialog ref={ref} className={'panel ' + className} aria-labelledby={id} aria-describedby={descriptionId} onCancel={e => {
     e.stopPropagation()

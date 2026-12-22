@@ -87,7 +87,7 @@ func TestImportFormats(t *testing.T) {
 			s := testStore(t, postgres)
 			ctx := t.Context()
 			for _, bad := range []string{
-				`{"version":0}`, `{"version":2}`,
+				`{"version":0}`, `{"version":3}`,
 				`{"version":1,"extra":true}`,
 				`{"version":1,"version":1}`,
 				`{"version":1} {"version":1}`,
@@ -145,7 +145,7 @@ shortcuts:
 
 func (s Store) Export(ctx context.Context, user auth.User) (Export, error) {
 	var buf bytes.Buffer
-	err := s.WriteExport(ctx, user, "json", false, func(raw []byte) error {
+	err := s.WriteExport(ctx, user, "json", 2, false, func(raw []byte) error {
 		_, err := buf.Write(raw)
 		return err
 	})
@@ -159,7 +159,7 @@ func (s Store) Export(ctx context.Context, user auth.User) (Export, error) {
 func transferParts(t testing.TB, e Export, format string) []string {
 	t.Helper()
 	var parts []string
-	files := exportWriter{format: format, parts: true, emit: func(raw []byte) error {
+	files := exportWriter{format: format, version: e.Version, parts: true, emit: func(raw []byte) error {
 		var file string
 		check(t, json.Unmarshal(raw, &file))
 		parts = append(parts, file)
@@ -179,7 +179,7 @@ func TestStreamingExport(t *testing.T) {
 	s := testStore(t, false)
 	ctx := t.Context()
 	var files int
-	check(t, s.WriteExport(ctx, guest, "json", true, func(raw []byte) error {
+	check(t, s.WriteExport(ctx, guest, "json", 1, true, func(raw []byte) error {
 		files++
 		if string(raw) != `"{\"version\":1,\"providers\":[],\"shortcuts\":[]}"` {
 			t.Fatal("expected an empty version 1 file")
@@ -197,7 +197,7 @@ func TestStreamingExport(t *testing.T) {
 		"https://example.org/"+strings.Repeat("x", 4050))
 	check(t, err)
 	for _, parts := range []bool{false, true} {
-		err = s.WriteExport(ctx, admin, "json", parts, func(raw []byte) error {
+		err = s.WriteExport(ctx, admin, "json", 1, parts, func(raw []byte) error {
 			if len(raw)+len(`{"data":}`) > MaxImportBytes {
 				t.Fatal("oversized first chunk")
 			}
@@ -214,7 +214,7 @@ func TestStreamingExport(t *testing.T) {
 	for _, format := range []string{"json", "yaml"} {
 		var file bytes.Buffer
 		chunks := 0
-		check(t, s.WriteExport(ctx, admin, format, false, func(raw []byte) error {
+		check(t, s.WriteExport(ctx, admin, format, 1, false, func(raw []byte) error {
 			chunks++
 			_, err := file.Write(raw)
 			return err
@@ -228,10 +228,10 @@ func TestStreamingExport(t *testing.T) {
 
 func TestTransferParts(t *testing.T) {
 	// The raw JSON fits but escaped quotes in the request push it over 1 MiB.
-	e := Export{Version: 1}
-	for i := range 235 {
+	e := Export{Version: 2}
+	for i := range 234 {
 		e.Shortcuts = append(e.Shortcuts, Shortcut{
-			Provider: "go", Keyword: "key" + strconv.Itoa(i), Name: strings.Repeat("\"\\", 55),
+			Provider: "go", Keyword: "key" + strconv.Itoa(i), Name: strings.Repeat("\"\\", 55), Icon: new("immich"),
 			URL: "https://example.org/" + strings.Repeat("x", 3980), Personal: true,
 		})
 	}
@@ -254,7 +254,7 @@ func TestTransferParts(t *testing.T) {
 		f, err := readImport(guest, part)
 		check(t, err)
 		for _, item := range f.Shortcuts {
-			if item.Keyword != e.Shortcuts[n].Keyword || item.Name != e.Shortcuts[n].Name || !item.Personal {
+			if f.Version != 2 || item.Icon == nil || *item.Icon != "immich" || item.Keyword != e.Shortcuts[n].Keyword || item.Name != e.Shortcuts[n].Name || !item.Personal {
 				t.Fatal("changed entry", n)
 			}
 			n++
@@ -270,13 +270,13 @@ func BenchmarkTransfer(b *testing.B) {
 	for name, postgres := range map[string]bool{"SQLite": false, "PostgreSQL": true} {
 		for _, format := range []string{"json", "yaml"} {
 			b.Run(name+"/"+format, func(b *testing.B) {
-				payload := Export{Version: 1}
+				payload := Export{Version: 2}
 				for i := range maxImportEntries + 1 {
 					payload.Providers = append(payload.Providers, Provider{Key: "p" + strconv.Itoa(i), Name: "P", Enabled: true})
 				}
 				for i := range 260 {
 					payload.Shortcuts = append(payload.Shortcuts, Shortcut{
-						Provider: "p10000", Keyword: "key" + strconv.Itoa(i), Name: "Photos \"📷\" \\ & <>",
+						Provider: "p10000", Icon: new("immich"), Keyword: "key" + strconv.Itoa(i), Name: "Photos \"📷\" \\ & <>",
 						URL: "https://example.org/" + strings.Repeat("x", 3980), Personal: i%2 == 0, Favorite: true,
 					})
 				}
@@ -306,7 +306,7 @@ func BenchmarkTransfer(b *testing.B) {
 						b.Fatal("lost entries")
 					}
 					for _, item := range got.Shortcuts {
-						if !item.Favorite || item.Name != payload.Shortcuts[0].Name || item.URL != payload.Shortcuts[0].URL {
+						if !item.Favorite || item.Icon == nil || *item.Icon != "immich" || item.Name != payload.Shortcuts[0].Name || item.URL != payload.Shortcuts[0].URL {
 							b.Fatal("lost fields")
 						}
 					}
@@ -318,5 +318,75 @@ func BenchmarkTransfer(b *testing.B) {
 				}
 			})
 		}
+	}
+}
+
+func TestIconTransfers(t *testing.T) {
+	const original = `{"version":1,"providers":[{"key":"go","name":"Waystone","enabled":true}]}`
+	const custom = `{"version":2,"providers":[{"key":"go","name":"Waystone","enabled":true,"icon":"generic-code"}]}`
+	for name, postgres := range map[string]bool{"SQLite": false, "PostgreSQL": true} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			s := testStore(t, postgres)
+			for _, bad := range []string{
+				strings.Replace(custom, "2", "1", 1),
+				strings.Replace(custom, "generic-code", "unknown", 1),
+				`{"version":1,"shortcuts":[{"provider":"go","keyword":"img","name":"Test","url":"https://example.com","icon":null}]}`,
+				`{"version":1,"providers":[{"key":"go","name":"Waystone","enabled":true,"ic\u006fn":null}]}`,
+				"version: 1\nproviders: [{key: go, name: Waystone, enabled: true, icon: null}]",
+				"version: 1\nshortcuts: [{provider: go, keyword: img, name: Test, url: 'https://example.com', icon: ~}]",
+				"version: 1\nshortcuts: [{provider: go, keyword: img, name: Test, url: 'https://example.com', icon: immich}]",
+				"version: 2\nshortcuts: [{provider: go, keyword: img, name: Test, url: 'https://example.com', icon: ../test}]",
+			} {
+				_, err := s.PreviewImport(ctx, admin, bad)
+				status(t, err, 400)
+				_, err = s.Import(ctx, admin, bad)
+				status(t, err, 400)
+			}
+			_, err := s.Import(ctx, admin, custom)
+			check(t, err)
+			for _, same := range []string{original, custom} {
+				counts, err := s.Import(ctx, admin, same)
+				check(t, err)
+				if counts.Providers != 0 {
+					t.Fatal("replaced a customized default provider")
+				}
+			}
+			conflict := strings.Replace(custom, "generic-code", "immich", 1)
+			_, err = s.PreviewImport(ctx, admin, conflict)
+			status(t, err, 409)
+			_, err = s.Import(ctx, admin, conflict)
+			status(t, err, 409)
+			_, err = s.SaveShortcut(ctx, admin, "", Shortcut{Provider: "go", Name: "Photos", Keyword: "photos", URL: "https://photos.example.org", Icon: new("immich"), Favorite: true})
+			check(t, err)
+			for _, format := range []string{"json", "yaml"} {
+				for _, version := range []int{1, 2} {
+					var file bytes.Buffer
+					check(t, s.WriteExport(ctx, admin, format, version, false, func(raw []byte) error {
+						_, err := file.Write(raw)
+						return err
+					}))
+					target := testStore(t, postgres)
+					want, err := target.PreviewImport(ctx, admin, file.String())
+					check(t, err)
+					got, err := target.Import(ctx, admin, file.String())
+					check(t, err)
+					ps, err := target.Providers(ctx)
+					check(t, err)
+					items, err := target.ShortcutsPage(ctx, guest, "", MaxPageSize, 0)
+					check(t, err)
+					if got != want || got != (Counts{1, 1}) || len(items) != 1 || items[0].Favorite {
+						t.Fatal("preview or visibility mismatch", got, want, items)
+					}
+					if version == 1 {
+						if strings.Contains(file.String(), "icon") || ps[0].Icon != nil || items[0].Icon != nil {
+							t.Fatal("legacy export contained an icon")
+						}
+					} else if ps[0].Icon == nil || *ps[0].Icon != "generic-code" || items[0].Icon == nil || *items[0].Icon != "immich" {
+						t.Fatal("lost icons", format)
+					}
+				}
+			}
+		})
 	}
 }
