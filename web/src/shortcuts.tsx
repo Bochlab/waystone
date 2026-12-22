@@ -199,7 +199,7 @@ function Launcher({ catalog }: { catalog: Catalog }) {
     }}>
       <Search />
       <input name="q" type="text" autoComplete="off" aria-label="Quick launch" ref={input}
-        placeholder="Enter a shortcut or search…" onInput={() => setPreview(undefined)} required />
+        placeholder="Try a shortcut" onInput={() => setPreview(undefined)} required />
       <kbd>Ctrl K</kbd>
       <Button type="submit" aria-label="Launch"><ArrowRight /></Button>
       <Button type="submit" name="preview" variant="ghost">Preview</Button>
@@ -396,9 +396,9 @@ export function Library({ catalog, page, title }: { catalog: Catalog, page: stri
     </header>
     {page === 'dashboard' && <Launcher catalog={catalog} />}
     {example && <section className="panel flex items-center gap-4 flex-wrap" aria-label="Address bar tip" ref={keepListFocus}>
-      <Monitor />
+      <Monitor className="hidden sm:block" />
       <div className="flex-1 min-w-0">
-        <p><a href={'#browser/' + example.provider}>Set up {example.provider} in your browser</a> to type <kbd>{example.provider} {exampleQuery(example)}</kbd> in a new tab.</p>
+        <p><a className="underline underline-offset-4" href={'#browser/' + example.provider}>Set up {example.provider} in your browser</a> to type <kbd>{example.provider} {exampleQuery(example)}</kbd> in a new tab.</p>
         <small>Optional. Quick launch works here without browser setup.</small>
       </div>
       <Button variant="ghost" onClick={() => { save(preference, 'off'); setDismissed(true) }}>Dismiss</Button>
