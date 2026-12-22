@@ -114,7 +114,10 @@ function Picker({ item, selected, choose, close }: Selection & { item: IconInput
           autoComplete="off" value={query} onChange={event => setQuery(event.target.value)}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing) return
-            if (event.key === 'Enter') {
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              close()
+            } else if (event.key === 'Enter') {
               event.preventDefault()
               if (query.trim() && matches.length) choose(matches[0])
             } else if (event.key === 'ArrowDown') {

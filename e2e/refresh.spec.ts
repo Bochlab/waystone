@@ -10,7 +10,7 @@ async function directory(page: Page, revision?: string) {
     json: { user: state.user, directoryRevision: state.revision, usageRevision: state.usageRevision },
   }))
   await page.route('**/api/providers', route => route.fulfill({ json: [
-    { id: 'lab', key: state.provider, name: 'Lab', enabled: true },
+    { id: 'lab', key: state.provider, name: 'Lab', enabled: true, template: '', uses: 0 },
   ] }))
   await page.route('**/api/shortcuts?*', route => {
     if (state.unavailable) return route.fulfill({ status: 503, json: { error: 'Directory offline' } })
@@ -222,6 +222,27 @@ test('keyboard navigation, reduced motion and reflow at phone and desktop widths
   await key('Enter')
   await expect(page.getByRole('main', { name: 'Dashboard' })).toBeFocused()
   await checkReflow(page, 'Phone dashboard')
+})
+
+test('provider categories fit at 200% text size', async ({ page }) => {
+  await directory(page, 'same')
+  await page.setViewportSize({ width: 540, height: 800 })
+  await page.goto('/#providers')
+  for (const theme of ['materia', 'light', 'dark']) {
+    await page.evaluate(value => localStorage.setItem('waystone.theme', value), theme)
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    const categories = page.getByRole('group', { name: 'Template categories' })
+    await expect(categories).toBeVisible()
+    await page.evaluate(async () => {
+      document.documentElement.style.fontSize = '28px'
+      await document.fonts.ready
+    })
+    const clipped = await categories.getByRole('button').evaluateAll(buttons =>
+      buttons.filter(b => b.scrollWidth > b.clientWidth).map(b => b.textContent))
+    expect.soft(clipped, theme).toEqual([])
+    await checkReflow(page, theme + ' provider templates')
+  }
 })
 
 test('contrast in every palette and both Modern themes', async ({ page }) => {

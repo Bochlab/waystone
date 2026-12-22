@@ -327,7 +327,7 @@ export function Transfer({ user, discovered, refresh }: { user: User, discovered
         if (parts.length === 1) download(parts[0], 'waystone.' + format)
         else setFiles({ format, parts })
       }}>
-        <label className="choice"><input type="checkbox" name="legacy" />Legacy version 1 (omit icon selections)</label>
+        <label className="choice"><input type="checkbox" name="legacy" onChange={() => setFiles(undefined)} />Legacy version 1 (omit icon selections)</label>
         <div className="flex flex-wrap gap-3">
           {['json', 'yaml'].map(format => <Button key={format} name="format" value={format} type="submit" variant="outline">
             <Download />Export {format.toUpperCase()}

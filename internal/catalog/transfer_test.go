@@ -331,6 +331,10 @@ func TestIconTransfers(t *testing.T) {
 			for _, bad := range []string{
 				strings.Replace(custom, "2", "1", 1),
 				strings.Replace(custom, "generic-code", "unknown", 1),
+				`{"version":1,"shortcuts":[{"provider":"go","keyword":"img","name":"Test","url":"https://example.com","icon":null}]}`,
+				`{"version":1,"providers":[{"key":"go","name":"Waystone","enabled":true,"ic\u006fn":null}]}`,
+				"version: 1\nproviders: [{key: go, name: Waystone, enabled: true, icon: null}]",
+				"version: 1\nshortcuts: [{provider: go, keyword: img, name: Test, url: 'https://example.com', icon: ~}]",
 				"version: 1\nshortcuts: [{provider: go, keyword: img, name: Test, url: 'https://example.com', icon: immich}]",
 				"version: 2\nshortcuts: [{provider: go, keyword: img, name: Test, url: 'https://example.com', icon: ../test}]",
 			} {

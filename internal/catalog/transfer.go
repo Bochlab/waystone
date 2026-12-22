@@ -188,7 +188,7 @@ func (w *exportWriter) finish() error {
 	return w.emit(w.quoted)
 }
 
-func decodeExport(data string, payload *Export) bool {
+func decodeExport(data string, payload any) bool {
 	// A YAML flow mapping can also start with '{'. Detect JSON by its syntax.
 	if raw := jsontext.Value(data); raw.IsValid() {
 		return json.Unmarshal(raw, payload, json.RejectUnknownMembers(true)) == nil
@@ -213,8 +213,17 @@ func readImport(user auth.User, data string) (Export, error) {
 		return payload, invalid("Import up to 10,000 entries at a time.")
 	}
 	if payload.Version == 1 {
-		for _, item := range payload.Shortcuts {
-			if item.Icon != nil {
+		// A nil *string cannot distinguish a missing field from an explicit null.
+		var fields struct {
+			Version   int              `json:"version"`
+			Providers []map[string]any `json:"providers"`
+			Shortcuts []map[string]any `json:"shortcuts"`
+		}
+		if !decodeExport(data, &fields) {
+			return payload, invalid("Invalid version 1 export.")
+		}
+		for _, item := range append(fields.Providers, fields.Shortcuts...) {
+			if _, present := item["icon"]; present {
 				return payload, invalid("Icon fields require version 2.")
 			}
 		}
@@ -222,9 +231,6 @@ func readImport(user auth.User, data string) (Export, error) {
 	seen := make(map[string]bool, len(payload.Providers))
 	for i := range payload.Providers {
 		p := &payload.Providers[i]
-		if payload.Version == 1 && p.Icon != nil {
-			return payload, invalid("Icon fields require version 2.")
-		}
 		if err := p.validate(); err != nil {
 			return payload, err
 		}

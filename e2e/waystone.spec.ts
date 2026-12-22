@@ -216,15 +216,16 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
     expect(link).toMatchObject({ provider: 'go', keyword: 'bookmark', personal: true })
     expect((await page.request.delete('/api/shortcuts/' + link.id)).status()).toBe(204)
   }
+  const legacy = page.getByLabel(/Legacy version 1/)
   for (const version of [2, 1]) {
-    await page.getByLabel(/Legacy version 1/).setChecked(version === 1)
+    await legacy.setChecked(version === 1)
     const download = page.waitForEvent('download')
     await button('Export JSON').click()
     const file = await download
     expect(file.suggestedFilename()).toBe('waystone.json')
     expect(JSON.parse(await readFile(await file.path(), 'utf8')).version).toBe(version)
   }
-  await page.getByLabel(/Legacy version 1/).uncheck()
+  await legacy.uncheck()
   const received: string[] = []
   page.on('download', file => received.push(file.suggestedFilename()))
   await page.route('**/api/export?version=2&parts=true&format=yaml', route => route.fulfill({ json: ['version: 2', 'version: 2'] }))
@@ -233,6 +234,13 @@ test('first visit to address-bar navigation and settings', async ({ page, baseUR
   expect(received).toEqual([])
   await button('waystone-001.yaml').click()
   await expect.poll(() => received).toEqual(['waystone-001.yaml'])
+  await legacy.check()
+  await expect(button('waystone-001.yaml')).toHaveCount(0)
+  await page.route('**/api/export?version=1&parts=true&format=yaml', route => route.fulfill({ json: ['version: 1', 'version: 1'] }))
+  await button('Export YAML').click()
+  await expect(button('waystone-002.yaml')).toBeVisible()
+  await legacy.uncheck()
+  await expect(button('waystone-002.yaml')).toHaveCount(0)
   await page.locator('input[type=file]').setInputFiles({
     name: 'large.yaml', mimeType: 'application/yaml', buffer: Buffer.alloc(1024 * 1024, ' '),
   })

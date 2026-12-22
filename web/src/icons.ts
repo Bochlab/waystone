@@ -86,8 +86,9 @@ export function resolveIcon(item: IconInput) {
 
 export function searchIcons(query: string) {
   const term = normalize(query)
-  const exact = names.get(term)
-  const matches = Object.keys(icons).filter(id => {
+  const ids = Object.keys(icons)
+  const exact = names.get(term) ?? ids.find(id => normalize(icons[id].name) === term)
+  const matches = ids.filter(id => {
     const { name, aliases = [] } = icons[id]
     return id !== exact && [name, id, ...aliases].some(value => normalize(value).includes(term))
   })

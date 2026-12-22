@@ -43,7 +43,9 @@ test('search handles brand names and aliases, exact matches first', () => {
   assert.equal(searchIcons('proxmox')[0], 'proxmox')
   assert.deepEqual(searchIcons('PiHole'), ['pi-hole'])
   assert.ok(searchIcons('home ass').includes('home-assistant'))
-  assert.ok(searchIcons('server').includes('generic-server'))
+  for (const [id, icon] of Object.entries(icons)) {
+    if (id.startsWith('generic-')) assert.equal(searchIcons(icon.name)[0], id)
+  }
   assert.deepEqual(searchIcons('unknown-app'), [])
 })
 

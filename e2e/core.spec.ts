@@ -43,7 +43,7 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     expect((await api.post('/api/providers', { data: {
       name: 'Search', key: 'find', template: 'https://search.example.org/?q={q}', enabled: true,
     } })).ok()).toBe(true)
-    for (const theme of ['materia', 'light']) {
+    for (const [theme, choice] of [['materia', 'Server'], ['light', 'Cloud']]) {
       await page.goto('/#providers')
       await page.evaluate(value => localStorage.setItem('waystone.theme', value), theme)
       await page.reload()
@@ -55,9 +55,13 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
       await icon.click()
       const search = page.getByRole('searchbox', { name: 'Search icons' })
       await search.fill('pve')
+      await search.press('Escape')
+      await expect(icon).toBeFocused()
+      await icon.press('Enter')
+      await search.fill(choice)
       await search.press('Enter')
       await expect(icon).toBeFocused()
-      await expect(icon).toHaveAccessibleName('Choose icon, Proxmox VE')
+      await expect(icon).toHaveAccessibleName('Choose icon, ' + choice)
       const template = dialog.getByLabel('Search URL')
       await template.fill('https://')
       await expect(dialog.getByRole('status')).toContainText('Enter an HTTP or HTTPS search URL')
