@@ -324,7 +324,6 @@ details > .example-layout { margin-top: 16px; }
 .welcome-body { padding: 26px 30px 30px; }
 .suggestions { display: grid; gap: 10px; }
 .suggestions .tile { width: 100%; min-height: 0; padding-block: 12px; color: var(--ink); }
-.suggestions .tile > svg { color: var(--accent); }
 .scenery { background: url('./scenery.webp') 50% 48% / cover no-repeat; }
 .welcome .scenery {
   display: flex; align-items: center; padding: 0 28px; border-radius: 7px 7px 0 0;
