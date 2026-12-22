@@ -154,7 +154,10 @@ func exercise(t *testing.T, dsn string) {
 	if strings.TrimSpace(get("/api/discovery", 200)) != "[]" {
 		t.Fatal("disabled discovery should return an empty list")
 	}
-	request("POST", "/api/shortcuts", `{"name":"NAS","keyword":"nas","url":"http://storage.local","aliases":["files"]}`, 200)
+	var shared catalog.Shortcut
+	if err := json.Unmarshal([]byte(request("POST", "/api/shortcuts", `{"name":"NAS","keyword":"nas","url":"http://storage.local","aliases":["files"]}`, 200)), &shared); err != nil {
+		t.Fatal(err)
+	}
 	request("POST", "/api/shortcuts", `{"name":"Lab","keyword":"lab","url":"http://lab.local","personal":true}`, 200)
 	for _, query := range []string{"limit=0", "limit=501", "limit=a", "offset=-1", "offset=a", "after=", "after=x&q=nas", "after=x&offset=0"} {
 		get("/api/shortcuts?"+query, 400)
@@ -232,7 +235,7 @@ func exercise(t *testing.T, dsn string) {
 		t.Fatal("wrong export version")
 	}
 	request("PUT", "/api/providers/go", `{"name":"Waystone","key":"go","icon":"github"}`, 403)
-	checkReadOnly := func(own, hidden string) string {
+	checkReadOnly := func(owner, id, own, hidden string) string {
 		t.Helper()
 		var issued struct{ Token string }
 		if err := json.Unmarshal([]byte(request("POST", "/api/tokens", `{"name":"lookup","readOnly":true}`, 201)), &issued); err != nil || issued.Token == "" {
@@ -241,7 +244,7 @@ func exercise(t *testing.T, dsn string) {
 		token = issued.Token
 		defer func() { token = "" }()
 		store.WaitForVisits()
-		before := store.Revision(reader.ID)
+		before := store.Revision(owner)
 		for _, result := range []string{
 			get("/api/shortcuts?q=nas", 200), get("/api/resolve?provider=go&q=nas", 200),
 			request("POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_shortcuts","arguments":{"query":"nas"}}}`, 200),
@@ -253,15 +256,16 @@ func exercise(t *testing.T, dsn string) {
 		}
 		get("/s/go?q=nas", 403)
 		request("POST", "/api/shortcuts", "{"+mine, 403)
-		request("PUT", "/api/shortcuts/"+private.ID, "{"+mine, 403)
-		request("DELETE", "/api/shortcuts/"+private.ID, "", 403)
-		request("PUT", "/api/shortcuts/"+private.ID+"/favorite", `{"favorite":false}`, 403)
+		request("PUT", "/api/shortcuts/"+id, "{"+mine, 403)
+		request("DELETE", "/api/shortcuts/"+id, "", 403)
+		request("PUT", "/api/shortcuts/"+id+"/favorite", `{"favorite":false}`, 403)
 		request("PUT", "/api/providers/go", `{"key":"go","name":"Blocked"}`, 403)
 		request("DELETE", "/api/providers/go", "", 403)
 		request("POST", "/api/import", `{"data":"version: 1"}`, 403)
 		request("POST", "/api/import/preview", `{"data":"version: 1"}`, 200)
 		for _, params := range []string{
 			`{"name":"create_shortcut","arguments":{"provider":"go","name":"Blocked","url":"https://example.org","keyword":"blocked","personal":true}}`,
+			`{"name":"update_shortcut","arguments":{"id":"` + id + `","provider":"go","name":"Blocked","url":"https://example.org","keyword":"blocked","personal":true}}`,
 			`{"name":"save_provider","arguments":{"key":"lab","name":"Blocked","enabled":true,"template":""}}`,
 			`{"name":"delete_provider","arguments":{"id":"go"}}`,
 		} {
@@ -271,12 +275,12 @@ func exercise(t *testing.T, dsn string) {
 			}
 		}
 		store.WaitForVisits()
-		if store.Revision(reader.ID) != before {
+		if store.Revision(owner) != before {
 			t.Fatal("read-only token changed directory or visits")
 		}
 		return issued.Token
 	}
-	memberToken := checkReadOnly(private.URL, "lab.local")
+	memberToken := checkReadOnly(reader.ID, private.ID, private.URL, "lab.local")
 	for _, format := range []string{"yaml", "json"} {
 		var parts []string
 		raw := get("/api/export?parts=true&format="+format, 200)
@@ -312,7 +316,7 @@ func exercise(t *testing.T, dsn string) {
 			}
 		}
 	}
-	adminToken := checkReadOnly("storage.local", private.URL)
+	adminToken := checkReadOnly(session.User.ID, shared.ID, shared.URL, private.URL)
 	var tokens []struct {
 		ID       string
 		ReadOnly bool

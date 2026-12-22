@@ -88,11 +88,11 @@ labels:
 
 ## Add links from scripts or AI clients
 
-The [REST API](docs/api.md#rest-quick-start) lets scripts create and update shortcuts. For AI clients, [enable MCP](docs/api.md#optional-mcp-server), then open **API tokens & MCP** in Waystone. Create a token and copy the configuration for Codex, Claude Code or Copilot. Try a request like this.
+The [REST API](docs/api.md#rest-quick-start) lets scripts create and update shortcuts. For AI clients, [enable MCP](docs/api.md#optional-mcp-server), then open **API tokens & MCP** in Waystone. Create a **Read/write** token for the example below and copy the configuration for Codex, Claude Code or Copilot. Try a request like this.
 
 > Add a personal shortcut for `go photos` pointing to `https://photos.example.com/`. Use the Immich icon. Preview the destination before I use it.
 
-Browse the [REST endpoints](https://waystone.bochlab.dev/api/) and [MCP tools](https://waystone.bochlab.dev/api/mcp/) for copyable requests and example responses. Tokens inherit the account’s permissions. A regular user can manage personal links. An administrator can also manage shared links and providers.
+Browse the [REST endpoints](https://waystone.bochlab.dev/api/) and [MCP tools](https://waystone.bochlab.dev/api/mcp/) for copyable requests and example responses. Choose **Read-only** (the default in the dashboard) for integrations that only list, search or preview. **Read/write** follows the account’s permissions. A regular user can manage personal links. An administrator can also manage shared links and providers.
 
 ## Two themes
 

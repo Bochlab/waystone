@@ -185,27 +185,24 @@ func digest(value string) string {
 
 const userFields = `u.id, u.username, u.admin, u.password_hash IS NOT NULL, u.id = (SELECT owner FROM auth_settings WHERE id = 1)`
 
-func findUser(row *sql.Row) (*User, error) {
-	u := new(User)
-	if err := row.Scan(&u.ID, &u.Username, &u.Admin, &u.Local, &u.Owner, &u.TokenReadOnly); err != nil {
-		return nil, err
-	}
-	return u, nil
-}
-
 // Bearer never falls back to cookies or an open installation's default owner.
 func (s *Service) Bearer(r *http.Request) (*User, error) {
 	parts := strings.Fields(r.Header.Get("Authorization"))
 	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || !strings.HasPrefix(parts[1], "ws_") {
 		return nil, ErrUnauthorized
 	}
-	u, err := findUser(s.read.QueryRowContext(r.Context(), `SELECT `+userFields+`, t.read_only
+	var u User
+	err := s.read.QueryRowContext(r.Context(), `SELECT `+userFields+`, t.read_only
 		FROM users u JOIN api_tokens t ON t.user_id = u.id
-		WHERE t.digest = $1 AND NOT u.suspended AND (u.issuer IS NULL OR u.issuer = $2)`, digest(parts[1]), s.oidc.issuer))
+		WHERE t.digest = $1 AND NOT u.suspended AND (u.issuer IS NULL OR u.issuer = $2)`, digest(parts[1]), s.oidc.issuer).
+		Scan(&u.ID, &u.Username, &u.Admin, &u.Local, &u.Owner, &u.TokenReadOnly)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUnauthorized
 	}
-	return u, err
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
 }
 
 func (s *Service) Session(r *http.Request) (Session, error) {
