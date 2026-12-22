@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -91,7 +92,7 @@ func testDB(t *testing.T) *sql.DB {
 	if driver == "sqlite" {
 		db.SetMaxOpenConns(1)
 	}
-	for _, q := range append(append(Schema, UsernameMigration...), SuspensionMigration...) {
+	for _, q := range slices.Concat(Schema, UsernameMigration, SuspensionMigration, TokenAccessMigration) {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -240,7 +241,7 @@ func TestUsersAndTokens(t *testing.T) {
 	token := decode[map[string]string](t, member.call("POST", "/api/tokens", `{"name":"MCP"}`, 201))["token"]
 	list := member.call("GET", "/api/tokens", "", 200)
 	items := decode[[]tokenInfo](t, list)
-	if len(items) != 1 || items[0].Name != "MCP" || items[0].CreatedAt.IsZero() || strings.Contains(list.Body.String(), token) {
+	if len(items) != 1 || items[0].Name != "MCP" || items[0].ReadOnly || items[0].CreatedAt.IsZero() || strings.Contains(list.Body.String(), token) {
 		t.Fatalf("bad token listing: %s", list.Body.String())
 	}
 	id := items[0].ID

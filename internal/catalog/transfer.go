@@ -28,29 +28,36 @@ type Counts struct {
 	Shortcuts int `json:"shortcuts"`
 }
 
+type ExportOptions struct {
+	Format       string
+	Version      int
+	Parts        bool
+	PersonalOnly bool
+}
+
 // WriteExport emits a single file in chunks, or one JSON string per
 // importable file. The callback must consume the bytes before returning.
-func (s Store) WriteExport(ctx context.Context, user auth.User, format string, version int, parts bool, emit func([]byte) error) error {
-	if version != 1 && version != 2 {
+func (s Store) WriteExport(ctx context.Context, user auth.User, options ExportOptions, emit func([]byte) error) error {
+	if options.Version != 1 && options.Version != 2 {
 		return invalid("Choose export version 1 or 2.")
 	}
-	files := exportWriter{format: format, version: version, parts: parts, emit: emit}
-	if err := s.export(ctx, user, &files); err != nil {
+	files := exportWriter{format: options.Format, version: options.Version, parts: options.Parts, emit: emit}
+	if err := s.export(ctx, user.ID, user.Admin && !options.PersonalOnly, &files); err != nil {
 		return err
 	}
 	return files.finish()
 }
 
-func (s Store) export(ctx context.Context, user auth.User, files *exportWriter) error {
+func (s Store) export(ctx context.Context, account string, includeShared bool, files *exportWriter) error {
 	// A concurrent rename must not split providers and shortcuts across revisions.
 	tx, err := s.DB.Read.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if user.Admin {
+	if includeShared {
 		err = eachProvider(ctx, tx, func(p Provider) error {
-			p.ID = ""
+			p.ID, p.EditVersion = "", nil
 			if files.version == 1 {
 				p.Icon = nil
 			}
@@ -61,7 +68,7 @@ func (s Store) export(ctx context.Context, user auth.User, files *exportWriter) 
 		}
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT "+shortcutColumns+` FROM shortcuts s
- WHERE s.source='' AND (s.owner=$1 OR (s.owner IS NULL AND $2))`+shortcutOrder, user.ID, user.Admin)
+ WHERE s.source='' AND (s.owner=$1 OR (s.owner IS NULL AND $2))`+shortcutOrder, account, includeShared)
 	if err != nil {
 		return err
 	}
@@ -71,7 +78,7 @@ func (s Store) export(ctx context.Context, user auth.User, files *exportWriter) 
 		if err != nil {
 			return err
 		}
-		item.ID = ""
+		item.ID, item.EditVersion = "", nil
 		if files.version == 1 {
 			item.Icon = nil
 		}
@@ -212,20 +219,21 @@ func readImport(user auth.User, data string) (Export, error) {
 	if len(payload.Providers)+len(payload.Shortcuts) > maxImportEntries {
 		return payload, invalid("Import up to 10,000 entries at a time.")
 	}
-	if payload.Version == 1 {
-		// A nil *string cannot distinguish a missing field from an explicit null.
-		var fields struct {
-			Version   int              `json:"version"`
-			Providers []map[string]any `json:"providers"`
-			Shortcuts []map[string]any `json:"shortcuts"`
+	// Pointers alone cannot distinguish a missing field from an explicit null.
+	var fields struct {
+		Version   int              `json:"version"`
+		Providers []map[string]any `json:"providers"`
+		Shortcuts []map[string]any `json:"shortcuts"`
+	}
+	if !decodeExport(data, &fields) {
+		return payload, invalid("Invalid directory file.")
+	}
+	for _, item := range append(fields.Providers, fields.Shortcuts...) {
+		if _, present := item["editVersion"]; present {
+			return payload, invalid("Omit editVersion from directory files.")
 		}
-		if !decodeExport(data, &fields) {
-			return payload, invalid("Invalid version 1 export.")
-		}
-		for _, item := range append(fields.Providers, fields.Shortcuts...) {
-			if _, present := item["icon"]; present {
-				return payload, invalid("Icon fields require version 2.")
-			}
+		if _, present := item["icon"]; present && payload.Version == 1 {
+			return payload, invalid("Icon fields require version 2.")
 		}
 	}
 	seen := make(map[string]bool, len(payload.Providers))
@@ -243,6 +251,9 @@ func readImport(user auth.User, data string) (Export, error) {
 }
 
 func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts, error) {
+	if user.TokenReadOnly {
+		return Counts{}, readOnly
+	}
 	var counts Counts
 	payload, err := readImport(user, data)
 	if err != nil {
@@ -256,7 +267,7 @@ func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts,
 		for _, p := range payload.Providers {
 			id := ""
 			if p.Key == "go" {
-				reuse, err := s.reuseDefault(ctx, tx, p, payload.Version)
+				reuse, err := s.reuseDefault(ctx, tx, &p, payload.Version)
 				if err != nil {
 					return err
 				}
@@ -265,7 +276,7 @@ func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts,
 				}
 				id = "go"
 			}
-			if err := saveProvider(ctx, tx, id, &p); err != nil {
+			if err := s.saveProvider(ctx, tx, id, &p); err != nil {
 				return err
 			}
 			counts.Providers++
@@ -284,11 +295,11 @@ func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts,
 	return counts, err
 }
 
-func (s Store) reuseDefault(ctx context.Context, tx *sql.Tx, p Provider, version int) (bool, error) {
+func (s Store) reuseDefault(ctx context.Context, tx *sql.Tx, p *Provider, version int) (bool, error) {
 	var original, same bool
 	err := tx.QueryRowContext(ctx, `SELECT name='Waystone' AND template='' AND enabled AND icon='' AND NOT import_locked AND uses=0,
- name=$1 AND template=$2 AND enabled=$3 AND ($4 OR icon=COALESCE($5,'')) FROM providers WHERE id='go'`,
-		p.Name, p.Template, p.Enabled, version == 1, p.Icon).Scan(&original, &same)
+ name=$1 AND template=$2 AND enabled=$3 AND ($4 OR icon=COALESCE($5,'')),edit_version FROM providers WHERE id='go'`,
+		p.Name, p.Template, p.Enabled, version == 1, p.Icon).Scan(&original, &same, &p.EditVersion)
 	s.visits.mu.Lock()
 	original = original && !s.visits.defaultUsed
 	s.visits.mu.Unlock()
@@ -321,7 +332,7 @@ func (s Store) PreviewImport(ctx context.Context, user auth.User, data string) (
 	}
 	for _, p := range payload.Providers {
 		if p.Key == "go" {
-			reuse, err := s.reuseDefault(ctx, tx, p, payload.Version)
+			reuse, err := s.reuseDefault(ctx, tx, &p, payload.Version)
 			if err != nil {
 				return counts, err
 			}

@@ -91,16 +91,14 @@ async function dashboard() {
     }))
   }
   report('initial-dashboard', loads)
-  if (process.env.WAYSTONE_DASHBOARD_ONLY) return context.close()
-  const samples = []
-  for (let i = 0; i < 10; i++) {
-    samples.push(await page.evaluate(async () => {
+  async function refresh(visited) {
+    return page.evaluate(async visited => {
       performance.clearResourceTimings()
       const start = performance.now()
       document.dispatchEvent(new Event('visibilitychange'))
       while (performance.now() - start < 30000) {
         const api = performance.getEntriesByType('resource').filter(r => r.name.includes('/api/'))
-        if (api.at(-1)?.name.endsWith('/api/session')) {
+        if ((!visited || api.length > 1) && api.at(-1)?.name.endsWith('/api/session')) {
           // A changed directory also starts with a session request.
           await new Promise(resolve => setTimeout(resolve, 20))
           if (performance.getEntriesByType('resource').filter(r => r.name.includes('/api/')).length !== api.length) continue
@@ -113,9 +111,27 @@ async function dashboard() {
         await new Promise(resolve => setTimeout(resolve, 5))
       }
       throw new Error('Dashboard refresh timed out')
-    }))
+    }, visited)
   }
-  report('dashboard', samples)
+  const unchanged = [], visited = []
+  const photos = page.locator('.shortcut-row').filter({ hasText: 'go photos' }).locator('.uses')
+  const revision = async () => (await (await context.request.get(local(origin) + '/api/session')).json()).usageRevision
+  let usage = await revision()
+  const [initial] = await (await context.request.get(local(origin) + '/api/shortcuts?q=photos')).json()
+  for (let i = 0; i < 10; i++) {
+    unchanged.push(await refresh(false))
+    const hit = await context.request.get(local(origin) + '/s/go?q=photos', { maxRedirects: 0 })
+    assert.equal(hit.status(), 302)
+    const deadline = performance.now() + 5000
+    while (await revision() === usage && performance.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10))
+    const next = await revision()
+    assert.notEqual(next, usage)
+    usage = next
+    visited.push(await refresh(true))
+    await photos.filter({ hasText: new RegExp('^' + (initial.uses + i + 1) + ' uses?$') }).waitFor()
+  }
+  report('dashboard', unchanged)
+  report('dashboard-after-visit', visited)
   await context.close()
 }
 

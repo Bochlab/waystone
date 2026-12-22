@@ -88,6 +88,16 @@ func exercise(t *testing.T, postgres bool) {
 	status(t, err, 404)
 	check(t, s.Favorite(ctx, guest, shared.ID, true))
 	s.WaitForVisits()
+	counts, err := s.Usage(ctx, guest)
+	check(t, err)
+	if counts.Providers["go"] != 4 || counts.Shortcuts[private.ID] != 1 || counts.Shortcuts[shared.ID] != 3 {
+		t.Fatal(counts)
+	}
+	counts, err = s.Usage(ctx, admin)
+	check(t, err)
+	if len(counts.Shortcuts) != 1 || counts.Shortcuts[shared.ID] != 3 {
+		t.Fatal("private usage leaked", counts)
+	}
 	items, err := s.ShortcutsPage(ctx, guest, "apps PIC meDia", MaxPageSize, 0)
 	check(t, err)
 	if len(items) != 1 || !items[0].Favorite || items[0].Uses != 3 {
@@ -111,6 +121,16 @@ func exercise(t *testing.T, postgres bool) {
 		if res.MissingKeyword != "" {
 			t.Fatalf("unexpected new keyword for %q: %+v", q, res)
 		}
+	}
+	res, err = s.Preview(ctx, admin, "go", "PIC", nil)
+	check(t, err)
+	if res.Match == nil || res.Match.Alias != "pic" || res.Match.Keyword != "photos" || res.Match.Personal || res.Fallback {
+		t.Fatal(res)
+	}
+	res, err = s.Preview(ctx, auth.User{}, "go", "pic", nil)
+	check(t, err)
+	if res.Match != nil {
+		t.Fatal("anonymous match detail")
 	}
 	private.Aliases = []string{"photos"}
 	_, err = s.SaveShortcut(ctx, guest, private.ID, private)
@@ -140,7 +160,7 @@ func exercise(t *testing.T, postgres bool) {
 	status(t, err, 409)
 	res, err = s.Resolve(ctx, guest, "git", "two words", false)
 	check(t, err)
-	if res.MissingKeyword != "" || res.URL != "https://git.example/search?q=two%20words" {
+	if !res.Fallback || res.Match != nil || res.MissingKeyword != "" || res.URL != "https://git.example/search?q=two%20words" {
 		t.Fatal(res)
 	}
 	res, err = s.Resolve(ctx, guest, "git", "a/b & c", true)
@@ -155,6 +175,7 @@ func exercise(t *testing.T, postgres bool) {
 	status(t, s.DeleteProvider(ctx, admin, p.ID), 409)
 	s.WaitForVisits()
 	p.Key = "gh"
+	p.Template = "https://git.example/{q}"
 	p, err = s.SaveProvider(ctx, admin, p.ID, p)
 	check(t, err)
 	if p.Uses != 1 {
@@ -164,6 +185,11 @@ func exercise(t *testing.T, postgres bool) {
 	check(t, err)
 	if res.URL != "http://lab" {
 		t.Fatal("rename lost mapping", res)
+	}
+	res, err = s.Preview(ctx, guest, "gh", "..", nil)
+	check(t, err)
+	if res.Fallback || res.URL != "" || res.Message == "" {
+		t.Fatal("failed template expansion should stay local", res)
 	}
 	p.Enabled = false
 	_, err = s.SaveProvider(ctx, admin, p.ID, p)
@@ -312,6 +338,46 @@ func TestSaveDuringRename(t *testing.T) {
 	}
 }
 
+func TestProviderRenameBackInvalidatesIntermediateDraft(t *testing.T) {
+	s := testStore(t, true)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	p, err := s.SaveProvider(ctx, admin, "", Provider{Key: "lab", Name: "Lab", Enabled: true})
+	check(t, err)
+	_, err = s.SaveShortcut(ctx, guest, "", Shortcut{Provider: p.Key, Keyword: "docs", Name: "Docs", URL: "https://docs.example.org/", Personal: true})
+	check(t, err)
+
+	// Hold the first rename open while a legacy client saves the original key.
+	tx, err := s.DB.Write.BeginTx(ctx, nil)
+	check(t, err)
+	defer tx.Rollback()
+	renamed := p
+	renamed.Key = "work"
+	check(t, s.saveProvider(ctx, tx, p.ID, &renamed))
+	draft, err := scanShortcut(tx.QueryRowContext(ctx, "SELECT "+shortcutColumns+" FROM shortcuts s", guest.ID))
+	check(t, err)
+	done := make(chan error, 1)
+	p.EditVersion = nil
+	go func() {
+		_, err := s.SaveProvider(ctx, admin, p.ID, p)
+		done <- err
+	}()
+	waitForBlocked(t, ctx, tx)
+	check(t, tx.Commit())
+	check(t, <-done)
+
+	// Reusing the intermediate key must not let the draft move to a different provider.
+	_, err = s.SaveProvider(ctx, admin, "", Provider{Key: "work", Name: "Replacement", Enabled: true})
+	check(t, err)
+	_, err = s.SaveShortcut(ctx, guest, draft.ID, draft)
+	status(t, err, 409)
+	hit, err := s.Resolve(ctx, guest, "lab", "docs", false)
+	check(t, err)
+	if hit.URL != draft.URL {
+		t.Fatalf("lost original shortcut after rename: %+v", hit)
+	}
+}
+
 func BenchmarkResolve(b *testing.B) {
 	s := testStore(b, false)
 	ctx := context.Background()
@@ -411,5 +477,103 @@ func TestDirectoryRevision(t *testing.T) {
 	}
 	if len(s.revisions.tokens) > 1024 {
 		t.Fatal("unbounded directory revisions")
+	}
+}
+
+func TestCompetingSaves(t *testing.T) {
+	for name, postgres := range map[string]bool{"SQLite": false, "PostgreSQL": true} {
+		t.Run(name, func(t *testing.T) {
+			s := testStore(t, postgres)
+			ctx := t.Context()
+			p, err := s.SaveProvider(ctx, admin, "", Provider{Key: "lab", Name: "Lab", Enabled: true})
+			check(t, err)
+			link, err := s.SaveShortcut(ctx, guest, "", Shortcut{Provider: p.Key, Name: "Photos", Keyword: "photos", URL: "https://old.example.org", Personal: true})
+			check(t, err)
+			_, err = s.Resolve(ctx, guest, p.Key, link.Keyword, true)
+			check(t, err)
+			s.WaitForVisits()
+			if link.EditVersion == nil || p.EditVersion == nil {
+				t.Fatal("missing edit versions")
+			}
+
+			// Both drafts predate a visit. Exactly one writer can win each race.
+			for _, provider := range []bool{false, true} {
+				type result struct {
+					url string
+					err error
+				}
+				results := make(chan result, 2)
+				for _, host := range []string{"https://one.example.org/", "https://two.example.org/"} {
+					go func() {
+						if provider {
+							draft := p
+							draft.Template = host + "{q}"
+							_, err := s.SaveProvider(ctx, admin, p.ID, draft)
+							results <- result{host + "missing", err}
+						} else {
+							draft := link
+							draft.URL = host
+							_, err := s.SaveShortcut(ctx, guest, link.ID, draft)
+							results <- result{host, err}
+						}
+					}()
+				}
+				winner, loser := <-results, <-results
+				if winner.err != nil {
+					winner, loser = loser, winner
+				}
+				check(t, winner.err)
+				status(t, loser.err, 409)
+				q := link.Keyword
+				if provider {
+					q = "missing"
+				}
+				r, err := s.Resolve(ctx, guest, p.Key, q, false)
+				check(t, err)
+				if r.URL != winner.url {
+					t.Fatalf("got %s, want %s", r.URL, winner.url)
+				}
+			}
+		})
+	}
+}
+
+func TestShortcutDraftChanges(t *testing.T) {
+	for name, postgres := range map[string]bool{"SQLite": false, "PostgreSQL": true} {
+		t.Run(name, func(t *testing.T) {
+			s := testStore(t, postgres)
+			ctx := t.Context()
+			p, err := s.SaveProvider(ctx, admin, "", Provider{Key: "lab", Name: "Lab", Enabled: true})
+			check(t, err)
+			link, err := s.SaveShortcut(ctx, admin, "", Shortcut{Provider: p.Key, Name: "Photos", Keyword: "photos", URL: "https://example.org"})
+			check(t, err)
+			// Another account's star cannot invalidate the administrator's draft.
+			check(t, s.Favorite(ctx, guest, link.ID, true))
+			link, err = s.SaveShortcut(ctx, admin, link.ID, link)
+			check(t, err)
+			// The same account stars the shortcut in another tab before a rename.
+			check(t, s.Favorite(ctx, admin, link.ID, true))
+			link.Keyword = "immich"
+			_, err = s.SaveShortcut(ctx, admin, link.ID, link)
+			status(t, err, 409)
+			for _, user := range []auth.User{admin, guest} {
+				items, err := s.ShortcutsPage(ctx, user, "", 1, 0)
+				check(t, err)
+				if len(items) != 1 || items[0].Keyword != "photos" || !items[0].Favorite {
+					t.Fatalf("stale rename changed %s's shortcut: %+v", user.ID, items)
+				}
+				if user.Admin {
+					link = items[0]
+				}
+			}
+			link.Favorite = false
+			link, err = s.SaveShortcut(ctx, admin, link.ID, link)
+			check(t, err)
+			p.Key = "work"
+			_, err = s.SaveProvider(ctx, admin, p.ID, p)
+			check(t, err)
+			_, err = s.SaveShortcut(ctx, admin, link.ID, link)
+			status(t, err, 409)
+		})
 	}
 }

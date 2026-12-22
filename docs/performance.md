@@ -39,6 +39,6 @@ WAYSTONE_PROFILE=browser "$TMPDIR/profile" -test.run 'TestRedirectProfile/.*/^(1
 
 - HTTP tests 10 through 50,000 entries. Compare handler, first-byte and completed-request p50/p95/p99. Cold closes idle connections while preserving system caches. Warm reuses them. `miss` and `suggest` time the initial page and signed-in preview separately.
 - `mixed` runs eight readers alongside favorite edits and discovery changes. At 10,000 entries, `writes8` adds eight writers. Alternate `WAYSTONE_METRICS=true` and `false` to measure overhead.
-- Chromium compares direct, redirected and proxied navigation with JavaScript disabled. Handoff ends when the destination request starts. The dashboard pass enables JavaScript and measures API time and uncompressed body bytes. Set `WAYSTONE_DASHBOARD_ONLY=true` for initial loads alone.
+- Chromium compares direct, redirected and proxied navigation with JavaScript disabled. Handoff ends when the destination request starts. The dashboard pass enables JavaScript and measures API time and uncompressed body bytes. Set `WAYSTONE_DASHBOARD_ONLY=true` to skip the navigation loops. The dashboard pass measures three initial loads and ten paired returns, unchanged and after one confirmed visit. The lookup and count checks run outside the measured page requests.
 
 Remove the size filter for all browser workloads. See [reference measurements](reports/17.md) for conditions and interpretation.

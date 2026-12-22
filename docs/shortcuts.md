@@ -10,7 +10,15 @@ Choose **Shortcuts → New shortcut**. Keep `go`, enter `photos` as the keyword,
 
 Choose **Create shortcut**. If `go` is already in your [browser settings](browser.md), try `go photos` right away. You can also test it from **Quick launch** on the dashboard.
 
+In **Quick launch**, enter a command and choose **Preview** to check the effective shortcut, alias, scope and destination. A local miss stays on the server. For external searches, check which host would receive your query. Preview never contacts that host or adds a visit. Pressing Enter in the input launches immediately.
+
+When Waystone detects a directory change, Quick launch keeps your text and clears the previous preview. Launch and Preview resume once the updated directory loads. If the refresh fails, return to the tab to retry.
+
 Administrators can share a shortcut with everyone or check **Personal** to keep it private. Regular users create personal shortcuts. Each account can store 1,000 personal shortcuts. Shared and discovered entries do not count toward this limit. **Favorite** pins the shortcut to your own dashboard.
+
+When changing a keyword under the same provider, leave **Keep photos as an alias** checked to keep the old command working. You can promote an existing alias to the new keyword. Each shortcut can have up to 20 aliases. If a rename conflicts or exceeds the limit, the original stays in place. Dropping an old name can expose unmatched queries to the provider’s search URL. Personal matches still take priority.
+
+If someone saves a shortcut or provider while you edit it, your save stops and the draft stays open. Open the directory in another tab to compare the latest version. Copy any changes you want to keep into the newer entry.
 
 ## Choose an icon
 
@@ -45,6 +53,8 @@ You can edit a template before saving. For example, change the Amazon domain for
 For a custom search, use **New provider** and replace the query in the destination with `{q}`. For example, `https://wiki.example.com/search?q={q}` sends the search words to your wiki.
 
 ## URL parameters
+
+If you enter only `go repo bochlab`, choose the repository suggestion and append a space and `waystone` in **Arguments**. You can cancel without counting a visit.
 
 Use placeholders after the hostname. Waystone encodes each value before inserting it. Use literal slashes between path segments.
 

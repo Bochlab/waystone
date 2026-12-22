@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -54,8 +55,8 @@ func exerciseDiscovery(t *testing.T, postgres bool) {
 		t.Helper()
 		got, err := s.SyncDiscovered(ctx, source, items)
 		check(t, err)
-		if got != wantSkipped {
-			t.Fatalf("skipped %d, want %d", got, wantSkipped)
+		if got.Skipped != wantSkipped || len(got.Details) != wantSkipped {
+			t.Fatalf("skipped %d, want %d", got.Skipped, wantSkipped)
 		}
 	}
 	photos := DiscoveredShortcut{Key: "ingresses/media/immich", Shortcut: Shortcut{
@@ -91,12 +92,12 @@ func exerciseDiscovery(t *testing.T, postgres bool) {
 	sync("kubernetes", 0, photos)
 	res, err = s.Resolve(ctx, guest, "go", "photos", false)
 	check(t, err)
-	if res.URL != private.URL {
+	if res.URL != private.URL || res.Match == nil || !res.Match.Personal || res.Match.Source != "" {
 		t.Fatal("personal override was lost", res)
 	}
 	res, err = s.Resolve(ctx, admin, "go", "photos", false)
 	check(t, err)
-	if res.URL != photos.Shortcut.URL {
+	if res.URL != photos.Shortcut.URL || res.Match == nil || res.Match.Personal || res.Match.Source != "kubernetes" {
 		t.Fatal("URL change was not applied", res)
 	}
 	backup, err := s.Export(ctx, admin)
@@ -117,7 +118,12 @@ func exerciseDiscovery(t *testing.T, postgres bool) {
 	check(t, err)
 	sync("docker", 1, photos)
 	photos.Shortcut.Keyword = "files"
-	sync("kubernetes", 1, photos)
+	photos.Identifier = "ingresses/media/immich"
+	report, err := s.SyncDiscovered(ctx, "kubernetes", []DiscoveredShortcut{photos})
+	check(t, err)
+	if report.Skipped != 1 || len(report.Details) != 1 || report.Details[0] != (SkippedEntry{photos.Identifier, "Conflicts with a shared alias"}) {
+		t.Fatal(report)
+	}
 	if !one().Stale {
 		t.Fatal("alias conflict left a route active")
 	}
@@ -177,8 +183,8 @@ func TestDiscoveryRejectsAmbiguity(t *testing.T) {
 		t.Helper()
 		skipped, err := s.SyncDiscovered(ctx, "docker", items)
 		check(t, err)
-		if skipped != 6 {
-			t.Fatalf("skipped %d", skipped)
+		if skipped.Skipped != 6 {
+			t.Fatalf("skipped %d", skipped.Skipped)
 		}
 	}
 	sync()
@@ -201,6 +207,31 @@ func TestDiscoveryRejectsAmbiguity(t *testing.T) {
 	check(t, err)
 	if res.URL != url+"/two" {
 		t.Fatal(res)
+	}
+}
+
+func TestSkippedReport(t *testing.T) {
+	items := make([]DiscoveredShortcut, 25)
+	for i := range items {
+		items[i] = DiscoveredShortcut{Key: "label-" + strconv.Itoa(i), Identifier: "container-" + strconv.Itoa(i),
+			Shortcut: Shortcut{Name: "private name", Keyword: "bad keyword", URL: "https://hidden.example.org"}}
+	}
+	items[0].Identifier = "https://hidden.example.org"
+	items[2].Identifier = "ingresses/" + strings.Repeat("a", 63) + "/" + strings.Repeat("b", 253)
+	items[3].Identifier = strings.Repeat("x", 513)
+	_, report := discoverySnapshot(items)
+	data, err := json.Marshal(report)
+	check(t, err)
+	if report.Skipped != 25 || len(report.Details) != 20 || report.Details[1] != (SkippedEntry{"container-1", "Invalid keyword"}) {
+		t.Fatal(report)
+	}
+	if report.Details[2].Identifier != items[2].Identifier || report.Details[3].Identifier != "Unknown resource" {
+		t.Fatal("incorrect resource name bounds", report)
+	}
+	for _, raw := range []string{"hidden", "private", "label-", "bad keyword"} {
+		if strings.Contains(string(data), raw) {
+			t.Fatal("unsafe skip report", string(data))
+		}
 	}
 }
 

@@ -21,6 +21,7 @@ export interface Session {
 }
 
 export interface Provider {
+  editVersion?: number
   id: string
   key: string
   name: string
@@ -33,6 +34,7 @@ export interface Provider {
 export const sourceNames = { docker: 'Docker', kubernetes: 'Kubernetes' }
 
 export interface Shortcut {
+  editVersion?: number
   id: string
   provider: string
   keyword: string
@@ -50,9 +52,11 @@ export interface Shortcut {
 }
 
 export interface Resolution {
+  match?: Pick<Shortcut, 'name' | 'keyword' | 'personal' | 'source'> & { alias?: string }
+  fallback?: boolean
   url: string
   message: string
-  suggestions: Shortcut[]
+  suggestions: (Shortcut & { alias?: string })[]
   missingKeyword?: string
 }
 
@@ -87,18 +91,16 @@ export function matches(s: Shortcut, query: string) {
   return query.toLowerCase().split(/\s+/).every(word => text.includes(word))
 }
 
-export function needsInput(s: Shortcut) {
-  return /\{[q1-9]\}/.test(s.url)
-}
-
-export function commandPath(command: string, providers: Provider[]) {
+export function parseCommand(command: string, providers: Provider[]) {
   const trimmed = command.trim()
   const [key, rest] = trimmed.split(/\s+(.+)/s)
   const provider = rest && providers.find(p => p.key === key.toLowerCase())
-  return provider ? searchPath(provider.key, rest) : searchPath('go', trimmed)
+  return provider ? { provider: provider.key, q: rest } : { provider: 'go', q: trimmed }
 }
 
 export interface Catalog {
+  revision?: string
+  stale: boolean
   account: string
   shortcuts: Shortcut[]
   providers: Provider[]
@@ -120,5 +122,15 @@ export function launchBlock(item: Shortcut, catalog: Catalog) {
 }
 
 export function exampleShortcut(catalog: Catalog, provider?: string) {
-  return catalog.shortcuts.find(s => (!provider || s.provider === provider) && !needsInput(s) && !launchBlock(s, catalog))
+  const available = (s: Shortcut) => (!provider || s.provider === provider) && !launchBlock(s, catalog)
+  return catalog.shortcuts.find(s => !requiredArguments(s) && available(s)) ?? catalog.shortcuts.find(available)
+}
+
+export function requiredArguments(item: Shortcut) {
+  return Math.max(0, ...Array.from(item.url.matchAll(/\{([1-9q])\}/g), match => Number(match[1]) || 1))
+}
+
+export function exampleQuery(item: Shortcut) {
+  const count = requiredArguments(item)
+  return [item.keyword, ...['sample', 'project', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'].slice(0, count)].join(' ')
 }

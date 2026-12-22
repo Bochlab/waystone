@@ -100,6 +100,7 @@ interface DiscoveryStatus {
   status: 'pending' | 'ok' | 'error'
   count: number
   skipped: number
+  details?: { identifier: string, reason: string }[]
   lastSync?: string
 }
 
@@ -125,6 +126,11 @@ function Discovery({ refresh }: { refresh: (notice: string) => void }) {
             {new Date(row.lastSync).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
           </time></span>}
         </small>
+        {row.details && <details className="mt-2">
+          <summary>Skipped entries ({row.details.length} of {row.skipped})</summary>
+          <ul className="mt-2">{row.details.map((entry, i) =>
+            <li key={i}><code>{entry.identifier}</code> · {entry.reason}</li>)}</ul>
+        </details>}
       </div>
     </li>)}</ul>}
     <DiscoveryExamples />
@@ -241,6 +247,7 @@ export function Authentication({ session, onSession }: { session: Session, onSes
 }
 
 interface Token {
+  readOnly: boolean
   id: string
   name: string
   createdAt: string
@@ -253,13 +260,16 @@ export function Tokens({ mcp }: { mcp: boolean }) {
   return <div className="api-grid">
     <section className="panel stack">
       <h2><KeyRound />Create API token</h2>
-      <p>Use one token per integration. Each token has your shortcut and provider permissions until you revoke it.</p>
+      <p>Use one token per integration. Read-only tokens can search and preview your visible shortcuts. Choose read/write to allow changes within your permissions.</p>
       <Form className="token-form" onSave={async data => {
-        const result = await api<{ token: string }>('tokens', 'POST', { name: data.get('name') })
+        const result = await api<{ token: string }>('tokens', 'POST', { name: data.get('name'), readOnly: data.get('access') === 'read' })
         setSecret(result.token)
         reload()
       }}>
-        <label>Token name<input required maxLength={64} name="name" placeholder="My integration" /></label>
+        <label className="col-span-full">Token name<input required maxLength={64} name="name" placeholder="My integration" /></label>
+        <label>Access
+          <select name="access"><option value="read">Read-only</option><option value="write">Read/write</option></select>
+        </label>
         <Button type="submit"><Plus />Create token</Button>
       </Form>
       {secret && <Dialog title="Save your token" close={() => setSecret(undefined)}>
@@ -274,7 +284,7 @@ export function Tokens({ mcp }: { mcp: boolean }) {
         <ul>{rows.map(token => <li key={token.id} className="line">
           <div className="flex-1">
             <strong>{token.name}</strong>
-            <small className="block">Created {new Date(token.createdAt).toLocaleString()}</small>
+            <small className="block">{token.readOnly ? 'Read-only' : 'Read/write'} · Created {new Date(token.createdAt).toLocaleString()}</small>
           </div>
           <Button className="danger" variant="ghost" onClick={() => setRevoke(token)}>Revoke</Button>
         </li>)}</ul>}
@@ -323,10 +333,14 @@ export function Transfer({ user, discovered, refresh }: { user: User, discovered
         setFiles(undefined)
         const format = String(data.get('format'))
         const version = data.has('legacy') ? 1 : 2
-        const parts = await api<string[]>(`export?version=${version}&parts=true&format=${format}`, 'GET', undefined, { account })
+        const path = data.has('personal') ? 'export/personal' : 'export'
+        const parts = await api<string[]>(`${path}?version=${version}&parts=true&format=${format}`, 'GET', undefined, { account })
         if (parts.length === 1) download(parts[0], 'waystone.' + format)
         else setFiles({ format, parts })
       }}>
+        {admin && <label className="choice"><input type="checkbox" name="personal" onChange={() => setFiles(undefined)} />
+          <span>Only my personal shortcuts<small>Import after the destination providers exist. Omits providers and shared shortcuts.</small></span>
+        </label>}
         <label className="choice"><input type="checkbox" name="legacy" onChange={() => setFiles(undefined)} />Legacy version 1 (omit icon selections)</label>
         <div className="flex flex-wrap gap-3">
           {['json', 'yaml'].map(format => <Button key={format} name="format" value={format} type="submit" variant="outline">

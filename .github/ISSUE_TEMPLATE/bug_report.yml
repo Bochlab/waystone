@@ -11,7 +11,7 @@ body:
     attributes:
       label: Version and environment
       description: Include the install method and, for browser issues, the browser and version.
-      placeholder: Waystone 0.4.1, Docker, SQLite, Firefox
+      placeholder: Waystone 0.9.0, Docker, SQLite, Firefox
     validations:
       required: true
   - type: textarea

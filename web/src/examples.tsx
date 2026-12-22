@@ -97,7 +97,7 @@ export function RestExamples() {
         },
         'Create link': {
           title: 'Create personal shortcut',
-          hint: <>Replace the URL before running. This creates a personal <kbd>go photos</kbd> shortcut.</>,
+          hint: <>Use a read/write token. Replace the URL before running. This creates a personal <kbd>go photos</kbd> shortcut.</>,
           text: `${command} \\
   --json '{
     "provider": "go",

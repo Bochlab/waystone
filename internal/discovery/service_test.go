@@ -39,7 +39,7 @@ func TestDiscoveryLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if states := s.Status(); len(states) != 1 || states[0].State != "pending" || states[0].Source != "docker" {
+	if states := s.Status(true); len(states) != 1 || states[0].State != "pending" || states[0].Source != "docker" {
 		t.Fatalf("unexpected status before initial sync: %+v", states)
 	}
 	run, cancel := context.WithCancel(ctx)
@@ -49,13 +49,14 @@ func TestDiscoveryLifecycle(t *testing.T) {
 		s.Run(run)
 	}()
 	deadline := time.Now().Add(3 * time.Second)
-	for s.Status()[0].State == "pending" && time.Now().Before(deadline) {
+	for s.Status(true)[0].State == "pending" && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
 	cancel()
 	<-done
-	synced := s.Status()[0]
-	if synced.State != "ok" || synced.Count != 1 || synced.Skipped != 1 || synced.LastSync.IsZero() {
+	synced := s.Status(true)[0]
+	if synced.State != "ok" || synced.Count != 1 || synced.Skipped != 1 || len(synced.Details) != 1 || synced.Details[0].Identifier != "bad" ||
+		synced.Details[0].Reason != "Missing or invalid destination" || len(s.Status(false)[0].Details) != 0 || synced.LastSync.IsZero() {
 		t.Fatalf("unexpected initial sync: %+v", synced)
 	}
 	check := func(active bool) {
@@ -67,8 +68,8 @@ func TestDiscoveryLifecycle(t *testing.T) {
 	}
 	offline.Store(true)
 	s.sync(ctx, &s.sources[0])
-	failed := s.Status()[0]
-	if failed.State != "error" || failed.Count != 1 || !failed.LastSync.Equal(synced.LastSync) {
+	failed := s.Status(true)[0]
+	if failed.State != "error" || failed.Count != 1 || len(failed.Details) != 1 || failed.Details[0] != synced.Details[0] || !failed.LastSync.Equal(synced.LastSync) {
 		t.Fatal("failed fetch replaced last successful status")
 	}
 	restarted, err := New(ctx, store)
@@ -76,7 +77,7 @@ func TestDiscoveryLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted.sync(ctx, &restarted.sources[0])
-	if status := restarted.Status()[0]; status.Count != 1 || status.State != "error" || !status.LastSync.IsZero() {
+	if status := restarted.Status(true)[0]; status.Count != 1 || status.State != "error" || !status.LastSync.IsZero() {
 		t.Fatal("offline restart lost saved shortcuts or advertised a successful sync")
 	}
 	check(true)
@@ -88,7 +89,7 @@ func TestDiscoveryLifecycle(t *testing.T) {
 	check(true)
 	t.Setenv("WAYSTONE_KUBERNETES_NAMESPACES", "")
 	disabled, err := New(ctx, store)
-	if err != nil || len(disabled.Status()) != 0 {
+	if err != nil || len(disabled.Status(true)) != 0 {
 		t.Fatalf("failed to disable discovery: %v", err)
 	}
 	check(false)

@@ -12,6 +12,9 @@ import (
 )
 
 func (s Store) Resolve(ctx context.Context, user auth.User, provider, input string, navigate bool) (Resolution, error) {
+	if navigate && user.TokenReadOnly {
+		return Resolution{}, readOnly
+	}
 	return s.resolve(ctx, user, provider, input, navigate, 5)
 }
 
@@ -27,7 +30,7 @@ func (s Store) Preview(ctx context.Context, user auth.User, provider, input stri
 }
 
 func (s Store) resolve(ctx context.Context, user auth.User, provider, input string, navigate bool, limit int) (Resolution, error) {
-	result := Resolution{Suggestions: []Shortcut{}}
+	result := Resolution{Suggestions: []Suggestion{}}
 	provider = key(provider)
 	input = strings.TrimSpace(input)
 	if !keyPattern.MatchString(provider) || !clean(input, 4096) {
@@ -41,12 +44,28 @@ func (s Store) resolve(ctx context.Context, user auth.User, provider, input stri
 	// Read the fallback and effective shortcut in one snapshot. A rename must
 	// never turn a saved keyword into an external search.
 	var providerID, template, id, target string
-	err := s.DB.Read.QueryRowContext(ctx, `SELECT p.id,p.template,COALESCE(s.id,''),COALESCE(s.url,'')
+	const lookup = `SELECT p.id,p.template,COALESCE(s.id,''),COALESCE(s.url,'')`
+	const from = `
  FROM providers p
  LEFT JOIN keywords k ON k.provider=p.key AND k.keyword=$2 AND k.scope IN ('',$3)
  LEFT JOIN shortcuts s ON s.id=k.shortcut AND NOT s.stale AND (s.owner IS NULL OR s.owner=$3)
  WHERE p.key=$1 AND p.enabled
- ORDER BY s.id IS NULL,k.scope DESC LIMIT 1`, provider, keyword, user.ID).Scan(&providerID, &template, &id, &target)
+ ORDER BY s.id IS NULL,k.scope DESC LIMIT 1`
+	var err error
+	if navigate || user.ID == "" {
+		err = s.DB.Read.QueryRowContext(ctx, lookup+from, provider, keyword, user.ID).Scan(&providerID, &template, &id, &target)
+	} else {
+		const details = `,COALESCE(s.name,''),COALESCE(s.keyword,''),s.owner IS NOT NULL,COALESCE(s.source,'')`
+		var m Match
+		err = s.DB.Read.QueryRowContext(ctx, lookup+details+from, provider, keyword, user.ID).
+			Scan(&providerID, &template, &id, &target, &m.Name, &m.Keyword, &m.Personal, &m.Source)
+		if id != "" {
+			if keyword != m.Keyword {
+				m.Alias = keyword
+			}
+			result.Match = &m
+		}
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		result.Message = "This provider is unavailable."
 		return result, nil
@@ -61,6 +80,7 @@ func (s Store) resolve(ctx context.Context, user auth.User, provider, input stri
 		result.Message = "Enter a keyword to continue."
 	case template != "":
 		result.URL, result.Message = expand(template, input)
+		result.Fallback = !navigate && user.ID != "" && result.URL != ""
 	default:
 		result.Message = "No matching shortcut."
 		if !navigate && user.ID != "" && keyPattern.MatchString(keyword) {
@@ -70,7 +90,7 @@ func (s Store) resolve(ctx context.Context, user auth.User, provider, input stri
 	if result.URL == "" {
 		// The browser fetches suggestions through /api/resolve after loading a miss.
 		if !navigate && user.ID != "" && len(keyword) <= 64 {
-			result.Suggestions, err = s.suggestions(ctx, user, provider, keyword, limit)
+			result.Suggestions, err = s.suggestions(ctx, user, provider, keyword, id, limit)
 			return result, err
 		}
 		return result, nil
@@ -81,22 +101,68 @@ func (s Store) resolve(ctx context.Context, user auth.User, provider, input stri
 	return result, nil
 }
 
-func (s Store) suggestions(ctx context.Context, user auth.User, provider, q string, size int) ([]Shortcut, error) {
+func personalKeywords(ctx context.Context, tx *sql.Tx, account, provider string) (map[string]bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT keyword FROM keywords WHERE shortcut IN (
+ SELECT id FROM shortcuts WHERE owner=$1 AND provider=$2)`, account, provider)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	words := make(map[string]bool)
+	for rows.Next() {
+		var word string
+		if err := rows.Scan(&word); err != nil {
+			return nil, err
+		}
+		words[word] = true
+	}
+	return words, rows.Err()
+}
+
+// A personal command shadows only that spelling, so a different alias of
+// the same shared shortcut may still be the best correction.
+func (s Shortcut) closestKeyword(q string, shadowed map[string]bool) (string, int) {
+	best, score := "", 65
+	for _, k := range append([]string{s.Keyword}, s.Aliases...) {
+		if !s.Personal && shadowed[k] {
+			continue
+		}
+		if k == q {
+			return k, 0
+		}
+		d := 0
+		if !strings.HasPrefix(k, q) {
+			d = distance(q, k)
+		}
+		if d < score {
+			best, score = k, d
+		}
+	}
+	return best, score
+}
+
+func (s Store) suggestions(ctx context.Context, user auth.User, provider, q, matchID string, size int) ([]Suggestion, error) {
 	threshold := max(2, len(q)/3)
-	// Skip impossible edit distances before sorting and decoding full rows.
-	// Long prefixes and aliases still qualify. Exclude shadowed destinations.
-	rows, err := s.DB.Read.QueryContext(ctx, "SELECT "+shortcutColumns+` FROM shortcuts s
- WHERE s.provider=$2 AND NOT s.stale
+	// Read personal overrides and candidate shortcuts from one snapshot.
+	tx, err := s.DB.Read.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	shadowed, err := personalKeywords(ctx, tx, user.ID, provider)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT "+shortcutColumns+` FROM shortcuts s
+ WHERE s.provider=$2 AND NOT s.stale AND (s.owner IS NULL OR s.owner=$1)
  AND (s.aliases<>'[]' OR length(s.keyword) BETWEEN $3 AND $4 OR substr(s.keyword,1,length($5))=$5)
- AND (s.owner=$1 OR (s.owner IS NULL AND s.keyword NOT IN (
-   SELECT keyword FROM keywords WHERE provider=$2 AND scope=$1)))
- ORDER BY s.uses DESC,s.keyword,s.owner IS NULL,s.id`, user.ID, provider, len(q)-threshold, len(q)+threshold, q)
+ ORDER BY s.id=$6 DESC,s.uses DESC,s.keyword,s.owner IS NULL,s.id`, user.ID, provider, len(q)-threshold, len(q)+threshold, q, matchID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	type candidate struct {
-		item     Shortcut
+		item     Suggestion
 		distance int
 	}
 	ranked := make([]candidate, 0, size+1)
@@ -105,14 +171,7 @@ func (s Store) suggestions(ctx context.Context, user auth.User, provider, q stri
 		if err != nil {
 			return nil, err
 		}
-		score := 65
-		for _, k := range append([]string{item.Keyword}, item.Aliases...) {
-			if strings.HasPrefix(k, q) {
-				score = 0
-				break
-			}
-			score = min(score, distance(q, k))
-		}
+		best, score := item.closestKeyword(q, shadowed)
 		if score > threshold {
 			continue
 		}
@@ -122,14 +181,18 @@ func (s Store) suggestions(ctx context.Context, user auth.User, provider, q stri
 			pos--
 		}
 		if pos < size {
-			ranked = slices.Insert(ranked, pos, candidate{item, score})
+			suggestion := Suggestion{Shortcut: item}
+			if best != item.Keyword {
+				suggestion.Alias = best
+			}
+			ranked = slices.Insert(ranked, pos, candidate{suggestion, score})
 			ranked = ranked[:min(size, len(ranked))]
 		}
 		if len(ranked) == size && ranked[size-1].distance == 0 {
 			break
 		}
 	}
-	out := []Shortcut{}
+	out := []Suggestion{}
 	for _, c := range ranked {
 		out = append(out, c.item)
 	}

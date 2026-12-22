@@ -4,7 +4,7 @@ import {
   ArrowLeftRight, Check, Globe, KeyRound, LayoutDashboard, Link2, LogOut, Menu, Monitor,
   Settings2, Shield, Star, Volume2, VolumeX,
 } from 'lucide-react'
-import { api, loadShortcuts } from './api'
+import { api, loadDirectory } from './api'
 import { Login, Setup, Welcome } from './access'
 import { type Catalog, type Provider, type Session, type Shortcut } from './model'
 import { chime, initialPalette, initialSound, initialTheme, save, type Theme } from './preferences'
@@ -46,6 +46,11 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
     setRevision(n => n + 1)
     setNotice(message)
   }
+  function afterEdit(message: string) {
+    // The write succeeded even if the next session check fails.
+    setData(current => current && { ...current, revision: undefined })
+    refresh(message)
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -53,17 +58,16 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
     async function load() {
       let before = revision === 0 ? session : await api<Session>('session', 'GET', undefined, { signal })
       if (signal.aborted) return
-      if (before.user?.id !== user.id) return onSession(before)
+      onSession(before)
+      if (before.user?.id !== user.id) return
       if (before.directoryRevision && before.directoryRevision === data?.revision && before.usageRevision === data.usageRevision) {
-        onSession(before)
         setError('')
         return
       }
       const options = { signal, account: user.id }
       for (let attempt = 0; ; attempt++) {
-        const [providers, shortcuts] = await Promise.allSettled([
-          api<Provider[]>('providers', 'GET', undefined, options), loadShortcuts(options),
-        ])
+        const previous = before.directoryRevision && before.directoryRevision === data?.revision ? data : undefined
+        const [loaded] = await Promise.allSettled([loadDirectory(options, previous)])
         if (signal.aborted) return
         // Even a failed refresh must discard the previous account's drafts.
         const current = await api<Session>('session', 'GET', undefined, { signal })
@@ -75,10 +79,9 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
           before = current
           continue
         }
-        if (providers.status === 'rejected') throw providers.reason
-        if (shortcuts.status === 'rejected') throw shortcuts.reason
+        if (loaded.status === 'rejected') throw loaded.reason
         // Counts can change mid-walk. Recheck them on the next refresh.
-        setData({ providers: providers.value, shortcuts: shortcuts.value,
+        setData({ ...loaded.value,
           revision: before.directoryRevision, usageRevision: before.usageRevision })
         setError('')
         return
@@ -153,7 +156,9 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
     } catch (err) { setError((err as Error).message) }
   }
 
-  const catalog: Catalog | undefined = data && { ...data, account: user.id, admin: user.admin, open: session.open, refresh }
+  const catalog: Catalog | undefined = data && {
+    ...data, stale: data.revision !== session.directoryRevision, account: user.id, admin: user.admin, open: session.open, refresh: afterEdit,
+  }
   const navigation = <>
     <nav aria-label="Main">
       {pages.map(([key, label, Icon]) => {
@@ -199,7 +204,7 @@ function Workspace({ session, onSession }: { session: Session, onSession: (sessi
       {page === 'settings' && <Settings session={session} theme={theme} onTheme={onTheme} palette={palette} onPalette={onPalette}
         sound={sound} onSound={onSound} refresh={refresh} />}
       {page === 'auth' && <Authentication session={session} onSession={onSession} />}
-      {page === 'transfer' && <Transfer user={user} discovered={!!data?.shortcuts.some(s => s.source)} refresh={refresh} />}
+      {page === 'transfer' && <Transfer user={user} discovered={!!data?.shortcuts.some(s => s.source)} refresh={afterEdit} />}
       {page === 'api' && <Tokens mcp={session.mcp} />}
     </main>
     {notice && <div className="toast panel" role="status"><Check />{notice}</div>}

@@ -43,6 +43,16 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     expect((await api.post('/api/providers', { data: {
       name: 'Search', key: 'find', template: 'https://search.example.org/?q={q}', enabled: true,
     } })).ok()).toBe(true)
+    const launch = page.getByRole('textbox', { name: 'Quick launch' })
+    const preview = async (q: string) => {
+      await launch.fill(q)
+      await page.getByRole('button', { name: 'Preview', exact: true }).press('Enter')
+      return page.locator('.hero').getByRole('status')
+    }
+    const outgoing: string[] = []
+    page.on('request', request => {
+      if (request.url().startsWith(destination) || request.url().startsWith('https://search.example.org')) outgoing.push(request.url())
+    })
     for (const [theme, choice] of [['materia', 'Server'], ['light', 'Cloud']]) {
       await page.goto('/#providers')
       await page.evaluate(value => localStorage.setItem('waystone.theme', value), theme)
@@ -72,7 +82,20 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
       await expect(dialog.getByRole('status')).toContainText('typos and unavailable')
       expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
       await page.keyboard.press('Escape')
-      await page.goto('/s/go?' + new URLSearchParams({ q: 'potos ' + terms }))
+      await page.goto('/')
+      const result = await preview('go pics ' + terms)
+      await expect(result).toHaveText('Photos · Shared · go photos via alias pics\n' + expected)
+      // Exercise native form submission in every engine, and the remaining messages once.
+      if (browserName === 'chromium' && theme === 'materia') {
+        await expect(await preview('pics')).toContainText('Enter a search term')
+        await expect(await preview('potos')).toContainText('stays in Waystone')
+        await expect(await preview('find photo album')).toContainText('full query goes to search.example.org')
+        await expect(result).toContainText('https://search.example.org/?q=photo%20album')
+      }
+      expect(outgoing).toHaveLength(0)
+      await launch.fill('go potos ' + terms)
+      await expect(result).toBeEmpty()
+      await launch.press('Enter')
       const suggested = page.getByRole('link', { name: /Photos go photos/ })
       await expect(suggested).toHaveAttribute('href', '/s/go?' + new URLSearchParams({ q: 'photos ' + terms }))
       const loaded = page.waitForResponse(expected)
@@ -83,6 +106,7 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
       expect(hop.status()).toBe(302)
       expect(hop.headers()['cache-control']).toBe('no-store')
       await expect(page).toHaveURL(expected)
+      outgoing.length = 0
     }
     const shortcuts = async (query: string) => (await api.get('/api/shortcuts?q=' + query)).json()
     await expect.poll(() => shortcuts('photos')).toMatchObject([{ uses: 3 }])
@@ -92,6 +116,9 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     expect((await api.post('/api/users', { data: member })).ok()).toBe(true)
     await api.post('/api/logout', { data: {} })
     expect((await api.post('/api/login', { data: member })).ok()).toBe(true)
+    await page.goto('/')
+    const tip = page.getByRole('region', { name: 'Address bar tip' })
+    await expect(tip).toContainText('go photos sample')
     const miss = '/s/lab?q=Backup+other+words'
     const add = page.getByRole('link', { name: 'Add “backup” as a new shortcut' })
     const editor = page.getByRole('dialog', { name: 'New shortcut' })
@@ -112,15 +139,51 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     await editor.getByLabel('Destination URL').fill(destination + 'snapshots')
     await editor.getByRole('button', { name: 'Create shortcut' }).click()
     await expect(page.getByRole('button', { name: 'Edit Backups' })).toBeVisible()
+    await expect(tip.getByRole('link')).toHaveAttribute('href', '#browser/lab')
+    await expect(tip).toContainText('lab backup')
     expect(await shortcuts('backup')).toMatchObject([{ provider: 'lab', keyword: 'backup', personal: true, uses: 0 }])
+    await page.goto('/')
+    await expect(await preview('lab backup')).toContainText('Personal')
+    expect(await shortcuts('backup')).toMatchObject([{ uses: 0 }])
     const personal = page.getByRole('link', { name: /Backups lab backup/ })
     await page.goto('/s/lab?q=backp')
     await personal.click()
     await expect(page).toHaveURL(destination + 'snapshots')
     await expect.poll(() => shortcuts('backup')).toMatchObject([{ uses: 1 }])
 
-    // Another tab switches accounts, then saves the missing keyword.
+    expect((await api.post('/api/shortcuts', { data: {
+      name: 'Repository', keyword: 'repo', aliases: ['code'], url: destination + '{1}/{2}', personal: true,
+    } })).ok()).toBe(true)
+    const repo = page.getByRole('button', { name: /Repository go (repo|code)/ })
+    const args = page.getByRole('textbox', { name: 'Arguments' })
+    const commands = browserName === 'chromium' ? ['repo', 'reop', 'repo!', 'code', 'cod'] : ['code']
+    for (const word of commands) {
+      await page.goto('/s/go?q=' + word + '+bochlab')
+      await repo.press('Enter')
+      await expect(args).toHaveValue('bochlab')
+      await args.press('Escape')
+      await expect(repo).toBeFocused()
+    }
+    await expect(repo).toContainText('go code')
+    await repo.press('Enter')
+    await expect(args).toBeFocused()
+    expect(await shortcuts('repo')).toMatchObject([{ uses: 0 }])
+    await page.keyboard.insertText(' café/#1')
     const returnToTab = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    if (browserName === 'chromium') {
+      const [other] = await shortcuts('backup')
+      expect((await api.put('/api/shortcuts/' + other.id + '/favorite', { data: { favorite: true } })).ok()).toBe(true)
+      const refreshed = page.waitForResponse('**/api/resolve?*')
+      await returnToTab()
+      await refreshed
+      await expect(args).toHaveValue('bochlab café/#1')
+      await expect(args).toBeFocused()
+    }
+    await args.press('Enter')
+    await expect(page).toHaveURL(destination + 'bochlab/caf%C3%A9%2F%231')
+    await expect.poll(() => shortcuts('repo')).toMatchObject([{ uses: 1 }])
+
+    // Another tab switches accounts, then saves the missing keyword.
     await page.goto('/s/lab?q=backp')
     await expect(personal).toBeVisible()
     await api.post('/api/logout', { data: {} })

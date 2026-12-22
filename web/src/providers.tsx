@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, Globe, LayoutGrid, Monitor, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { api } from './api'
-import { chromePolicy, exampleShortcut, keywordPattern, searchPath, type Catalog, type Provider } from './model'
+import { chromePolicy, exampleQuery, exampleShortcut, keywordPattern, searchPath, type Catalog, type Provider } from './model'
 import { presets, type Preset } from './presets'
 import { NameField, SiteIcon } from './icon-picker'
 import { Button, Confirm, CopyField, Dialog, Form, keepListFocus } from './ui'
@@ -74,7 +74,7 @@ function ProviderEditor({ initial, close, catalog }: {
   return <Dialog title={existing ? 'Edit provider' : 'New provider'} close={close}>
     <Form onSave={async data => {
       await api(path, existing ? 'PUT' : 'POST', {
-        key, name: data.get('name'), icon: data.get('icon'), template: data.get('template'), enabled: data.has('enabled'),
+        editVersion: existing?.editVersion, key, name: data.get('name'), icon: data.get('icon'), template: data.get('template'), enabled: data.has('enabled'),
       }, { account: catalog.account })
       catalog.refresh(existing ? 'Provider updated' : 'Provider created')
       close()
@@ -178,7 +178,8 @@ const browsers = [
 export function BrowserSetup({ catalog, selected }: { catalog: Catalog, selected?: string }) {
   const active = catalog.providers.filter(p => p.enabled)
   const provider = active.find(p => p.key === selected) || active.find(p => p.key === 'go') || active[0]
-  const example = exampleShortcut(catalog, provider?.key)?.keyword || (provider?.template ? 'waystone' : '')
+  const item = exampleShortcut(catalog, provider?.key)
+  const example = item ? exampleQuery(item) : provider?.template ? 'waystone' : ''
   const [browser, setBrowser] = useState(() =>
     browsers[navigator.userAgent.includes('Firefox/') ? 2 : navigator.userAgent.includes('Edg/') ? 1 : 0])
   const firefox = browser.name === 'Firefox'
@@ -217,7 +218,7 @@ export function BrowserSetup({ catalog, selected }: { catalog: Catalog, selected
           </div>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
-          Try it in your address bar <ArrowRight /><kbd>{provider.key}</kbd><kbd>{firefox ? 'Space' : 'Space or Tab'}</kbd>
+          In a new tab, try the address bar <ArrowRight /><kbd>{provider.key}</kbd><kbd>{firefox ? 'Space' : 'Space or Tab'}</kbd>
           <kbd>{example || 'your keyword'}</kbd><kbd>Enter</kbd>
         </div>
         {example ? <p>Set up each provider once. New shortcuts under it work right away.</p> :
@@ -226,7 +227,7 @@ export function BrowserSetup({ catalog, selected }: { catalog: Catalog, selected
           <summary>Troubleshoot a shortcut</summary>
           <div className="stack mt-4">
             {example && <>
-              <p>Paste this URL into a new tab in the same browser profile. It runs a real lookup without using the browser shortcut.</p>
+              <p>This direct test opens the destination and counts a visit. Only typing the command in the address bar checks browser setup.</p>
               <CopyField label="Test URL" value={location.origin + searchPath(provider.key, example)} />
             </>}
             <p><strong>The URL works, but a web search opens from the address bar.</strong> Check that the browser keyword is unique and the saved URL contains <code>%s</code>. {firefox ? 'Press Space after the keyword.' : 'Try Tab after the shortcut.'}</p>

@@ -20,8 +20,9 @@ function preview(provider, query) {
     const [name, url] = shortcuts[key]
     return ['Opens ' + name, url]
   }
-  if (provider === 'repo' && /^[a-z0-9][a-z0-9._-]*$/i.test(query)) {
-    return ['Opens a repository', 'https://github.com/bochlab/' + query]
+  const repo = /^repo ([a-z0-9][a-z0-9._-]*) ([a-z0-9][a-z0-9._-]*)$/i.exec(query)
+  if (provider === 'go' && repo) {
+    return ['Opens a repository', 'https://github.com/' + repo[1] + '/' + repo[2]]
   }
   if (query && provider === 'git') return ['Searches GitHub', 'https://github.com/search?q=' + encodeURIComponent(query)]
   if (query && provider === 'yt') return ['Searches YouTube', 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query)]

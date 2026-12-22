@@ -17,13 +17,14 @@ import (
 )
 
 type tokenInfo struct {
+	ReadOnly  bool      `json:"readOnly"`
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
 func (s *Service) tokens(w http.ResponseWriter, r *http.Request, session Session) {
-	rows, err := s.read.QueryContext(r.Context(), `SELECT id, name, created FROM api_tokens
+	rows, err := s.read.QueryContext(r.Context(), `SELECT id, name, created, read_only FROM api_tokens
 		WHERE user_id = $1 ORDER BY created DESC, id`, session.User.ID)
 	if err != nil {
 		failure(w, err)
@@ -34,7 +35,7 @@ func (s *Service) tokens(w http.ResponseWriter, r *http.Request, session Session
 	for rows.Next() {
 		var token tokenInfo
 		var created int64
-		if err := rows.Scan(&token.ID, &token.Name, &created); err != nil {
+		if err := rows.Scan(&token.ID, &token.Name, &created, &token.ReadOnly); err != nil {
 			failure(w, err)
 			return
 		}
@@ -50,7 +51,8 @@ func (s *Service) tokens(w http.ResponseWriter, r *http.Request, session Session
 
 func (s *Service) addToken(w http.ResponseWriter, r *http.Request, session Session) {
 	var in struct {
-		Name string `json:"name"`
+		Name     string `json:"name"`
+		ReadOnly bool   `json:"readOnly"`
 	}
 	if !httpjson.Read(w, r, &in) {
 		return
@@ -89,8 +91,8 @@ func (s *Service) addToken(w http.ResponseWriter, r *http.Request, session Sessi
 		return
 	}
 	token := "ws_" + rand.Text()
-	_, err = tx.ExecContext(r.Context(), `INSERT INTO api_tokens(id, user_id, name, digest, created)
-		VALUES($1,$2,$3,$4,$5)`, rand.Text(), session.User.ID, name, digest(token), time.Now().Unix())
+	_, err = tx.ExecContext(r.Context(), `INSERT INTO api_tokens(id, user_id, name, digest, created, read_only)
+		VALUES($1,$2,$3,$4,$5,$6)`, rand.Text(), session.User.ID, name, digest(token), time.Now().Unix(), in.ReadOnly)
 	if err == nil {
 		err = tx.Commit()
 	}

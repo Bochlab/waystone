@@ -78,7 +78,7 @@ func exerciseQuota(t *testing.T, s Store) {
  VALUES('legacy','go','legacy','Old','https://old.example.org','[]','','[]','adam')`)
 	check(t, err)
 	own.Name = "Edited"
-	_, err = s.SaveShortcut(ctx, admin, own.ID, own)
+	own, err = s.SaveShortcut(ctx, admin, own.ID, own)
 	check(t, err)
 	own.Personal = false
 	_, err = s.SaveShortcut(ctx, admin, own.ID, own)
@@ -178,6 +178,26 @@ func exerciseSuggestions(t *testing.T, s Store) {
 	}
 	if !reflect.DeepEqual(got, []string{"labz", "other", "labc", "labd", "labs"}) {
 		t.Fatalf("unexpected suggestions %v", got)
+	}
+	// An exact, incomplete command takes priority over popular prefixes,
+	// even through an alias when a personal shortcut shadows the main name.
+	link, err := s.SaveShortcut(ctx, admin, "", Shortcut{Provider: "go", Keyword: "lab", Name: "Lab",
+		Aliases: []string{"code"}, URL: "https://example.org/{1}/{2}"})
+	check(t, err)
+	for _, word := range []string{"lab", "code", "cod"} {
+		if word == "code" {
+			_, err = s.SaveShortcut(ctx, guest, "", Shortcut{Provider: "go", Keyword: "lab", Personal: true,
+				Name: "Mine", URL: "https://mine.example.org/"})
+			check(t, err)
+		}
+		result, err := s.Preview(ctx, guest, "go", word+" bochlab", new(1))
+		check(t, err)
+		if len(result.Suggestions) != 1 || result.Suggestions[0].ID != link.ID {
+			t.Fatal("missing suggestion for", word, result)
+		}
+		if word != "lab" && result.Suggestions[0].Alias != "code" {
+			t.Fatal("suggestion must use the available alias", result.Suggestions[0])
+		}
 	}
 	for _, item := range []Shortcut{
 		{Keyword: "a-long-prefix-match"},

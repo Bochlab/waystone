@@ -1,42 +1,51 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight, ArrowUpRight, ChartNoAxesColumn, Link2, LockKeyhole, Monitor, Pencil,
   Plus, Radar, Search, Star, Trash2, Users,
 } from 'lucide-react'
 import { NameField, SiteIcon } from './icon-picker'
 import { api } from './api'
-import { commaList, commandPath, exampleShortcut, launchBlock, keywordPattern, matches, needsInput, searchPath, shortcutAction, sourceNames,
+import { read, save } from './preferences'
+import { commaList, parseCommand, exampleQuery, exampleShortcut, launchBlock, keywordPattern, matches, requiredArguments, searchPath, shortcutAction, sourceNames,
   type Catalog, type Resolution, type Session, type Shortcut } from './model'
 import { Alert, Brand, Button, Confirm, Dialog, Form, keepListFocus } from './ui'
 
 type Draft = Pick<Shortcut, 'provider' | 'keyword'>
 
-function ShortcutEditor({ shortcut, catalog, close, favorite }: {
+function ShortcutEditor({ shortcut, catalog, close, favorite, created }: {
   shortcut: Shortcut | Draft
   catalog: Catalog
   close: () => void
   favorite: boolean
+  created: (id: string) => void
 }) {
   const item = 'id' in shortcut ? shortcut : undefined
   const [remove, setRemove] = useState(false)
   const [provider, setProvider] = useState(shortcut.provider)
   const [keyword, setKeyword] = useState(shortcut.keyword)
   const [aliases, setAliases] = useState(item?.aliases.join(', ') ?? '')
+  const [keep, setKeep] = useState(true)
   const [url, setUrl] = useState(item?.url ?? '')
   const [personal, setPersonal] = useState(item?.personal ?? !catalog.admin)
   const shared = personal && catalog.shortcuts.some(s => !s.personal && !s.stale && s.provider === provider && s.id !== item?.id &&
     (s.keyword === keyword || s.aliases.includes(keyword)))
+  const previous = item && item.provider === provider && keyword && keyword !== item.keyword ? item.keyword : ''
+  const aliasList = commaList(aliases.toLowerCase()).filter(alias => !previous || alias !== keyword)
+  const offerAlias = previous && !aliasList.includes(previous)
+  if (offerAlias && keep) aliasList.push(previous)
   const lineTags = item?.tags.some(tag => tag.includes(','))
   const path = item ? 'shortcuts/' + item.id : 'shortcuts'
   return <Dialog title={item ? 'Edit shortcut' : 'New shortcut'} close={close}>
     <Form onSave={async data => {
-      await api(path, item ? 'PUT' : 'POST', {
-        provider, keyword, name: String(data.get('name')).trim(), url: url.trim(),
-        aliases: commaList(aliases.toLowerCase()), icon: data.get('icon'),
+      const saved = await api<Shortcut>(path, item ? 'PUT' : 'POST', {
+        editVersion: item?.editVersion, provider, keyword, name: String(data.get('name')).trim(), url: url.trim(),
+        aliases: aliasList,
+        icon: data.get('icon'),
         category: String(data.get('category')).trim(),
         tags: String(data.get('tags')).split(lineTags ? '\n' : ',').map(t => t.trim()).filter(Boolean),
         personal, favorite: data.has('favorite'),
       }, { account: catalog.account })
+      if (!item) created(saved.id)
       catalog.refresh(item ? 'Shortcut updated' : 'Shortcut created')
       close()
     }}>
@@ -52,7 +61,7 @@ function ShortcutEditor({ shortcut, catalog, close, favorite }: {
             title="Start with a letter or number. Use lowercase letters, numbers, dots, underscores or hyphens." />
         </label>
       </div>
-      <NameField item={{ name: item?.name ?? '', icon: item?.icon, keyword, url, aliases: commaList(aliases) }} placeholder="Immich" />
+      <NameField item={{ name: item?.name ?? '', icon: item?.icon, keyword, url, aliases: aliasList }} placeholder="Immich" />
       <div>
         <label>Destination URL
           <input type="url" name="url" required pattern="https?://.+" maxLength={4096} autoCapitalize="none" spellCheck={false}
@@ -65,6 +74,13 @@ function ShortcutEditor({ shortcut, catalog, close, favorite }: {
         </details>
       </div>
       <label>Aliases<input name="aliases" value={aliases} onChange={e => setAliases(e.target.value)} placeholder="pics, gallery" autoCapitalize="none" /></label>
+      {offerAlias && <label className="choice">
+        <input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)} />
+        <span>Keep {previous} as an alias
+          {catalog.providers.find(p => p.key === provider)?.template &&
+            <small>Without this alias, an unmatched {provider} {previous} command and its arguments go to the provider’s external search URL.</small>}
+        </span>
+      </label>}
       <div className="fields">
         <label>Category<input name="category" maxLength={64} defaultValue={item?.category} placeholder="Media" list="categories" />
           <datalist id="categories">{[...new Set(catalog.shortcuts.map(s => s.category).filter(Boolean))].map(name =>
@@ -98,34 +114,80 @@ function ShortcutEditor({ shortcut, catalog, close, favorite }: {
   </Dialog>
 }
 
-function Launch({ item, children, className = '', reason }: {
+function Launch({ item, keyword = item.keyword, children, className = '', reason, args = '' }: {
   item: Shortcut
+  keyword?: string
   children: ReactNode
   className?: string
   reason?: string
+  args?: string
 }) {
   const [asking, setAsking] = useState(false)
   return <>
     <button type="button" className={'launch ' + className} title={reason || item.url}
       disabled={!!reason || item.stale} onClick={() => {
-        if (needsInput(item)) setAsking(true)
-        else location.assign(searchPath(item.provider, item.keyword))
+        if (requiredArguments(item)) setAsking(true)
+        else location.assign(searchPath(item.provider, keyword))
       }}>{children}</button>
     {asking && <Dialog title={'Open ' + item.name} close={() => setAsking(false)} className="compact">
       <Form onSave={data => {
-        location.assign(searchPath(item.provider, item.keyword + ' ' + String(data.get('arguments')).trim()))
+        location.assign(searchPath(item.provider, keyword + ' ' + String(data.get('arguments')).trim()))
       }}>
         <code>{item.url}</code>
-        <label>Arguments<input required name="arguments" data-focus placeholder="Enter your search or parameters" /></label>
+        <label>Arguments<input required name="arguments" data-focus defaultValue={args}
+          onFocus={e => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
+          placeholder="Enter your search or parameters" aria-describedby={args ? 'remaining' : undefined} /></label>
+        {args && <small id="remaining">Separate arguments with a space.</small>}
         <div className="actions"><Button type="submit">Open <ArrowUpRight /></Button></div>
       </Form>
     </Dialog>}
   </>
 }
 
+function destinationHost(url: string) {
+  try { return new URL(url).host } catch { return '' }
+}
+
+// Keep the result in one text node. Some screen readers announce only
+// the first fragment when the shortcut, alias and URL arrive separately.
+function previewText({ match, fallback, url, message }: Resolution, provider: string) {
+  const lines = []
+  if (match) {
+    const scope = match.personal ? 'Personal' : 'Shared'
+    const source = match.source ? ' · ' + sourceNames[match.source] : ''
+    const alias = match.alias ? ' via alias ' + match.alias : ''
+    lines.push(match.name + ' · ' + scope + source + ' · ' + provider + ' ' + match.keyword + alias)
+  }
+  if (fallback) {
+    const host = destinationHost(url) || 'the search provider'
+    lines.push('External search · The full query goes to ' + host + '.')
+  }
+  if (message) lines.push(message + (!match && !fallback ? ' This stays in Waystone.' : ''))
+  if (url) lines.push(url)
+  return lines.join('\n')
+}
+
+function useResolution(command: Record<string, string> | undefined, account?: string, revision?: string) {
+  const [reply, setReply] = useState<{ command?: typeof command, account?: string, result?: Resolution, error?: string }>({})
+  useEffect(() => {
+    if (!command) return
+    const controller = new AbortController()
+    const { signal } = controller
+    api<Resolution>('resolve?' + new URLSearchParams(command), 'GET', undefined, { signal, account })
+      .then(result => { if (!signal.aborted) setReply({ command, account, result }) })
+      .catch(err => { if (!signal.aborted) setReply({ command, account, error: err.message }) })
+    return () => controller.abort()
+  }, [command, account, revision])
+  // Revalidating the same lookup must keep an open argument prompt mounted.
+  return reply.command === command && reply.account === account ? reply : {}
+}
+
 function Launcher({ catalog }: { catalog: Catalog }) {
   const input = useRef<HTMLInputElement>(null)
-  const example = exampleShortcut(catalog)
+  const [preview, setPreview] = useState<{ query: ReturnType<typeof parseCommand>, revision?: string }>()
+  // A new provider can change how the same words parse. Counts alone cannot.
+  const command = !catalog.stale && preview?.revision === catalog.revision ? preview?.query : undefined
+  const { result, error } = useResolution(command, catalog.account)
   useEffect(() => {
     function focus(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
@@ -140,17 +202,23 @@ function Launcher({ catalog }: { catalog: Catalog }) {
     <h2>Quick launch</h2>
     <form className="launcher" role="search" onSubmit={event => {
       event.preventDefault()
-      if (input.current?.value.trim()) location.assign(commandPath(input.current.value, catalog.providers))
+      if (catalog.stale || !input.current?.value.trim()) return
+      const query = parseCommand(input.current.value, catalog.providers)
+      if ((event.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'preview') setPreview({ query, revision: catalog.revision })
+      else location.assign(searchPath(query.provider, query.q))
     }}>
       <Search />
       <input name="q" type="text" autoComplete="off" aria-label="Quick launch" ref={input}
-        placeholder="Enter a shortcut or search…" required />
+        placeholder="Try a shortcut" onInput={() => setPreview(undefined)} required />
       <kbd>Ctrl K</kbd>
-      <Button type="submit" aria-label="Launch"><ArrowRight /></Button>
+      <Button type="submit" aria-label="Launch" disabled={catalog.stale}><ArrowRight /></Button>
+      <Button type="submit" name="preview" variant="ghost" disabled={catalog.stale}>Preview</Button>
     </form>
-    <div className="flex flex-wrap items-center gap-2 hint">
-      {example ? <>Try <kbd>{example.provider}</kbd><kbd>Space</kbd><kbd>{example.keyword}</kbd><kbd>Enter</kbd></>
-        : <>Add <kbd>go</kbd> to your browser to launch from any tab.</>}
+    <div role="status" aria-atomic="false" className="max-w-full empty:sr-only">
+      {preview && !command && 'The directory changed. Preview again after it reloads.'}
+      {command && (error ? <Alert>{error}</Alert> : result
+        ? <div className="inset whitespace-pre-line wrap-anywhere leading-relaxed first-line:font-semibold">{previewText(result, command.provider)}</div>
+        : <span aria-hidden="true">Checking…</span>)}
     </div>
   </section>
 }
@@ -225,7 +293,6 @@ function Dashboard({ catalog, edit, create }: Omit<ListProps, 'items'> & { creat
   const top = [...catalog.shortcuts].sort((a, b) => b.uses - a.uses).slice(0, 5)
   const active = catalog.providers.filter(p => p.enabled)
   return <>
-    <Launcher catalog={catalog} />
     {!top.length ? <section className="panel stack">
       <h2>Get started</h2>
       <div className="steps">
@@ -328,32 +395,48 @@ export function Library({ catalog, page, title }: { catalog: Catalog, page: stri
     // Consume the draft once so reloads and account changes don't reopen it.
     if (newShortcutPath.test(location.hash)) history.replaceState(null, '', '#shortcuts')
   }, [])
+  const preference = 'browserHint.' + catalog.account
+  const [dismissed, setDismissed] = useState(() => read(preference) === 'off')
+  const [created, setCreated] = useState('')
+  const saved = created && catalog.shortcuts.find(s => s.id === created)
+  const example = !dismissed && (saved && !launchBlock(saved, catalog) ? saved : page === 'dashboard' && exampleShortcut(catalog))
   const create = () => setEditing({ provider: 'go', keyword: '' })
   return <>
     <header className="page-top">
       <h1>{title}</h1>
       <Button onClick={create} autoFocus={!!editing}><Plus />New shortcut</Button>
     </header>
+    {page === 'dashboard' && <Launcher catalog={catalog} />}
+    {example && <section className="panel flex items-center gap-4 flex-wrap" aria-label="Address bar tip" ref={keepListFocus}>
+      <Monitor className="hidden sm:block" />
+      <div className="flex-1 min-w-0">
+        <p><a className="underline underline-offset-4" href={'#browser/' + example.provider}>Set up {example.provider} in your browser</a> to type <kbd>{example.provider} {exampleQuery(example)}</kbd> in a new tab.</p>
+        <small>Optional. Quick launch works here without browser setup.</small>
+      </div>
+      <Button variant="ghost" onClick={() => { save(preference, 'off'); setDismissed(true) }}>Dismiss</Button>
+    </section>}
     {page === 'dashboard' ? <Dashboard catalog={catalog} edit={setEditing} create={create} />
       : <Directory catalog={catalog} favorites={page === 'favorites'} edit={setEditing} />}
     {editing && <ShortcutEditor shortcut={editing} catalog={catalog}
-      favorite={page === 'favorites'} close={() => setEditing(null)} />}
+      created={setCreated} favorite={page === 'favorites'} close={() => setEditing(null)} />}
   </>
 }
 
-function Suggestion({ item, args }: { item: Shortcut, args: string }) {
-  let host = ''
-  try { host = new URL(item.url).host } catch { /* Keep the command usable with an unfamiliar URL. */ }
+function Suggestion({ item, args, match }: { item: Resolution['suggestions'][number], args: string, match: Resolution['match'] }) {
+  const exact = match?.keyword === item.keyword && match.personal === item.personal
+  const keyword = (exact && match.alias) || item.alias || item.keyword
   const label = <>
     <SiteIcon item={item} />
     <strong>{item.name}</strong>
-    <kbd>{item.provider} {item.keyword}</kbd>
-    <small>{host}</small>
+    <kbd>{item.provider} {keyword}</kbd>
+    <small>{destinationHost(item.url)}</small>
     <ArrowUpRight />
   </>
-  const template = needsInput(item)
-  if (template && !args) return <Launch item={item} className="suggestion">{label}</Launch>
-  return <a className="suggestion" href={searchPath(item.provider, item.keyword + (template ? args : ''))}>{label}</a>
+  const required = requiredArguments(item)
+  if (exact || required > (args ? args.split(/\s+/).length : 0)) {
+    return <Launch key={keyword + ' ' + item.url} item={item} keyword={keyword} args={args} className="suggestion">{label}</Launch>
+  }
+  return <a className="suggestion" href={searchPath(item.provider, keyword + (required ? ' ' + args : ''))}>{label}</a>
 }
 
 const suggestionLimit = 50
@@ -361,25 +444,12 @@ const suggestionLimit = 50
 export function Missing({ session }: { session: Session }) {
   const provider = location.pathname.slice(3).toLowerCase()
   const query = new URLSearchParams(location.search).get('q') ?? ''
-  const [result, setResult] = useState<Resolution>()
-  const [error, setError] = useState('')
-  useEffect(() => {
-    const controller = new AbortController()
-    const path = 'resolve?' + new URLSearchParams({ provider, q: query, limit: String(suggestionLimit) })
-    api<Resolution>(path, 'GET', undefined, { signal: controller.signal }).then(current => {
-      setResult(current)
-      setError('')
-    }).catch(err => {
-      if (controller.signal.aborted) return
-      setResult(undefined)
-      setError(err.message)
-    })
-    return () => controller.abort()
-  }, [provider, query, session.directoryRevision])
+  const command = useMemo(() => ({ provider, q: query, limit: String(suggestionLimit) }), [provider, query])
+  const { result, error } = useResolution(command, session.user?.id, session.directoryRevision)
   const suggestions = result?.suggestions ?? []
   const title = result?.missingKeyword && suggestions.length ? 'Did you mean?'
     : result?.message || (result?.url ? 'Shortcut found' : 'Find a shortcut')
-  const args = result?.missingKeyword ? query.trim().replace(/^\S+/, '') : ''
+  const args = query.trim().replace(/^\S+\s*/, '')
   return <main className="lookup">
     <header>
       <Brand />
@@ -406,7 +476,7 @@ export function Missing({ session }: { session: Session }) {
     </div>
     {error && <Alert>{error}</Alert>}
     {!!suggestions.length && <ul className="suggestions" aria-label="Suggested shortcuts">
-      {suggestions.map(s => <li key={s.id}><Suggestion item={s} args={args} /></li>)}
+      {suggestions.map(s => <li key={s.id}><Suggestion item={s} args={args} match={result?.match} /></li>)}
     </ul>}
     {result?.url && <a href={searchPath(provider, query)}>Open shortcut</a>}
   </main>

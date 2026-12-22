@@ -77,7 +77,7 @@ const screenshots = {
   'proxmox.webp': [988, 575],
   'shortcut.webp': [718, 899],
   'suggestions.webp': [1200, 462],
-  'token.webp': [1440, 855],
+  'token.webp': [1440, 925],
   'chrome-search.png': [1300, 1024, 'left', 20.7],
   'chrome-add.png': [1300, 1024, 'up', 81.8],
   'edge-search.png': [1488, 808, 'left', 69.1],
@@ -366,8 +366,9 @@ for (const catalog of [rest, mcp]) {
       const setup = tools ? '#optional-mcp-server' : ''
       const [details, more] = tools ? ['#tools', 'Read MCP results'] :
         op.path === '/api/session' ? ['#browser-sessions', 'Browser sessions'] : ['#endpoints', 'HTTP errors and limits']
+      const writes = tools ? /^(create|update|save|delete)_/.test(op.tool) : op.method !== 'GET' && op.path !== '/api/import/preview'
       const access = op.public ? 'No authentication required' :
-        `<a href="${root}docs/api/${setup}">${tools ? 'Connect an MCP client' : 'Set up a token'}</a> · ${op.admin ? 'Administrator' : 'Any account'}`
+        `<a href="${root}docs/api/${setup}">${tools ? 'Connect an MCP client' : 'Set up a token'}</a> · ${op.admin ? 'Administrator' : 'Any account'} · ${writes ? 'Read/write required' : 'Read-only allowed'}`
       const endpoint = `${method(op.method ?? 'MCP')}<code>${escape(op.tool ?? op.path)}</code>`
       const body = template('reference.html', {
         root, links, section, group, menu: tools ? 'Tools' : 'Endpoints',

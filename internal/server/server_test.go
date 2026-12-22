@@ -103,6 +103,8 @@ func exercise(t *testing.T, dsn string) {
 	if get("/assets/app.js", 200) != "app" {
 		t.Fatal("missing frontend asset")
 	}
+	get("/api/export/personal", 401)
+	get("/api/usage", 401)
 	get("/api/icons", 401)
 	get("/api/discovery", 401)
 	get("/api/metrics", 401)
@@ -123,7 +125,9 @@ func exercise(t *testing.T, dsn string) {
 	get("/api/export?parts=true", 409)
 	request("POST", "/api/import", `{"data":"version: 1"}`, 409)
 	request("POST", "/api/shortcuts", "{}", 409)
+	get("/api/usage", 409)
 	get("/api/shortcuts", 409)
+	get("/api/resolve?provider=go&q=photos", 409)
 	account = ""
 	dbName := "SQLite"
 	if dsn != "" {
@@ -150,7 +154,10 @@ func exercise(t *testing.T, dsn string) {
 	if strings.TrimSpace(get("/api/discovery", 200)) != "[]" {
 		t.Fatal("disabled discovery should return an empty list")
 	}
-	request("POST", "/api/shortcuts", `{"name":"NAS","keyword":"nas","url":"http://storage.local","aliases":["files"]}`, 200)
+	var shared catalog.Shortcut
+	if err := json.Unmarshal([]byte(request("POST", "/api/shortcuts", `{"name":"NAS","keyword":"nas","url":"http://storage.local","aliases":["files"]}`, 200)), &shared); err != nil {
+		t.Fatal(err)
+	}
 	request("POST", "/api/shortcuts", `{"name":"Lab","keyword":"lab","url":"http://lab.local","personal":true}`, 200)
 	for _, query := range []string{"limit=0", "limit=501", "limit=a", "offset=-1", "offset=a", "after=", "after=x&q=nas", "after=x&offset=0"} {
 		get("/api/shortcuts?"+query, 400)
@@ -228,10 +235,52 @@ func exercise(t *testing.T, dsn string) {
 		t.Fatal("wrong export version")
 	}
 	request("PUT", "/api/providers/go", `{"name":"Waystone","key":"go","icon":"github"}`, 403)
-	var issued struct{ Token string }
-	if err := json.Unmarshal([]byte(request("POST", "/api/tokens", `{"name":"member"}`, 201)), &issued); err != nil || issued.Token == "" {
-		t.Fatal("member token")
+	checkReadOnly := func(owner, id, own, hidden string) string {
+		t.Helper()
+		var issued struct{ Token string }
+		if err := json.Unmarshal([]byte(request("POST", "/api/tokens", `{"name":"lookup","readOnly":true}`, 201)), &issued); err != nil || issued.Token == "" {
+			t.Fatal("read-only token")
+		}
+		token = issued.Token
+		defer func() { token = "" }()
+		store.WaitForVisits()
+		before := store.Revision(owner)
+		for _, result := range []string{
+			get("/api/shortcuts?q=nas", 200), get("/api/resolve?provider=go&q=nas", 200),
+			request("POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_shortcuts","arguments":{"query":"nas"}}}`, 200),
+			request("POST", "/mcp", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"resolve_shortcut","arguments":{"provider":"go","query":"nas"}}}`, 200),
+		} {
+			if !strings.Contains(result, own) || strings.Contains(result, hidden) {
+				t.Fatal("wrong read-only visibility", result)
+			}
+		}
+		get("/s/go?q=nas", 403)
+		request("POST", "/api/shortcuts", "{"+mine, 403)
+		request("PUT", "/api/shortcuts/"+id, "{"+mine, 403)
+		request("DELETE", "/api/shortcuts/"+id, "", 403)
+		request("PUT", "/api/shortcuts/"+id+"/favorite", `{"favorite":false}`, 403)
+		request("PUT", "/api/providers/go", `{"key":"go","name":"Blocked"}`, 403)
+		request("DELETE", "/api/providers/go", "", 403)
+		request("POST", "/api/import", `{"data":"version: 1"}`, 403)
+		request("POST", "/api/import/preview", `{"data":"version: 1"}`, 200)
+		for _, params := range []string{
+			`{"name":"create_shortcut","arguments":{"provider":"go","name":"Blocked","url":"https://example.org","keyword":"blocked","personal":true}}`,
+			`{"name":"update_shortcut","arguments":{"id":"` + id + `","provider":"go","name":"Blocked","url":"https://example.org","keyword":"blocked","personal":true}}`,
+			`{"name":"save_provider","arguments":{"key":"lab","name":"Blocked","enabled":true,"template":""}}`,
+			`{"name":"delete_provider","arguments":{"id":"go"}}`,
+		} {
+			reply := request("POST", "/mcp", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":`+params+`}`, 200)
+			if !strings.Contains(reply, `"isError":true`) || !strings.Contains(reply, "read-only") {
+				t.Fatal(reply)
+			}
+		}
+		store.WaitForVisits()
+		if store.Revision(owner) != before {
+			t.Fatal("read-only token changed directory or visits")
+		}
+		return issued.Token
 	}
+	memberToken := checkReadOnly(reader.ID, private.ID, private.URL, "lab.local")
 	for _, format := range []string{"yaml", "json"} {
 		var parts []string
 		raw := get("/api/export?parts=true&format="+format, 200)
@@ -245,6 +294,41 @@ func exercise(t *testing.T, dsn string) {
 	}
 	memberJar := client.Jar
 	client.Jar = ownerJar
+	for _, format := range []string{"json", "yaml"} {
+		for _, version := range []string{"1", "2"} {
+			var parts []string
+			raw := get("/api/export/personal?parts=true&format="+format+"&version="+version, 200)
+			if json.Unmarshal([]byte(raw), &parts) != nil || len(parts) != 1 || !strings.Contains(parts[0], "lab.local") ||
+				strings.Contains(raw, "storage.local") || strings.Contains(raw, private.URL) || strings.Contains(raw, "editVersion") {
+				t.Fatal("wrong personal export")
+			}
+			// Import into another account under an existing provider.
+			counts, err := store.Import(t.Context(), reader, parts[0])
+			if err != nil || counts != (catalog.Counts{Shortcuts: 1}) {
+				t.Fatal(counts, err)
+			}
+			links, err := store.ShortcutsPage(t.Context(), reader, "lab.local", 2, 0)
+			if err != nil || len(links) != 1 || !links[0].Personal || links[0].Uses != 0 {
+				t.Fatal(links, err)
+			}
+			if err = store.DeleteShortcut(t.Context(), reader, links[0].ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	adminToken := checkReadOnly(session.User.ID, shared.ID, shared.URL, private.URL)
+	var tokens []struct {
+		ID       string
+		ReadOnly bool
+	}
+	if json.Unmarshal([]byte(get("/api/tokens", 200)), &tokens) != nil || len(tokens) != 1 || !tokens[0].ReadOnly {
+		t.Fatal("token metadata")
+	}
+	request("DELETE", "/api/tokens/"+tokens[0].ID, "", 204)
+	token = adminToken
+	get("/api/shortcuts", 401)
+	request("POST", "/mcp", "{}", 401)
+	token = ""
 	if strings.Contains(get("/api/export?version=2", 200), "generic-storage") || strings.Contains(get("/api/shortcuts", 200), "generic-storage") {
 		t.Fatal("personal icon leaked to administrator")
 	}
@@ -260,7 +344,7 @@ func exercise(t *testing.T, dsn string) {
 	if get("/s/go?q=nas", 302) != "http://storage.local" {
 		t.Fatal("suspended session used a personal override")
 	}
-	token = issued.Token
+	token = memberToken
 	get("/api/shortcuts", 401)
 	request("POST", "/mcp", "{}", 401)
 	token = ""
@@ -268,7 +352,7 @@ func exercise(t *testing.T, dsn string) {
 	request("PUT", path, `{"suspended":false}`, 204)
 	client.Jar = memberJar
 	get("/api/shortcuts", 401)
-	token = issued.Token
+	token = memberToken
 	request("POST", "/mcp", "{}", 401)
 	token = ""
 	request("POST", "/api/login", member, 204)
@@ -366,6 +450,16 @@ func exercise(t *testing.T, dsn string) {
 	if json.Unmarshal([]byte(preview), &one) != nil || len(one.Suggestions) != 1 || one.Suggestions[0].Keyword != "lab" {
 		t.Fatal("unexpected MCP suggestion limit", preview)
 	}
+	for _, result := range []string{
+		get("/api/resolve?provider=go&q=file&limit=1", 200),
+		call("resolve_shortcut", `{"provider":"go","query":"file","limit":1}`),
+	} {
+		var reply catalog.Resolution
+		if json.Unmarshal([]byte(result), &reply) != nil || len(reply.Suggestions) != 1 ||
+			reply.Suggestions[0].Keyword != "nas" || reply.Suggestions[0].Alias != "files" {
+			t.Fatal("missing alias correction", result)
+		}
+	}
 	const search = "https://git.example/search?q=two%20words"
 	if !strings.Contains(get("/api/resolve?provider=git&q=two+words", 200), search) ||
 		!strings.Contains(call("resolve_shortcut", `{"provider":"git","query":"two words"}`), search) {
@@ -375,7 +469,12 @@ func exercise(t *testing.T, dsn string) {
 	if json.Unmarshal([]byte(get("/api/shortcuts?q=argo", 200)), &created) != nil || len(created) != 1 {
 		t.Fatal("MCP shortcut missing from REST directory")
 	}
-	call("update_shortcut", `{"id":"`+created[0].ID+`","provider":"go","name":"Argo CD","url":"https://new.local","keyword":"argo","personal":true}`)
+	call("update_shortcut", `{"editVersion":1,"id":"`+created[0].ID+`","provider":"go","name":"Argo CD","url":"https://new.local","keyword":"argo","personal":true}`)
+	stale, err := json.Marshal(created[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	request("PUT", "/api/shortcuts/"+created[0].ID, string(stale), 409)
 	if !strings.Contains(get("/api/shortcuts?q=argo", 200), "generic-cloud") || !strings.Contains(call("list_shortcuts", "{}"), "new.local") || get("/s/go?q=argo", 302) != "https://new.local" {
 		t.Fatal("MCP edit was not applied")
 	}
@@ -397,6 +496,11 @@ func exercise(t *testing.T, dsn string) {
 			call("save_provider", `{"id":"`+p.ID+`",`+video)
 			if !strings.Contains(request("PUT", "/api/providers/"+p.ID, "{"+video, 200), "generic-video") {
 				t.Fatal("MCP or REST cleared omitted provider icon")
+			}
+			request("PUT", "/api/providers/"+p.ID, `{"editVersion":1,`+video, 409)
+			rejected := request("POST", "/mcp", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"save_provider","arguments":{"editVersion":1,"id":"`+p.ID+`",`+video+`}}`, 200)
+			if !strings.Contains(rejected, `"isError":true`) || !strings.Contains(rejected, "entry changed") {
+				t.Fatal(rejected)
 			}
 			request("PUT", "/api/providers/"+p.ID, `{"icon":"",`+video, 200)
 			if strings.Contains(call("list_providers", "{}"), "generic-video") {
@@ -528,7 +632,8 @@ func TestOperationalAccess(t *testing.T) {
 	s := server{store: catalog.NewStore(db)}
 	const secret = "private.example.org"
 	sources := []discovery.Status{
-		{Source: "docker", State: "error", LastSync: time.Unix(1, 0)},
+		{Source: "docker", State: "error", LastSync: time.Unix(1, 0),
+			DiscoveryReport: catalog.DiscoveryReport{Skipped: 1, Details: []catalog.SkippedEntry{{Identifier: secret, Reason: "Invalid keyword"}}}},
 		{Source: "kubernetes", State: secret},
 		{Source: secret},
 	}

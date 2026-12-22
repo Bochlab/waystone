@@ -86,17 +86,21 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	r.Get("/s/{provider}", s.resolve)
 	r.Get("/api/resolve", s.resolve)
 	r.Get("/api/diagnostics", s.protectedAdmin(func(w http.ResponseWriter, r *http.Request, session auth.Session) {
-		respond(w, map[string]string{"summary": s.diagnostics(r.Context(), cfg, session, syncer.Status())}, nil)
+		respond(w, map[string]string{"summary": s.diagnostics(r.Context(), cfg, session, syncer.Status(false))}, nil)
 	}))
-	r.Get("/api/discovery", s.private(func(w http.ResponseWriter, _ *http.Request, user auth.User) {
-		if !user.Admin {
+	r.Get("/api/discovery", s.signedIn(func(w http.ResponseWriter, _ *http.Request, session auth.Session) {
+		if !session.User.Admin {
 			httpjson.Error(w, 403, "Administrator access required.")
 			return
 		}
-		respond(w, syncer.Status(), nil)
+		respond(w, syncer.Status(!session.Open), nil)
 	}))
 	r.Get("/api/icons", s.private(func(w http.ResponseWriter, _ *http.Request, _ auth.User) {
 		respond(w, catalog.Icons(), nil)
+	}))
+	r.Get("/api/usage", s.private(func(w http.ResponseWriter, r *http.Request, user auth.User) {
+		counts, err := s.store.Usage(r.Context(), user)
+		respond(w, counts, err)
 	}))
 	r.Get("/api/providers", s.private(s.providers))
 	r.Post("/api/providers", s.private(s.providers))
@@ -108,6 +112,8 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	r.Delete("/api/shortcuts/{id}", s.private(s.shortcuts))
 	r.Put("/api/shortcuts/{id}/favorite", s.private(s.favorite))
 	r.Get("/api/export", s.private(s.export))
+	// A distinct path prevents older servers from ignoring the selection and sending shared data.
+	r.Get("/api/export/personal", s.private(s.export))
 	r.Post("/api/import", s.private(s.importData))
 	r.Post("/api/import/preview", s.private(s.importData))
 	if cfg.Metrics {
@@ -208,12 +214,19 @@ func (s server) signedIn(fn func(http.ResponseWriter, *http.Request, auth.Sessio
 			httpjson.Error(w, 401, "Sign in first.")
 			return
 		}
-		if account := r.Header.Get("X-Waystone-Account"); account != "" && account != session.User.ID {
-			httpjson.Error(w, 409, "Account changed. Reload the directory.")
+		if !checkAccount(w, r, session.User.ID) {
 			return
 		}
 		fn(w, r, session)
 	}
+}
+
+func checkAccount(w http.ResponseWriter, r *http.Request, id string) bool {
+	if account := r.Header.Get("X-Waystone-Account"); account != "" && account != id {
+		httpjson.Error(w, 409, "Account changed. Reload the directory.")
+		return false
+	}
+	return true
 }
 
 func (s server) resolve(w http.ResponseWriter, r *http.Request) {
@@ -239,6 +252,9 @@ func (s server) resolve(w http.ResponseWriter, r *http.Request) {
 	user := auth.User{}
 	if session.User != nil {
 		user = *session.User
+	}
+	if !navigate && !checkAccount(w, r, user.ID) {
+		return
 	}
 	query := r.URL.Query()
 	var result catalog.Resolution
@@ -381,7 +397,8 @@ func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
 		}
 	}
 	started := false
-	err := s.store.WriteExport(r.Context(), user, format, version, parts, func(data []byte) error {
+	options := catalog.ExportOptions{Format: format, Version: version, Parts: parts, PersonalOnly: r.URL.Path == "/api/export/personal"}
+	err := s.store.WriteExport(r.Context(), user, options, func(data []byte) error {
 		if parts {
 			separator := "["
 			if started {

@@ -2,7 +2,7 @@ export const themes = { materia: 'Materia', light: 'Modern light', dark: 'Modern
 export type Theme = keyof typeof themes
 export const palettes = ['Classic', 'Mako', 'Crimson', 'Amethyst', 'Midnight', 'Gold']
 
-function read(key: string) {
+export function read(key: string) {
   try { return localStorage.getItem('waystone.' + key) } catch { return null }
 }
 

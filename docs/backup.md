@@ -60,20 +60,24 @@ Test a separate process with `WAYSTONE_DATABASE_URL` pointing at the restored da
 
 ## Upgrades and changing engines
 
-Before [upgrading](deployment.md#health-and-upgrades), back up the database and configuration. At startup Waystone checks `schema_versions` and runs pending schema changes in a transaction. A newer schema stops an older executable from starting. To roll back, restore the matching database and previous executable together.
+Before [upgrading](deployment.md#health-and-upgrades), back up the database and configuration. At startup Waystone checks `schema_versions` and runs pending schema changes in a transaction. A newer schema stops an older executable from starting. To roll back, restore the matching database, configuration and previous executable together.
 
 - **Schemas 5 and 6** add account suspension and a directory index. Existing accounts start active. Allow extra disk space and startup time for large indexes.
 - **Schema 7** protects the search destination of a used `go` provider during [imports](#portable-directory-files). The migration treats a positive visit count as prior use.
 - **Schema 8** in v0.4.0 adds `icon` to shortcuts and providers on both engines. Existing rows use automatic matching. Manual choices store an icon ID. Ownership, favorites and counters stay intact.
+- **Schema 9** adds edit versions to existing providers and shortcuts. Visits leave these versions unchanged.
+- **Schema 10** adds token access levels. Existing tokens retain read/write access within their owner’s permissions.
+
+The direct upgrade from v0.4.1 (schema 8) to v0.9.0 (schema 10) needs no intermediate release. Keep the same origin and provider keys to reuse saved browser URLs. Check the release notes before upgrading from another version.
 
 Test upgrade and rollback on separate copies. Check shared and personal links, aliases, favorites and counts as both an administrator and a regular user. Restoring a backup also restores its access state. Review suspended accounts and revoke obsolete credentials before reconnecting users.
 
 To switch between SQLite and PostgreSQL, use directory exports. A connection URL alone does not migrate data.
 
 1. Pause edits on the old instance, including automated writes. Back up its database and configuration.
-2. Before switching, have the owner and each user with personal links export their directories. Verify that the files contain the expected entries.
+2. Have the owner export the full directory. Each additional administrator with personal links should select **Import & export → Only my personal shortcuts**. Regular users already export only their own links. Verify that the files contain the expected entries.
 3. Configure a separate empty database and complete setup. As the new owner, import the old owner’s file once to restore providers, shared links and the owner’s personal links.
-4. Recreate accounts and let each user import their own file. Each additional administrator’s export also includes the shared directory. In a copy, set `providers` to `[]` and keep only shortcuts with `personal: true` so shared entries do not conflict.
+4. Recreate accounts. Once the referenced providers exist, have each user preview and import their personal files in order. On older servers without the personal-only option, an additional administrator must first edit a copy of the export to set `providers` to `[]` and keep only shortcuts with `personal: true`.
 5. Reissue tokens, review access settings and verify redirects before resuming writes. Keep the old database for rollback. Reapply per-user favorites on shared entries as needed.
 
 ### Local username conflicts
@@ -98,7 +102,7 @@ Exports omit [discovered entries](discovery.md), including unavailable ones. Res
 
 Open **Import & export → Example import files** to copy a working YAML or JSON file for one personal shortcut.
 
-An administrator exports providers, shared shortcuts and their own personal shortcuts. A regular user exports personal entries only. Favorite flags reflect the exporting account. Personal entries belong to the importing account. IDs are regenerated and counters start at zero for new entries. File contents may expose internal URLs, so review them before sharing.
+By default an administrator exports providers, shared shortcuts and their own personal shortcuts. **Only my personal shortcuts** or `GET /api/export/personal` omits providers and shared links. A regular user exports personal entries only. Favorite flags reflect the exporting account. Personal entries belong to the importing account. IDs are regenerated and counters start at zero for new entries. File contents may expose internal URLs, so review them before sharing.
 
 The dashboard exports version 2 to keep [manual icon selections](shortcuts.md#choose-an-icon). The optional `icon` field takes a [bundled ID](api.md#icons) on providers and shortcuts. Omit it or leave it empty for automatic matching. To move to an older installation, check **Legacy version 1 (omit icon selections)**. Both versions work with JSON, YAML and import previews. The [REST endpoint](api.md#endpoints) still defaults to version 1.
 

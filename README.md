@@ -22,7 +22,7 @@ Type <kbd>go</kbd> <kbd>Space</kbd> <kbd>photos</kbd> <kbd>Enter</kbd> to open I
 
 Waystone uses the site search built into Chrome, Edge, Firefox and Brave. Add each provider to your browser once. New shortcuts and aliases work immediately, without an extension or special DNS. One Go executable includes the interface and SQLite.
 
-![Waystone’s Materia dashboard with quick launch, favorites, providers and frequently used shortcuts](docs/assets/dashboard.webp)
+![Waystone’s Materia dashboard previewing the shared go pics alias, with favorites, providers and frequently used shortcuts](docs/assets/dashboard.webp)
 
 The commands below follow this checkout. For the latest published release, use the [online quick start](https://waystone.bochlab.dev/docs/#quick-start).
 
@@ -31,7 +31,7 @@ The commands below follow this checkout. For the latest published release, use t
 ### Docker
 
 ```sh
-docker run -d --name waystone --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.4.1
+docker run -d --name waystone --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.9.0
 ```
 
 Open **[localhost:8080](http://localhost:8080)** on the Docker host. The named volume keeps your data across upgrades. For a shared server, [protect setup and configure HTTPS](docs/deployment.md#network-access).
@@ -41,7 +41,7 @@ Open **[localhost:8080](http://localhost:8080)** on the Docker host. The named v
 [Review the Bochlab helper](docs/proxmox.md#quick-install), then run this in the **Proxmox node shell as root**.
 
 ```sh
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.4.1/deploy/proxmox.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.9.0/deploy/proxmox.sh)"
 ```
 
 Confirm `Bochlab/waystone` in the Community Scripts wizard. Choose **Default Install** for an unprivileged Debian 13 LXC or **Advanced Install** to customize it. Open the URL at the end and run the displayed command to read your setup key.
@@ -88,11 +88,11 @@ labels:
 
 ## Add links from scripts or AI clients
 
-The [REST API](docs/api.md#rest-quick-start) lets scripts create and update shortcuts. For AI clients, [enable MCP](docs/api.md#optional-mcp-server), then open **API tokens & MCP** in Waystone. Create a token and copy the configuration for Codex, Claude Code or Copilot. Try a request like this.
+The [REST API](docs/api.md#rest-quick-start) lets scripts create and update shortcuts. For AI clients, [enable MCP](docs/api.md#optional-mcp-server), then open **API tokens & MCP** in Waystone. Create a **Read/write** token for the example below and copy the configuration for Codex, Claude Code or Copilot. Try a request like this.
 
 > Add a personal shortcut for `go photos` pointing to `https://photos.example.com/`. Use the Immich icon. Preview the destination before I use it.
 
-Browse the [REST endpoints](https://waystone.bochlab.dev/api/) and [MCP tools](https://waystone.bochlab.dev/api/mcp/) for copyable requests and example responses. Tokens inherit the account’s permissions. A regular user can manage personal links. An administrator can also manage shared links and providers.
+Browse the [REST endpoints](https://waystone.bochlab.dev/api/) and [MCP tools](https://waystone.bochlab.dev/api/mcp/) for copyable requests and example responses. Choose **Read-only** (the default in the dashboard) for integrations that only list, search or preview. **Read/write** follows the account’s permissions. A regular user can manage personal links. An administrator can also manage shared links and providers.
 
 ## Two themes
 
@@ -103,9 +103,9 @@ Materia offers six window colors and optional sound effects. Modern has light an
 <details>
 <summary>Modern dark, mobile, browser setup, guides, API and MCP screenshots</summary>
 
-![Modern dark dashboard](docs/assets/dark.webp)
+![Modern dark dashboard previewing the destination of go pics](docs/assets/dark.webp)
 
-<img src="docs/assets/mobile.webp" alt="Mobile Materia dashboard" width="320">
+<img src="docs/assets/mobile.webp" alt="Mobile Materia dashboard with an optional browser setup tip" width="320">
 <img src="docs/assets/mobile-modern.webp" alt="Modern shortcut directory on a phone" width="320">
 
 ![Browser setup with copyable search provider settings](docs/assets/browser.webp)

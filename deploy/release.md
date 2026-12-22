@@ -22,6 +22,8 @@ Open <http://127.0.0.1:8080>, create an administrator and add a shortcut. Under 
 
 For a Debian systemd installation, review and run `bash deploy/install.sh` as root. Read the setup key in `/etc/waystone/waystone.env`. The service uses a separate data directory at `/var/lib/waystone`.
 
-Keep the first run private. Use HTTPS before sharing access. Before upgrading, back up your database and configuration. Waystone v0.4.1 uses the same database schema as v0.4.0 (schema 8). To roll back, restore the pre-upgrade database with the previous executable.
+Keep the first run private. Use HTTPS before sharing access.
+
+**Upgrading to v0.9.0?** Back up your database and configuration first. Waystone upgrades v0.4.1 directly from schema 8 to 10 on startup. Keep the same public origin and provider keys to reuse your browser shortcuts. Existing API tokens keep their access. To roll back, restore the matching pre-upgrade database, configuration and executable together.
 
 [Deployment guide](https://github.com/bochlab/waystone/blob/main/docs/deployment.md) · [Browser setup](https://github.com/bochlab/waystone/blob/main/docs/browser.md) · [Backups](https://github.com/bochlab/waystone/blob/main/docs/backup.md)

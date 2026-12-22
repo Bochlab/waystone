@@ -12,7 +12,7 @@ Waystone should feel instant when you type `go photos` and stay simple enough to
 
 ## Before 1.0
 
-- Arrange an independent security review and observe new users setting up a browser and opening their first shortcut.
+- Give v0.9 time in everyday use. Review upgrade reports, first-time setup, accessibility and shortcut privacy before deciding on 1.0. See the [release checks and review decisions](reports/1.0.md).
 - Use reproducible workflows and anonymized timings to prioritize large-directory improvements. See the [readiness report](reports/17.md) for previous results.
 - Check [release support](support.md) and [compatibility](compatibility.md) when proposing changes. [GitHub Releases](https://github.com/Bochlab/waystone/releases) records shipped work.
 

@@ -14,37 +14,54 @@ import (
 )
 
 type Provider struct {
-	ID       string  `json:"id,omitempty"`
-	Key      string  `json:"key"`
-	Name     string  `json:"name"`
-	Icon     *string `json:"icon,omitempty" yaml:"icon,omitempty"`
-	Template string  `json:"template"`
-	Enabled  bool    `json:"enabled"`
-	Uses     int64   `json:"uses"`
+	EditVersion *int64  `json:"editVersion,omitempty" yaml:"-"`
+	ID          string  `json:"id,omitempty"`
+	Key         string  `json:"key"`
+	Name        string  `json:"name"`
+	Icon        *string `json:"icon,omitempty" yaml:"icon,omitempty"`
+	Template    string  `json:"template"`
+	Enabled     bool    `json:"enabled"`
+	Uses        int64   `json:"uses"`
 }
 
 type Shortcut struct {
-	ID       string   `json:"id,omitempty"`
-	Provider string   `json:"provider"`
-	Keyword  string   `json:"keyword"`
-	Name     string   `json:"name"`
-	Icon     *string  `json:"icon,omitempty" yaml:"icon,omitempty"`
-	URL      string   `json:"url"`
-	Aliases  []string `json:"aliases"`
-	Category string   `json:"category"`
-	Tags     []string `json:"tags"`
-	Personal bool     `json:"personal"`
-	Favorite bool     `json:"favorite"`
-	Uses     int64    `json:"uses"`
-	Source   string   `json:"source,omitempty" yaml:"-"`
-	Stale    bool     `json:"stale,omitzero" yaml:"-"`
+	EditVersion *int64   `json:"editVersion,omitempty" yaml:"-"`
+	ID          string   `json:"id,omitempty"`
+	Provider    string   `json:"provider"`
+	Keyword     string   `json:"keyword"`
+	Name        string   `json:"name"`
+	Icon        *string  `json:"icon,omitempty" yaml:"icon,omitempty"`
+	URL         string   `json:"url"`
+	Aliases     []string `json:"aliases"`
+	Category    string   `json:"category"`
+	Tags        []string `json:"tags"`
+	Personal    bool     `json:"personal"`
+	Favorite    bool     `json:"favorite"`
+	Uses        int64    `json:"uses"`
+	Source      string   `json:"source,omitempty" yaml:"-"`
+	Stale       bool     `json:"stale,omitzero" yaml:"-"`
+}
+
+type Match struct {
+	Name     string `json:"name"`
+	Keyword  string `json:"keyword"`
+	Alias    string `json:"alias,omitempty"`
+	Personal bool   `json:"personal"`
+	Source   string `json:"source,omitempty"`
+}
+
+type Suggestion struct {
+	Shortcut
+	Alias string `json:"alias,omitempty"`
 }
 
 type Resolution struct {
-	URL            string     `json:"url"`
-	Suggestions    []Shortcut `json:"suggestions"`
-	Message        string     `json:"message"`
-	MissingKeyword string     `json:"missingKeyword,omitempty"`
+	Match          *Match       `json:"match,omitempty"`
+	Fallback       bool         `json:"fallback,omitempty"`
+	URL            string       `json:"url"`
+	Suggestions    []Suggestion `json:"suggestions"`
+	Message        string       `json:"message"`
+	MissingKeyword string       `json:"missingKeyword,omitempty"`
 }
 
 // Problem is safe to return to a client. Database errors are kept internal.
@@ -57,6 +74,7 @@ func (p *Problem) Error() string   { return p.Message }
 func invalid(message string) error { return &Problem{400, message} }
 
 var (
+	readOnly   = &Problem{403, "This API token is read-only."}
 	forbidden  = &Problem{403, "Administrator access required."}
 	missing    = &Problem{404, "Entry not found."}
 	keyPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)

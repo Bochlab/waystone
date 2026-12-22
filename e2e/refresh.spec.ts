@@ -5,7 +5,7 @@ const admin = { id: 'admin', username: 'Jane', admin: true, local: true, owner: 
 const member = { id: 'member', username: 'Alex', admin: false, local: true, owner: false }
 
 async function directory(page: Page, revision?: string) {
-  const state = { user: admin as typeof admin | null, provider: 'lab', unavailable: false, revision, usageRevision: '' }
+  const state = { user: admin as typeof admin | null, provider: 'lab', empty: false, unavailable: false, revision, usageRevision: '' }
   await page.route('**/api/session', route => route.fulfill({
     json: { user: state.user, directoryRevision: state.revision, usageRevision: state.usageRevision },
   }))
@@ -13,6 +13,7 @@ async function directory(page: Page, revision?: string) {
     { id: 'lab', key: state.provider, name: 'Lab', enabled: true, template: '', uses: 0 },
   ] }))
   await page.route('**/api/shortcuts?*', route => {
+    if (state.empty) return route.fulfill({ json: [] })
     if (state.unavailable) return route.fulfill({ status: 503, json: { error: 'Directory offline' } })
     return route.fulfill({ json: [{
       id: 'photos', provider: state.provider, name: 'Photos', keyword: 'photos', url: 'https://photos.example.com',
@@ -90,6 +91,7 @@ test('a moved cursor restarts once, while new visit counts never interrupt a wal
   await returnToTab(page)
   await expect(page.getByText('1200 shortcuts', { exact: true })).toBeVisible()
   expect(starts).toBe(2)
+  state.revision = 'another-edit'
   renames = 2
   await returnToTab(page)
   await expect(page.getByRole('alert')).toContainText('Directory changed')
@@ -244,11 +246,12 @@ test('desktop navigation stays in place as the directory scrolls', async ({ page
   await expect(sidebar.getByRole('button', { name: 'Sign out' })).toBeInViewport()
 })
 
-test('provider categories fit at 200% text size', async ({ page }) => {
-  await directory(page, 'same')
-  await page.setViewportSize({ width: 540, height: 800 })
+test('navigation and provider categories fit at 200% text size', async ({ page }) => {
+  const state = await directory(page, 'same')
+  state.user = { ...admin, username: 'w'.repeat(32) }
   await page.goto('/#providers')
   for (const theme of ['materia', 'light', 'dark']) {
+    await page.setViewportSize({ width: 540, height: 800 })
     await page.evaluate(value => localStorage.setItem('waystone.theme', value), theme)
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
@@ -262,6 +265,11 @@ test('provider categories fit at 200% text size', async ({ page }) => {
       buttons.filter(b => b.scrollWidth > b.clientWidth).map(b => b.textContent))
     expect.soft(clipped, theme).toEqual([])
     await checkReflow(page, theme + ' provider templates')
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const sidebar = page.getByRole('complementary')
+    expect(await sidebar.evaluate(el => el.scrollWidth - el.clientWidth), theme).toBeLessThanOrEqual(1)
+    await expect(sidebar.getByRole('button', { name: 'Sound effects' })).toBeInViewport()
+    await checkReflow(page, theme + ' desktop navigation')
   }
 })
 
@@ -287,5 +295,153 @@ test('contrast in every palette and both Modern themes', async ({ page }) => {
     await page.evaluate(() => { document.documentElement.style.zoom = '2' })
     await checkReflow(page, theme + ' 200%')
     await page.evaluate(() => { document.documentElement.style.zoom = '' })
+  }
+})
+
+test('browser setup after saving and when joining a directory', async ({ page }) => {
+  const state = await directory(page, 'start')
+  await page.route('**/api/shortcuts', route => {
+    expect(route.request().postDataJSON()).toMatchObject({ provider: 'lab', keyword: 'photos', personal: false })
+    state.empty = false
+    state.revision += 'a'
+    return route.fulfill({ json: { id: 'photos' } })
+  })
+  const tip = page.getByRole('region', { name: 'Address bar tip' })
+  const setup = tip.getByRole('link', { name: 'Set up lab in your browser' })
+  for (const theme of ['materia', 'light']) {
+    for (const width of [320, 1280]) {
+      state.user = admin
+      state.empty = true
+      await page.setViewportSize({ width, height: 800 })
+      await page.evaluate(t => { localStorage.clear(); localStorage.setItem('waystone.theme', t) }, theme)
+      await page.reload()
+      await expect(page.getByText('0 shortcuts', { exact: true })).toBeVisible()
+      await page.getByRole('button', { name: 'New shortcut' }).press('Enter')
+      const dialog = page.getByRole('dialog')
+      await dialog.getByLabel('Provider').selectOption('lab')
+      await dialog.getByLabel('Keyword').fill('photos')
+      await dialog.getByLabel('Name', { exact: true }).fill('Photos')
+      await dialog.getByLabel('Destination URL').fill('https://photos.example.org/')
+      await dialog.getByRole('button', { name: 'Create shortcut' }).press('Enter')
+      await expect(setup).toHaveAttribute('href', '#browser/lab')
+      await checkReflow(page, 'After save')
+      await setup.press('Enter')
+      await expect(page.getByRole('combobox', { name: 'Provider' })).toHaveValue('lab')
+      await page.getByText('Troubleshoot a shortcut').press('Enter')
+      await expect(page.getByLabel('Test URL', { exact: true })).toHaveValue(/\/s\/lab\?q=photos$/)
+      await expect(page.getByText(/Only typing the command/)).toBeVisible()
+      state.user = member
+      await page.goto('/#dashboard')
+      await expect(page.getByText('Alex', { exact: true })).toBeAttached()
+      await expect(page.getByRole('button', { name: 'Edit Photos' })).toHaveCount(0)
+      await expect(tip).toContainText('lab photos')
+      await audit(page, theme + ' joining a directory at ' + width)
+      await setup.press('Enter')
+      await expect(page.getByRole('combobox', { name: 'Provider' })).toHaveValue('lab')
+      await page.goto('/#dashboard')
+      await tip.getByRole('button', { name: 'Dismiss' }).press('Space')
+      await expect(tip).toHaveCount(0)
+      await page.reload()
+      await expect(page.getByRole('button', { name: 'Favorite Photos' })).toBeVisible()
+      await expect(tip).toHaveCount(0)
+      await page.goto('/#shortcuts')
+    }
+  }
+})
+
+test('a new provider invalidates an explicit preview but a visit does not', async ({ page }) => {
+  const state = await directory(page, 'initial')
+  let requests = 0
+  await page.route('**/api/resolve?*', route => {
+    requests++
+    const { searchParams } = new URL(route.request().url())
+    return route.fulfill({ json: { message: searchParams.get('provider') + '/' + searchParams.get('q') } })
+  })
+  await page.route('**/api/usage', route => route.fulfill({ json: { shortcuts: { photos: 1 }, providers: { lab: 1 } } }))
+  await page.goto('/#dashboard')
+  const command = page.getByRole('textbox', { name: 'Quick launch' })
+  const launch = page.getByRole('button', { name: 'Launch', exact: true })
+  const preview = page.getByRole('button', { name: 'Preview' })
+  const status = page.locator('.hero').getByRole('status')
+  await command.fill('home photos')
+  await preview.press('Enter')
+  await expect(status).toContainText('go/home photos')
+  state.usageRevision = 'visit'
+  await returnToTab(page)
+  await expect(page.getByRole('heading', { name: 'Most used' })).toBeVisible()
+  await expect(status).toContainText('go/home photos')
+  state.revision = 'renamed'
+  state.provider = 'home'
+  state.unavailable = true
+  await returnToTab(page)
+  await expect(page.getByRole('alert')).toContainText('Directory offline')
+  await expect(status).not.toContainText('This stays in Waystone')
+  await expect(status).toContainText('The directory changed')
+  await expect(preview).toBeDisabled()
+  await expect(launch).toBeDisabled()
+  await command.press('Enter')
+  await expect(command).toHaveValue('home photos')
+  state.unavailable = false
+  await returnToTab(page)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(status).toContainText('Preview again')
+  await expect(preview).toBeEnabled()
+  await expect(launch).toBeEnabled()
+  expect(requests).toBe(1)
+  await preview.press('Enter')
+  await expect(status).toContainText('home/photos')
+
+  // A saved edit also invalidates the preview if the first session check fails.
+  await page.route('**/api/shortcuts/photos', route => route.fulfill({ json: { id: 'photos' } }))
+  await page.route('**/api/session', route => route.fulfill({ status: 503, json: { error: 'Session offline' } }), { times: 1 })
+  await page.getByRole('button', { name: 'Edit Photos' }).click()
+  await page.getByLabel('Destination URL').fill('https://changed.example.org/')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('alert')).toContainText('Session offline')
+  await expect(status).toContainText('The directory changed')
+})
+
+test('visits refresh rankings and filters, while edits and account switches invalidate counts', async ({ page }) => {
+  const state = await directory(page, 'first')
+  let loads = 0
+  await page.route('**/api/shortcuts?*', route => {
+    loads++
+    return route.fulfill({ json: ['alpha', 'beta'].map(id => ({
+      id, provider: 'lab', keyword: id, name: id + state.revision, url: 'https://example.org/',
+      aliases: [], tags: [], category: 'Lab', favorite: true, personal: false, uses: 0,
+    })) })
+  })
+  let uses = 1
+  await page.route('**/api/usage', route => {
+    expect(route.request().headers()['x-waystone-account']).toBe('admin')
+    if (uses === 3) state.revision = 'edited'
+    if (uses === 4) state.user = member
+    return route.fulfill({ json: { providers: { lab: uses }, shortcuts: { beta: uses } } })
+  })
+  await page.goto('/')
+  await expect(page.locator('.shortcut-row').first()).toContainText('alphafirst')
+  const initial = loads
+  state.usageRevision = '1'
+  await returnToTab(page)
+  await expect(page.locator('.shortcut-row').first()).toContainText('betafirst')
+  await page.goto('/#favorites')
+  const filter = page.getByLabel('Filter by category')
+  await filter.selectOption('Lab')
+  await page.getByLabel('Search shortcuts').fill('beta')
+  for (uses = 2; uses <= 4; uses++) {
+    state.usageRevision = String(uses)
+    await returnToTab(page)
+    if (uses === 2) {
+      await expect(page.locator('.shortcut-row')).toContainText('2 uses')
+      await expect(filter).toHaveValue('Lab')
+      expect(loads).toBe(initial)
+    } else if (uses === 3) {
+      await expect(page.locator('.shortcut-row')).toContainText('betaedited')
+      expect(loads).toBe(initial + 1)
+    } else {
+      await expect(page.getByText('Alex', { exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Edit betaedited' })).toHaveCount(0)
+      await expect(page.getByText('4 uses')).toHaveCount(0)
+    }
   }
 })
