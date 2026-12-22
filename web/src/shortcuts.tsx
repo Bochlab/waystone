@@ -141,6 +141,10 @@ function Launch({ item, keyword = item.keyword, children, className = '', reason
   </>
 }
 
+function destinationHost(url: string) {
+  try { return new URL(url).host } catch { return '' }
+}
+
 // Keep the result in one text node. Some screen readers announce only
 // the first fragment when the shortcut, alias and URL arrive separately.
 function previewText({ match, fallback, url, message }: Resolution, provider: string) {
@@ -152,8 +156,7 @@ function previewText({ match, fallback, url, message }: Resolution, provider: st
     lines.push(match.name + ' · ' + scope + source + ' · ' + provider + ' ' + match.keyword + alias)
   }
   if (fallback) {
-    let host = 'the search provider'
-    try { host = new URL(url).host } catch { /* Still show the complete destination. */ }
+    const host = destinationHost(url) || 'the search provider'
     lines.push('External search · The full query goes to ' + host + '.')
   }
   if (message) lines.push(message + (!match && !fallback ? ' This stays in Waystone.' : ''))
@@ -421,13 +424,11 @@ export function Library({ catalog, page, title }: { catalog: Catalog, page: stri
 function Suggestion({ item, args, match }: { item: Shortcut, args: string, match: Resolution['match'] }) {
   const exact = match?.keyword === item.keyword && match.personal === item.personal
   const keyword = exact && match.alias || item.keyword
-  let host = ''
-  try { host = new URL(item.url).host } catch { /* Keep the command usable with an unfamiliar URL. */ }
   const label = <>
     <SiteIcon item={item} />
     <strong>{item.name}</strong>
     <kbd>{item.provider} {keyword}</kbd>
-    <small>{host}</small>
+    <small>{destinationHost(item.url)}</small>
     <ArrowUpRight />
   </>
   const required = requiredArguments(item)

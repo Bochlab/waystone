@@ -214,12 +214,19 @@ func (s server) signedIn(fn func(http.ResponseWriter, *http.Request, auth.Sessio
 			httpjson.Error(w, 401, "Sign in first.")
 			return
 		}
-		if account := r.Header.Get("X-Waystone-Account"); account != "" && account != session.User.ID {
-			httpjson.Error(w, 409, "Account changed. Reload the directory.")
+		if !checkAccount(w, r, session.User.ID) {
 			return
 		}
 		fn(w, r, session)
 	}
+}
+
+func checkAccount(w http.ResponseWriter, r *http.Request, id string) bool {
+	if account := r.Header.Get("X-Waystone-Account"); account != "" && account != id {
+		httpjson.Error(w, 409, "Account changed. Reload the directory.")
+		return false
+	}
+	return true
 }
 
 func (s server) resolve(w http.ResponseWriter, r *http.Request) {
@@ -246,8 +253,7 @@ func (s server) resolve(w http.ResponseWriter, r *http.Request) {
 	if session.User != nil {
 		user = *session.User
 	}
-	if account := r.Header.Get("X-Waystone-Account"); !navigate && account != "" && account != user.ID {
-		httpjson.Error(w, 409, "Account changed. Reload the directory.")
+	if !navigate && !checkAccount(w, r, user.ID) {
 		return
 	}
 	query := r.URL.Query()
