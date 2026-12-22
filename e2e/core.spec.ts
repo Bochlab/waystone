@@ -92,6 +92,9 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     expect((await api.post('/api/users', { data: member })).ok()).toBe(true)
     await api.post('/api/logout', { data: {} })
     expect((await api.post('/api/login', { data: member })).ok()).toBe(true)
+    await page.goto('/')
+    const tip = page.getByRole('region', { name: 'Address bar tip' })
+    await expect(tip).toContainText('go photos sample')
     const miss = '/s/lab?q=Backup+other+words'
     const add = page.getByRole('link', { name: 'Add “backup” as a new shortcut' })
     const editor = page.getByRole('dialog', { name: 'New shortcut' })
@@ -112,6 +115,8 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     await editor.getByLabel('Destination URL').fill(destination + 'snapshots')
     await editor.getByRole('button', { name: 'Create shortcut' }).click()
     await expect(page.getByRole('button', { name: 'Edit Backups' })).toBeVisible()
+    await expect(tip.getByRole('link')).toHaveAttribute('href', '#browser/lab')
+    await expect(tip).toContainText('lab backup')
     expect(await shortcuts('backup')).toMatchObject([{ provider: 'lab', keyword: 'backup', personal: true, uses: 0 }])
     const personal = page.getByRole('link', { name: /Backups lab backup/ })
     await page.goto('/s/lab?q=backp')

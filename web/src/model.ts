@@ -122,5 +122,11 @@ export function launchBlock(item: Shortcut, catalog: Catalog) {
 }
 
 export function exampleShortcut(catalog: Catalog, provider?: string) {
-  return catalog.shortcuts.find(s => (!provider || s.provider === provider) && !needsInput(s) && !launchBlock(s, catalog))
+  const available = (s: Shortcut) => (!provider || s.provider === provider) && !launchBlock(s, catalog)
+  return catalog.shortcuts.find(s => !needsInput(s) && available(s)) ?? catalog.shortcuts.find(available)
+}
+
+export function exampleQuery(item: Shortcut) {
+  const count = Math.max(0, ...Array.from(item.url.matchAll(/\{([1-9q])\}/g), match => Number(match[1]) || 1))
+  return [item.keyword, ...['sample', 'project', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'].slice(0, count)].join(' ')
 }

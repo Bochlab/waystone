@@ -289,3 +289,40 @@ test('contrast in every palette and both Modern themes', async ({ page }) => {
     await page.evaluate(() => { document.documentElement.style.zoom = '' })
   }
 })
+
+test('browser setup after saving and when joining a directory', async ({ page }) => {
+  const state = await directory(page, 'start')
+  await page.route('**/api/shortcuts', route => {
+    state.revision += 'a'
+    return route.fulfill({ json: { id: 'photos' } })
+  })
+  const tip = page.getByRole('region', { name: 'Address bar tip' })
+  const setup = tip.getByRole('link', { name: 'Set up lab in your browser' })
+  for (const theme of ['materia', 'light']) {
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.evaluate(t => { localStorage.clear(); localStorage.setItem('waystone.theme', t) }, theme)
+      await page.reload()
+      await page.getByRole('button', { name: 'New shortcut' }).press('Enter')
+      const dialog = page.getByRole('dialog')
+      await dialog.getByLabel('Provider').selectOption('lab')
+      await dialog.getByLabel('Keyword').fill('photos')
+      await dialog.getByLabel('Name', { exact: true }).fill('Photos')
+      await dialog.getByLabel('Destination URL').fill('https://photos.example.org/')
+      await dialog.getByRole('button', { name: 'Create shortcut' }).press('Enter')
+      await expect(setup).toHaveAttribute('href', '#browser/lab')
+      await checkReflow(page, 'After save')
+      await setup.press('Enter')
+      await expect(page.getByRole('combobox', { name: 'Provider' })).toHaveValue('lab')
+      await page.getByText('Troubleshoot a shortcut').press('Enter')
+      await expect(page.getByLabel('Test URL', { exact: true })).toHaveValue(/\/s\/lab\?q=photos$/)
+      await expect(page.getByText(/Only typing the command/)).toBeVisible()
+      await page.goto('/#dashboard')
+      await expect(tip).toContainText('lab photos')
+      await checkReflow(page, 'Joining a directory')
+      await tip.getByRole('button', { name: 'Dismiss' }).press('Space')
+      await expect(tip).toHaveCount(0)
+      await page.goto('/#shortcuts')
+    }
+  }
+})

@@ -5,17 +5,19 @@ import {
 } from 'lucide-react'
 import { NameField, SiteIcon } from './icon-picker'
 import { api } from './api'
-import { commaList, commandPath, exampleShortcut, launchBlock, keywordPattern, matches, needsInput, searchPath, shortcutAction, sourceNames,
+import { read, save } from './preferences'
+import { commaList, commandPath, exampleQuery, exampleShortcut, launchBlock, keywordPattern, matches, needsInput, searchPath, shortcutAction, sourceNames,
   type Catalog, type Resolution, type Session, type Shortcut } from './model'
 import { Alert, Brand, Button, Confirm, Dialog, Form, keepListFocus } from './ui'
 
 type Draft = Pick<Shortcut, 'provider' | 'keyword'>
 
-function ShortcutEditor({ shortcut, catalog, close, favorite }: {
+function ShortcutEditor({ shortcut, catalog, close, favorite, created }: {
   shortcut: Shortcut | Draft
   catalog: Catalog
   close: () => void
   favorite: boolean
+  created: (id: string) => void
 }) {
   const item = 'id' in shortcut ? shortcut : undefined
   const [remove, setRemove] = useState(false)
@@ -32,7 +34,7 @@ function ShortcutEditor({ shortcut, catalog, close, favorite }: {
   const path = item ? 'shortcuts/' + item.id : 'shortcuts'
   return <Dialog title={item ? 'Edit shortcut' : 'New shortcut'} close={close}>
     <Form onSave={async data => {
-      await api(path, item ? 'PUT' : 'POST', {
+      const saved = await api<Shortcut>(path, item ? 'PUT' : 'POST', {
         editVersion: item?.editVersion, provider, keyword, name: String(data.get('name')).trim(), url: url.trim(),
         aliases: previous ? [...aliasList.filter(a => a !== keyword), ...(data.has('keep') ? [previous] : [])] : aliasList,
         icon: data.get('icon'),
@@ -40,6 +42,7 @@ function ShortcutEditor({ shortcut, catalog, close, favorite }: {
         tags: String(data.get('tags')).split(lineTags ? '\n' : ',').map(t => t.trim()).filter(Boolean),
         personal, favorite: data.has('favorite'),
       }, { account: catalog.account })
+      if (!item) created(saved.id)
       catalog.refresh(item ? 'Shortcut updated' : 'Shortcut created')
       close()
     }}>
@@ -135,7 +138,6 @@ function Launch({ item, children, className = '', reason }: {
 
 function Launcher({ catalog }: { catalog: Catalog }) {
   const input = useRef<HTMLInputElement>(null)
-  const example = exampleShortcut(catalog)
   useEffect(() => {
     function focus(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
@@ -158,10 +160,6 @@ function Launcher({ catalog }: { catalog: Catalog }) {
       <kbd>Ctrl K</kbd>
       <Button type="submit" aria-label="Launch"><ArrowRight /></Button>
     </form>
-    <div className="flex flex-wrap items-center gap-2 hint">
-      {example ? <>Try <kbd>{example.provider}</kbd><kbd>Space</kbd><kbd>{example.keyword}</kbd><kbd>Enter</kbd></>
-        : <>Add <kbd>go</kbd> to your browser to launch from any tab.</>}
-    </div>
   </section>
 }
 
@@ -235,7 +233,6 @@ function Dashboard({ catalog, edit, create }: Omit<ListProps, 'items'> & { creat
   const top = [...catalog.shortcuts].sort((a, b) => b.uses - a.uses).slice(0, 5)
   const active = catalog.providers.filter(p => p.enabled)
   return <>
-    <Launcher catalog={catalog} />
     {!top.length ? <section className="panel stack">
       <h2>Get started</h2>
       <div className="steps">
@@ -338,16 +335,30 @@ export function Library({ catalog, page, title }: { catalog: Catalog, page: stri
     // Consume the draft once so reloads and account changes don't reopen it.
     if (newShortcutPath.test(location.hash)) history.replaceState(null, '', '#shortcuts')
   }, [])
+  const preference = 'browserHint.' + catalog.account
+  const [dismissed, setDismissed] = useState(() => read(preference) === 'off')
+  const [created, setCreated] = useState('')
+  const saved = created && catalog.shortcuts.find(s => s.id === created)
+  const example = !dismissed && (saved && !launchBlock(saved, catalog) ? saved : page === 'dashboard' && exampleShortcut(catalog))
   const create = () => setEditing({ provider: 'go', keyword: '' })
   return <>
     <header className="page-top">
       <h1>{title}</h1>
       <Button onClick={create} autoFocus={!!editing}><Plus />New shortcut</Button>
     </header>
+    {page === 'dashboard' && <Launcher catalog={catalog} />}
+    {example && <section className="panel flex items-center gap-4 flex-wrap" aria-label="Address bar tip" ref={keepListFocus}>
+      <Monitor />
+      <div className="flex-1 min-w-0">
+        <p><a href={'#browser/' + example.provider}>Set up {example.provider} in your browser</a> to type <kbd>{example.provider} {exampleQuery(example)}</kbd> in a new tab.</p>
+        <small>Optional. Quick launch works here without browser setup.</small>
+      </div>
+      <Button variant="ghost" onClick={() => { save(preference, 'off'); setDismissed(true) }}>Dismiss</Button>
+    </section>}
     {page === 'dashboard' ? <Dashboard catalog={catalog} edit={setEditing} create={create} />
       : <Directory catalog={catalog} favorites={page === 'favorites'} edit={setEditing} />}
     {editing && <ShortcutEditor shortcut={editing} catalog={catalog}
-      favorite={page === 'favorites'} close={() => setEditing(null)} />}
+      created={setCreated} favorite={page === 'favorites'} close={() => setEditing(null)} />}
   </>
 }
 

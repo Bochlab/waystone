@@ -33,6 +33,8 @@ test('preview commands and search the public docs under a project path', async (
   await page.getByRole('button', { name: 'go nas' }).click()
   await expect(address).toHaveValue('go nas')
   await expect(destination).toHaveText('https://nas.example.com')
+  await page.getByRole('button', { name: 'go repo bochlab waystone' }).press('Enter')
+  await expect(destination).toHaveText('https://github.com/bochlab/waystone')
   await address.fill('GO pics')
   await expect(destination).toHaveText('https://photos.example.com')
   await address.fill('git cats & dogs')

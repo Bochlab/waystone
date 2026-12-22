@@ -4,6 +4,8 @@
 
 Set up `go` once in each browser profile. Keep the saved URL when upgrading unless your provider key or origin changes. Every shortcut under it works immediately. To follow along, [create a shortcut](shortcuts.md#open-a-service) called `photos` first, or use a keyword you already have.
 
+The dashboard suggests a command from your directory. After saving a shortcut, use the setup link for its provider or choose **Dismiss** to hide the tip in this browser. **Quick launch** works without registration. A direct **Test URL** checks the server and counts a successful visit. To verify registration, type the command in a fresh tab.
+
 Open **Browser setup** on your Waystone server. Choose your browser and select the **Waystone · go** provider. Keep that tab open so you can copy the three values into a second tab.
 
 ![Waystone Browser setup with the settings address and the three values to copy](assets/browser.webp)

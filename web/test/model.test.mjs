@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { commandPath, chromePolicy, exampleShortcut, commaList, launchBlock, loginReturn, matches, needsInput, searchPath, shortcutAction } from '../src/model.ts'
+import { commandPath, chromePolicy, exampleQuery, exampleShortcut, commaList, launchBlock, loginReturn, matches, needsInput, searchPath, shortcutAction } from '../src/model.ts'
 
 test('browser queries survive punctuation and Unicode', () => {
   const path = searchPath('go', 'lookup a/b?c&q=1 + ☕#page')
@@ -78,4 +78,10 @@ test('only admins can remove unavailable discoveries and nobody can edit a manag
     assert.equal(shortcutAction({ personal: true }, admin), 'edit')
     assert.equal(shortcutAction({ personal: false }, admin), admin ? 'edit' : undefined)
   }
+})
+
+test('a directory with only templates still has a complete address-bar example', () => {
+  const repo = { provider: 'lab', keyword: 'repo', url: 'https://git.example.org/{1}/{2}' }
+  const catalog = { providers: [{ key: 'lab', enabled: true }], shortcuts: [repo] }
+  assert.equal(exampleQuery(exampleShortcut(catalog)), 'repo sample project')
 })
