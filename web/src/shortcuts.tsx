@@ -165,20 +165,18 @@ function previewText({ match, fallback, url, message }: Resolution, provider: st
 }
 
 function useResolution(command: Record<string, string> | undefined, account?: string, revision?: string) {
-  const [result, setResult] = useState<Resolution>()
-  const [error, setError] = useState('')
+  const [reply, setReply] = useState<{ command?: typeof command, account?: string, result?: Resolution, error?: string }>({})
   useEffect(() => {
-    setResult(undefined)
-    setError('')
     if (!command) return
     const controller = new AbortController()
     const { signal } = controller
     api<Resolution>('resolve?' + new URLSearchParams(command), 'GET', undefined, { signal, account })
-      .then(data => { if (!signal.aborted) setResult(data) })
-      .catch(err => { if (!signal.aborted) setError(err.message) })
+      .then(result => { if (!signal.aborted) setReply({ command, account, result }) })
+      .catch(err => { if (!signal.aborted) setReply({ command, account, error: err.message }) })
     return () => controller.abort()
   }, [command, account, revision])
-  return { result, error }
+  // Revalidating the same lookup must keep an open argument prompt mounted.
+  return reply.command === command && reply.account === account ? reply : {}
 }
 
 function Launcher({ catalog }: { catalog: Catalog }) {
@@ -433,7 +431,7 @@ function Suggestion({ item, args, match }: { item: Shortcut, args: string, match
   </>
   const required = requiredArguments(item)
   if (exact || required > (args ? args.split(/\s+/).length : 0)) {
-    return <Launch item={item} keyword={keyword} args={args} className="suggestion">{label}</Launch>
+    return <Launch key={keyword + ' ' + item.url} item={item} keyword={keyword} args={args} className="suggestion">{label}</Launch>
   }
   return <a className="suggestion" href={searchPath(item.provider, keyword + (required ? ' ' + args : ''))}>{label}</a>
 }

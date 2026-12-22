@@ -169,12 +169,21 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     await expect(args).toBeFocused()
     expect(await shortcuts('repo')).toMatchObject([{ uses: 0 }])
     await page.keyboard.insertText(' café/#1')
+    const returnToTab = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    if (browserName === 'chromium') {
+      const [other] = await shortcuts('backup')
+      expect((await api.put('/api/shortcuts/' + other.id + '/favorite', { data: { favorite: true } })).ok()).toBe(true)
+      const refreshed = page.waitForResponse('**/api/resolve?*')
+      await returnToTab()
+      await refreshed
+      await expect(args).toHaveValue('bochlab café/#1')
+      await expect(args).toBeFocused()
+    }
     await args.press('Enter')
     await expect(page).toHaveURL(destination + 'bochlab/caf%C3%A9%2F%231')
     await expect.poll(() => shortcuts('repo')).toMatchObject([{ uses: 1 }])
 
     // Another tab switches accounts, then saves the missing keyword.
-    const returnToTab = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await page.goto('/s/lab?q=backp')
     await expect(personal).toBeVisible()
     await api.post('/api/logout', { data: {} })
