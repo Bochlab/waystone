@@ -18,14 +18,29 @@
 </head>
 <body class="site-{{script}}">
   <a class="skip" href="#{{skip}}">Skip to content</a>
-  <header class="site-header">
+  <header class="masthead">
+   <div class="site-header">
     <a class="logo" href="{{root}}"><img width="32" height="36" src="{{root}}waystone.svg" alt="">Waystone</a>
     <nav aria-label="Main">
       <a href="{{home}}#features">Features</a>
       <a href="{{home}}#install">Install</a>
       <a href="{{root}}docs/" {{current}}>Docs</a>
-      <a class="github" href="https://github.com/Bochlab/waystone" aria-label="Waystone on GitHub">{{icon:mark-github}}<span>GitHub</span></a>
+      <a href="{{root}}api/" {{apiCurrent}}>API</a>
     </nav>
+    <div id="search" role="search" hidden>
+      <label class="search-box">
+        {{icon:search}}
+        <input id="query" type="search" aria-label="Search docs" placeholder="Search docs and API" maxlength="120"
+          aria-keyshortcuts="/ Control+k Meta+k" aria-controls="matches" autocomplete="off" spellcheck="false">
+        <kbd>/</kbd>
+      </label>
+      <div id="results" class="window" hidden>
+        <p id="status" role="status"></p>
+        <nav id="matches" aria-label="Search results"></nav>
+      </div>
+    </div>
+    <a class="github" href="https://github.com/Bochlab/waystone" aria-label="Waystone on GitHub">{{icon:mark-github}}<span>GitHub</span></a>
+   </div>
   </header>
   <main id="main">{{body}}</main>
   <footer class="site-footer">

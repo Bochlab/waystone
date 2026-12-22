@@ -92,7 +92,7 @@ The [REST API](docs/api.md#rest-quick-start) lets scripts create and update shor
 
 > Add a personal shortcut for `go photos` pointing to `https://photos.example.com/`. Use the Immich icon. Preview the destination before I use it.
 
-Tokens inherit the account’s permissions. A regular user can manage personal links. An administrator can also manage shared links and providers.
+Browse the [REST endpoints](https://waystone.bochlab.dev/api/) and [MCP tools](https://waystone.bochlab.dev/api/mcp/) for copyable requests and example responses. Tokens inherit the account’s permissions. A regular user can manage personal links. An administrator can also manage shared links and providers.
 
 ## Two themes
 
@@ -101,7 +101,7 @@ Materia offers six window colors and optional sound effects. Modern has light an
 ![Modern light shortcut directory showing search, categories, favorites and usage counts](docs/assets/modern.webp)
 
 <details>
-<summary>Modern dark, mobile, browser setup and MCP screenshots</summary>
+<summary>Modern dark, mobile, browser setup, API and MCP screenshots</summary>
 
 ![Modern dark dashboard](docs/assets/dark.webp)
 
@@ -113,6 +113,10 @@ Materia offers six window colors and optional sound effects. Modern has light an
 ![Popular search providers with category filters and template search](docs/assets/providers.webp)
 
 ![API tokens and copyable Claude Code configuration in Modern light](docs/assets/mcp.webp)
+
+![REST reference for previewing a shortcut, with query parameters, a curl request and the JSON response](docs/assets/api-reference.webp)
+
+<img src="docs/assets/mcp-reference.webp" alt="Mobile MCP reference for the resolve_shortcut tool" width="320">
 
 </details>
 
@@ -129,6 +133,7 @@ Materia offers six window colors and optional sound effects. Modern has light an
 | [Automatic discovery](docs/discovery.md) | Docker labels, Kubernetes annotations, Homepage and Traefik |
 | [Single sign-on](docs/sso.md) | OpenID Connect with Keycloak, Authentik and other providers |
 | [Backup and migration](docs/backup.md) | SQLite, PostgreSQL, JSON and YAML |
+| [Redirect performance](docs/performance.md) | Diagnose a slow lookup, check visit counts and read metrics |
 | [REST API and MCP](docs/api.md) | Tokens, curl examples, Codex, Claude Code and Copilot |
 
 ## Community

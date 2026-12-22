@@ -1,16 +1,16 @@
 # REST API and MCP
 
-[Create a link with curl](#rest-quick-start) · [Connect an AI client](#optional-mcp-server) · [Endpoint reference](#endpoints) · [Compatibility](compatibility.md)
+[REST reference](https://waystone.bochlab.dev/api/) · [MCP tools](https://waystone.bochlab.dev/api/mcp/) · [Connect an AI client](#optional-mcp-server) · [Compatibility](compatibility.md)
 
-Open **API tokens & MCP** to create a named token for one integration. Copy it when it appears. The database stores a digest. Tokens have the current permissions of their owner, work until revoked and cannot manage accounts or issue other tokens. Use a regular account for personal shortcuts. Reserve administrator tokens for shared shortcuts and provider management.
+Open **API tokens & MCP**. Create a named token for one integration and copy it when it appears. Waystone stores a digest. Tokens inherit their owner’s current permissions until revoked. Use a regular account for personal shortcuts. Reserve administrator tokens for shared links and provider changes.
 
 ![API tokens and MCP setup with the server URL and a copyable Codex configuration](assets/token.webp)
 
-Set `WAYSTONE_URL` to your origin (for example `https://go.example.com`) and load `WAYSTONE_TOKEN` from a secret manager or an interactive prompt. Use HTTPS outside loopback. Do not put tokens in URLs, screenshots, shell history or committed configuration.
+Set `WAYSTONE_URL` to your origin, such as `https://go.example.com`. Load `WAYSTONE_TOKEN` from a secret manager or interactive prompt. Use HTTPS outside loopback. Keep tokens out of URLs, screenshots, shell history and committed files.
 
 ## REST quick start
 
-Open **API tokens & MCP → Try the API with curl** for commands with your server address filled in. The examples below create a personal shortcut, preview the destination and search the directory.
+In **API tokens & MCP → Try the API with curl**, copy commands with your server address filled in. These two requests save a personal shortcut and preview its destination.
 
 ```sh
 curl -fsS "$WAYSTONE_URL/api/shortcuts" \
@@ -25,87 +25,54 @@ curl -fsS "$WAYSTONE_URL/api/shortcuts" \
 curl -fsS -G "$WAYSTONE_URL/api/resolve" \
   -H "Authorization: Bearer $WAYSTONE_TOKEN" \
   --data-urlencode 'provider=go' --data-urlencode 'q=repo bochlab waystone'
-
-curl -fsS -G "$WAYSTONE_URL/api/shortcuts" \
-  -H "Authorization: Bearer $WAYSTONE_TOKEN" --data-urlencode 'q=code'
 ```
 
-Resolution returns `{"url":"https://github.com/bochlab/waystone","suggestions":[],"message":""}`. An unmatched query returns the provider’s fallback URL if configured. Otherwise it returns an empty URL, a message and up to five suggestions for signed-in users. The preview does not increment counters or fetch the target. Browser navigation uses `GET /s/go?q=repo+bochlab+waystone` and receives a 302 on success. Never forward an API token to the destination.
-
-An administrator can add a provider for GitHub searches.
-
-```sh
-curl -fsS "$WAYSTONE_URL/api/providers" \
-  -H "Authorization: Bearer $WAYSTONE_TOKEN" \
-  --json '{
-    "key": "git", "name": "GitHub", "enabled": true,
-    "template": "https://github.com/search?q={q}"
-  }'
-```
+Check that `url` is `https://github.com/bochlab/waystone`. A preview never opens the target or counts a visit. Browser navigation uses `GET /s/go?q=repo+bochlab+waystone` and returns a 302 on success. Never forward an API token to a destination.
 
 ## Endpoints
 
-Send JSON with `Content-Type: application/json` on POST and PUT. Shortcut and provider lists are arrays. Use the string `id` from a list or save response in item paths. PUT replaces editable fields with one exception for [icons](#icons). Include the existing values you want to keep. Successful saves return the stored item and successful deletions return 204. Errors use `{"error":"message"}` for invalid data (400), missing authentication (401), insufficient permission (403), unknown items (404) and conflicts (409).
+The [REST reference](https://waystone.bochlab.dev/api/) includes methods, parameters and copyable requests and responses for each operation.
 
-| Method and path | Behavior |
+| Task | Start here |
 | --- | --- |
-| GET `/api/session` | Current user, role and capability flags |
-| GET `/api/icons` | Bundled icons keyed by identifier, with display names and optional aliases |
-| GET `/api/providers` | List providers, including disabled entries |
-| POST `/api/providers` | Create a provider as administrator |
-| PUT or DELETE `/api/providers/{id}` | Replace or delete as administrator. Move shortcuts before deletion. The default go key is permanent. |
-| GET `/api/shortcuts?q=term&limit=50&offset=0` | List a page of visible shortcuts. Each search word must occur somewhere in the metadata, aliases or URL. Matching ignores case and word order. All parameters are optional. |
-| POST `/api/shortcuts` | Create a shortcut. Defaults to provider go, personal for regular users and shared for administrators. |
-| PUT or DELETE `/api/shortcuts/{id}` | Replace or delete your personal entry or, as administrator, a shared entry |
-| PUT `/api/shortcuts/{id}/favorite` | Set `{"favorite":true}` or false for the current account |
-| GET `/api/resolve?provider=go&q=nas` | Preview a match or suggestions |
-| GET `/api/diagnostics` | Signed-in administrators can request a [support summary](support.md#collect-diagnostics) in the `summary` field. Open mode is excluded. |
-| GET `/api/metrics` | [Aggregate operational metrics](performance.md#operational-metrics) for signed-in administrators. Disabled by default. |
-| GET `/api/discovery` | Administrators can check sync status for each configured source. Returns `[]` when disabled. |
-| GET `/api/export?format=yaml` | Download YAML or JSON for this account. Defaults to version 1. Add `&version=2` to keep icon selections. Append `&parts=true` for an ordered JSON array of complete file strings from one snapshot in the requested version. Wait for the complete array before using any file. |
-| POST `/api/import/preview` | Check one file in a read-only snapshot. Returns `providers` and `shortcuts` counts, or the first conflict. |
-| POST `/api/import` | Send `{"data":"...file contents..."}` as for preview. Checks the file again and commits it atomically. Returns counts. See [transfer rules](backup.md). |
-| GET `/healthz` and `/readyz` | Unauthenticated liveness and database readiness |
+| Find or edit a link | [List shortcuts](https://waystone.bochlab.dev/api/), [resolve a query](https://waystone.bochlab.dev/api/resolve-shortcut/) or [set a favorite](https://waystone.bochlab.dev/api/set-favorite/) |
+| Manage searches | [List providers](https://waystone.bochlab.dev/api/list-providers/) or [add a provider](https://waystone.bochlab.dev/api/create-provider/) |
+| Move a directory | [Export](https://waystone.bochlab.dev/api/export-directory/), [preview an import](https://waystone.bochlab.dev/api/preview-import/) and [import](https://waystone.bochlab.dev/api/import-directory/) |
+| Check an installation | [Session](https://waystone.bochlab.dev/api/get-session/), [discovery](#discovered-shortcuts), [diagnostics](support.md#collect-diagnostics), [metrics](performance.md#operational-metrics) or [readiness](https://waystone.bochlab.dev/api/check-readiness/) |
+
+Send JSON on POST and PUT. Use the string `id` from a list or save response in item paths. **PUT replaces editable fields** except for [icons](#icons). Include `personal` explicitly to preserve visibility. The default is personal for regular users and shared for administrators. Successful saves return the stored item. Favorites and deletions return 204.
+
+Errors use `{"error":"message"}`. Check the HTTP status for invalid input (400), missing authentication (401), insufficient permission (403), missing items (404) and conflicts (409). An unrecognized hostname returns 421. See [network access](deployment.md#network-access).
 
 ### Shortcut previews
 
-`GET /api/resolve` and MCP `resolve_shortcut` return the destination in `url` or a message and up to five visible `suggestions` by default. Pass `limit` from 1 to 50 to adjust the number of suggestions. Previews never count visits.
+`GET /api/resolve` and MCP `resolve_shortcut` return a shortcut or fallback destination in `url`. Without a destination, check `message` and `suggestions`. The default limit is five suggestions. Pass `limit` from 1 to 50 to change it.
 
-For a signed-in user, a [local miss](shortcuts.md#unknown-keywords) can include `missingKeyword`. For example, `Potos holiday album` returns `"missingKeyword":"potos"` when `potos` has no active match. Use this optional field to prefill a new shortcut after the user chooses to create one. Normal validation and permissions apply when saving.
-
-The field is absent for invalid keywords, unavailable providers, external fallbacks and existing shortcuts that need arguments.
+A signed-in [local miss](shortcuts.md#unknown-keywords) can include `missingKeyword`. For example, `Potos holiday album` returns `"missingKeyword":"potos"` when no active entry matches. Use it to prefill a new shortcut after the user chooses to create one. Invalid keywords, unavailable providers, external fallbacks and existing shortcuts missing arguments omit this field.
 
 ### Icons
 
-Call `GET /api/icons` or MCP `list_icons` with your usual credentials. The response is a catalog such as `{"proxmox":{"name":"Proxmox VE","aliases":["pve","Proxmox Virtual Environment"]}, "generic-server":{"name":"Server"}}`. It contains no directory data.
+Look up names and aliases with [GET /api/icons](https://waystone.bochlab.dev/api/list-icons/) or [list_icons](https://waystone.bochlab.dev/api/mcp/list-icons/). The catalog contains no directory data.
 
-Use an exact identifier in the optional `icon` field on a shortcut or provider. For example, send `"icon":"proxmox"` to select Proxmox VE. Unknown identifiers, file paths and image URLs fail validation. With REST, this returns 400.
-
+- Send a bundled ID such as `"icon":"proxmox"` on a shortcut or provider. Unknown IDs, paths and remote URLs fail validation.
 - Omit `icon` on create for [automatic matching](shortcuts.md#choose-an-icon). Lists omit the field for automatic entries.
-- Omit it on update to keep the current selection. Send `"icon":""` to reset. Include the rest of the editable fields on every update.
-- You need permission to edit the entry. Discovered shortcuts always use automatic matching.
+- Omit it on update to preserve the current selection. Send `"icon":""` to reset. Discovered shortcuts always use automatic matching.
 
 ### Limits and pagination
 
-Shortcut lists and searches return up to 500 items by default. Set `limit` from 1 to 500 and `offset` to the number of matching items to skip. For example, request `/api/shortcuts?limit=100&offset=100` for the second page. Continue until a page contains fewer than `limit` entries. Results are ordered by provider and keyword, with personal entries first for equal keys. Use an export for a consistent snapshot while others are editing.
-
-An account can have 1,000 personal shortcuts. Existing entries above the limit remain editable. New personal shortcuts and moves into the personal directory return 409 at the limit. Shared and discovered shortcuts are separate.
-
-The server enforces same-origin browser writes. The encoded JSON body is limited to 128 KiB, or 1 MiB for imports. Larger requests return 413. Use the dedicated preview path to check a file. Older servers ignore unknown query parameters on `POST /api/import` and commit the file.
-
-Up to four accounts can upload one file each at a time. Waystone processes one complete import or preview alongside one export. A busy transfer or a sign-in rate limit returns 429 with `Retry-After` in seconds. An unrecognized hostname returns 421. See [network access](deployment.md#network-access).
-
-Providers and shortcuts accept an optional [`icon` ID](#icons). Provider fields are `key`, `name`, `enabled` and `template`. Leave the template empty for suggestions or use an HTTP(S) search URL containing `{q}`. A shortcut takes `provider` (key), `keyword`, `name`, `url`, optional `category`, string arrays `aliases` and `tags`, and booleans `personal` and `favorite`. The server assigns `id` and `uses`. Keywords, aliases and provider keys use 1–64 ASCII letters, digits, dots, underscores and hyphens, starting with a letter or digit. They are saved lowercase. Use at most 20 tags and 20 aliases. Names are at most 120 bytes, categories and tags 64 bytes, URLs and queries 4096 bytes. URL placeholders can only appear after the host. [Template examples](shortcuts.md#url-parameters).
-
-For an unfiltered walk, use `?limit=500&after=LAST_ID` instead of an offset after the first page. Supply the final visible item ID from the preceding page. Omit `q` and `offset`. A missing or no-longer-visible position returns 409. Restart the walk after a concurrent change.
+- **Lists and searches** return up to 500 shortcuts by default. Use `limit` from 1 to 500 and a non-negative `offset`. For example, `/api/shortcuts?limit=100&offset=100` returns page two. Stop when a page is shorter than `limit`.
+- **Unfiltered walks** can continue with `?limit=500&after=LAST_ID` using the last visible ID. Omit `q` and `offset`. Restart on 409. Use an [export](backup.md#portable-directory-files) for one consistent snapshot.
+- **Personal directories** hold 1,000 shortcuts per account. New entries and moves into a full directory return 409. Existing entries stay editable.
+- **Request bodies** can contain 128 KiB of encoded JSON, or 1 MiB for imports. Larger requests return 413. Always preview via `POST /api/import/preview`. Older servers ignore query parameters on `POST /api/import` and commit the file.
+- **Busy transfers and sign-in limits** return 429 with `Retry-After` in seconds. Four accounts can upload one file each at once. One import or preview can run alongside one export.
 
 ### Browser sessions
 
-`GET /api/session` returns `setupRequired`, `setupKeyRequired`, `open`, `anonymous`, `oidc`, `mcp` and either a `user` or `null`. The user has `id`, `username`, `admin`, `owner`, `local` and `suspended` fields. Administrators also receive `oidcRedirectURI` when a public origin is configured. In open mode, visitors have owner access. Anonymous resolution grants access only to shared destinations and provider fallbacks, without suggestions.
+`GET /api/session` returns capability flags and the current user or `null`. Administrators can also receive `oidcRedirectURI`. In open mode visitors have owner access. Anonymous resolution permits only shared destinations and provider fallbacks, without suggestions.
 
-Signed-in sessions include two opaque values. The account’s `directoryRevision` tracks edits and `usageRevision` tracks committed visit counts. A tab checks both values and the account ID before reusing its directory. A restart, eviction or relevant write requires a fresh fetch. If `directoryRevision` changes during pagination, discard the partial result and restart. Count changes alone do not move cursors. The dashboard sends `X-Waystone-Account` with directory loads, edits and transfers to reject requests for a different account (409). This optional consistency check never grants access.
+Before reusing a directory, compare the account ID, `directoryRevision` and `usageRevision`. Restart pagination if the directory revision changes. Count changes alone do not move cursors. Send the optional `X-Waystone-Account` header on directory requests to reject an account mismatch with 409. It never grants access.
 
-Use a same-origin browser session for account management. API tokens cannot change accounts or issue new tokens.
+Use a same-origin browser session for account management. API tokens cannot change accounts or issue tokens.
 
 | Method and path | Request or result |
 | --- | --- |
@@ -122,16 +89,16 @@ Use a same-origin browser session for account management. API tokens cannot chan
 
 ## Discovered shortcuts
 
-[Discovery](discovery.md) adds shared entries under `go`. The optional `source` field is `docker` or `kubernetes`. A shortcut with `stale: true` is unavailable. Both fields are read-only. You can search for these links, resolve active ones and mark favorites. Change their destinations in the source deployment. Only administrators can delete unavailable entries.
+[Discovery](discovery.md) adds shared links under `go`. The optional `source` (`docker` or `kubernetes`) and `stale` fields are read-only. Change destinations in the deployment. Only administrators can delete stale entries.
 
-Each object in `GET /api/discovery` includes `source`, `status` (`pending`, `ok` or `error`), active `count` and `skipped` from the last successful sync in this process. The UTC timestamp `lastSync` appears after the first success. During an outage the saved links remain active, even across restarts.
+[GET /api/discovery](https://waystone.bochlab.dev/api/check-discovery/) shows each source’s status (`pending`, `ok` or `error`), active `count`, `skipped` and `lastSync` in UTC after the first success. Saved links survive failed polls and restarts.
 
 ## Optional MCP server
 
 1. Set `WAYSTONE_MCP=true` and restart Waystone. With Compose, add it to `.env` and run `docker compose up -d`.
-2. In **API tokens & MCP**, create a token and store it securely. Set `WAYSTONE_TOKEN` in the environment that starts your client. For a remote client, set it on the remote host.
-3. Choose [Codex](#codex), [Claude Code](#claude-code) or [Copilot](#copilot) and copy the configuration into the file shown. If it already contains other servers, add only the Waystone entry. The copied URL uses the address in your browser. Check that the client can reach it.
-4. Restart the client and try a request. If using the examples below, replace `https://go.example.com` with your Waystone origin first.
+2. Create a token in **API tokens & MCP**. Set `WAYSTONE_TOKEN` in the environment that launches your client, on the remote host if applicable.
+3. Choose [Codex](#codex), [Claude Code](#claude-code) or [Copilot](#copilot). Copy the configuration and merge the Waystone entry into your existing file. Replace `https://go.example.com` in the examples with your reachable origin.
+4. Restart the client and try this request.
 
 > Create a personal Waystone shortcut called Photos with keyword `photos` under `go` for `https://photos.example.com/`. Look up Immich with `list_icons` and set that icon. Ask before replacing anything. Preview `go photos` and show me the destination.
 
@@ -182,15 +149,6 @@ Use the [Copilot user configuration](https://code.visualstudio.com/docs/agents/r
 
 ### Tools
 
-For a successful call, read the JSON in the first text block. Object results such as `list_icons` also include `structuredContent`. With the [2025 protocol](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#structured-content), clients expect that field to be an object. Waystone includes structured arrays and strings for list, search and delete results starting with [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog).
+Browse the [MCP tool reference](https://waystone.bochlab.dev/api/mcp/) for arguments, JSON-RPC calls and decoded results. Use `tools/list` to discover the tools available on your installation.
 
-| Tool | Arguments |
-| --- | --- |
-| `list_icons` | Empty object. Returns the [icon catalog](#icons). |
-| `list_providers` | Empty object |
-| `list_shortcuts` | `{}` or optional [pagination](#limits-and-pagination) such as `{"limit":50,"offset":0}` |
-| `search_shortcuts` | `{"query":"photos"}` with the same optional `limit` and `offset` |
-| `resolve_shortcut` | `{"provider":"go","query":"repo bochlab waystone"}` |
-| `create_shortcut`, `update_shortcut` | Complete shortcut fields including `personal` and optional `icon`. Supply `id` for update only. Omit `uses`. |
-| `save_provider` | Provider fields including optional `icon`. Supply an existing `id` to update. Administrator only. |
-| `delete_provider` | `{"id":"..."}` for an empty non-default provider. Administrator only. |
+Read the JSON in the first text block of a successful call. Object results such as `list_icons` also include `structuredContent`. The [2025 protocol](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#structured-content) requires an object there. Waystone also returns structured arrays and strings starting with [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog).

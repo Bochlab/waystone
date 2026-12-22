@@ -1,8 +1,5 @@
 <div class="guide">
   <aside class="chapters window">
-    <button id="search-docs" type="button" aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k">
-      {{icon:search}} Search docs <kbd>/</kbd>
-    </button>
     <details id="chapters" open>
       <summary>{{icon:three-bars}} Guides {{icon:chevron-down}}</summary>
       <nav aria-label="Documentation">{{links}}</nav>
@@ -23,12 +20,3 @@
     {{contents}}
   </nav>
 </div>
-<dialog id="search" class="window" aria-label="Search docs" closedby="any">
-  <div class="search-box">
-    {{icon:search}}
-    <input id="query" type="search" aria-label="Search docs" placeholder="Search the guides…" maxlength="160" autocomplete="off" autofocus>
-    <button class="close" aria-label="Close search">{{icon:x}}</button>
-  </div>
-  <p id="status" role="status"></p>
-  <nav id="matches" aria-label="Search results"></nav>
-</dialog>

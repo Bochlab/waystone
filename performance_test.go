@@ -27,7 +27,7 @@ import (
 	"github.com/bochlab/waystone/internal/testdb"
 )
 
-// TestRedirectProfile is opt-in. See docs/performance.md for the protocol.
+// TestRedirectProfile is opt-in. See docs/profiling.md for the protocol.
 func TestRedirectProfile(t *testing.T) {
 	if os.Getenv("WAYSTONE_PROFILE") == "" {
 		t.Skip("set WAYSTONE_PROFILE to run the HTTP workload")

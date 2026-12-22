@@ -33,5 +33,6 @@ for (const path of globSync('diagram-*.svg')) {
   assert.doesNotMatch(read(path), /@import|<script\b|(?:href|src)="https?:/, 'Diagrams must work offline')
 }
 const entries = JSON.parse(read('search.json'))
+assert.equal(new Set(entries.map(item => item.url)).size, entries.length, 'Search result URLs must be unique')
 for (const item of entries) check('index.html', item.url)
 console.log(`Verified links in ${pages.size} pages and ${entries.length} search results.`)

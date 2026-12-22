@@ -1,7 +1,9 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { audit, checkReflow } from './accessibility'
 
-test('preview commands and search the public docs under a project path', async ({ page }) => {
-  const root = 'https://example.org/waystone/'
+const root = 'https://example.org/waystone/'
+
+async function serveSite(page: Page) {
   const unexpected: string[] = []
   await page.route('**/*', async route => {
     const url = route.request().url()
@@ -14,8 +16,16 @@ test('preview commands and search the public docs under a project path', async (
     await route.fulfill({ path: '../dist/pages/' + file })
   })
 
+  return unexpected
+}
+
+test('preview commands and search the public docs under a project path', async ({ page }) => {
+  const unexpected = await serveSite(page)
   await page.goto(root)
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Your apps,')
+  const search = page.getByRole('searchbox', { name: 'Search docs' })
+  const results = page.getByRole('navigation', { name: 'Search results' })
+  await expect(search).toBeInViewport()
   const address = page.getByLabel('Example command')
   const destination = page.locator('#destination')
   await expect(destination).toHaveText('https://photos.example.com')
@@ -36,6 +46,20 @@ test('preview commands and search the public docs under a project path', async (
   await page.getByRole('link', { name: 'Features' }).click()
   const features = page.locator('#features')
   await expect(features.getByRole('heading', { name: 'Single sign-on' })).toBeInViewport()
+  await expect(search).toBeInViewport()
+  await page.getByRole('link', { name: 'Features' }).focus()
+  await page.keyboard.press('Control+k')
+  await expect(search).toBeFocused()
+  const first = results.getByRole('link').first()
+  await search.fill('docker')
+  await expect(first).toHaveAttribute('href', './docs/#docker')
+  await search.fill('kubernets')
+  await expect(first).toHaveAttribute('href', './docs/kubernetes/')
+  await search.press('ArrowDown')
+  await expect(first).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(results).toBeHidden()
+  await expect(page.getByRole('link', { name: 'Features' })).toBeFocused()
   await expect(features.getByRole('link', { name: 'Kubernetes route' })).toHaveAttribute('href', 'docs/discovery/#kubernetes')
   await page.getByRole('link', { name: 'Install', exact: true }).click()
   const install = page.locator('#install')
@@ -60,14 +84,26 @@ test('preview commands and search the public docs under a project path', async (
   await page.getByLabel('Window color').selectOption('Mako')
   await page.getByRole('navigation', { name: 'Main' }).getByText('Docs').click()
   await expect(page.locator('body')).toHaveAttribute('data-palette', 'Mako')
+  const chapters = page.locator('.chapters')
+  await expect(chapters).toHaveCSS('position', 'sticky')
+  expect(await chapters.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.keyboard.press('/')
   await page.getByRole('searchbox').fill('Codex')
   await expect(page.locator('#matches a').first()).toContainText('Codex')
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(root + 'docs/api/#codex')
   await expect(page.locator('#codex')).toBeInViewport()
+  await page.evaluate(() => document.fonts.ready)
+  expect(await page.evaluate(() => document.querySelector('#codex')!.getBoundingClientRect().top >=
+    document.querySelector('.masthead')!.getBoundingClientRect().bottom)).toBe(true)
   await expect(page.locator('#codex + p + .code .hljs-section').first()).toContainText('mcp_servers')
   await page.setViewportSize({ width: 360, height: 740 })
+  await expect(search).toBeInViewport()
+  await search.fill('dokcer compose')
+  await expect(first).toContainText('Docker Compose')
+  await search.press('Escape')
+  await expect(results).toBeHidden()
   const config = page.locator('#codex + p + .code')
   await page.evaluate(() => {
     navigator.clipboard.writeText = async () => { throw new DOMException('Blocked', 'NotAllowedError') }
@@ -82,7 +118,9 @@ test('preview commands and search the public docs under a project path', async (
   const blocks = page.locator('article pre')
   expect(await blocks.evaluateAll(items => items.every(el => el.scrollHeight <= el.clientHeight + 1))).toBe(true)
   await page.getByText('Guides', { exact: true }).click()
-  await page.getByRole('navigation', { name: 'Documentation' }).getByText('Browser setup').click()
+  const guides = page.getByRole('navigation', { name: 'Documentation' })
+  await guides.getByText('Getting started').click()
+  await guides.getByText('Browser setup').click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Connect the address bar')
   await page.getByText('On this page', { exact: true }).filter({ visible: true }).click()
   await page.getByRole('navigation', { name: 'On this page' }).getByText('Firefox').click()
@@ -106,5 +144,61 @@ test('preview commands and search the public docs under a project path', async (
   await page.getByRole('link', { name: 'Authentik guide' }).click()
   await expect(page.locator('#use-a-helm-blueprint')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  expect(unexpected).toEqual([])
+})
+
+test('browse REST and MCP examples without contacting an instance', async ({ page }) => {
+  const unexpected = await serveSite(page)
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: root })
+  await page.setViewportSize({ width: 1366, height: 650 })
+  await page.goto(root + 'docs/')
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'API' }).click()
+  await expect(page).toHaveURL(root + 'api/')
+  await audit(page, 'REST reference')
+  const title = page.getByRole('heading', { level: 1 })
+  await expect(title).toHaveText('List shortcuts')
+  await page.getByRole('link', { name: /Resolve shortcut/ }).click()
+  await expect(page).toHaveURL(root + 'api/resolve-shortcut/')
+  await expect(page.locator('article')).toContainText('/api/resolve')
+  await page.getByRole('button', { name: 'Copy request' }).click()
+  const curl = await page.evaluate(() => navigator.clipboard.readText())
+  expect(curl).toContain('$WAYSTONE_URL/api/resolve')
+  expect(curl).toContain('Bearer $WAYSTONE_TOKEN')
+  await page.getByRole('link', { name: 'MCP tools' }).click()
+  await expect(page).toHaveURL(root + 'api/mcp/')
+  const search = page.getByRole('searchbox')
+  await search.fill('GET /api/shortcuts')
+  await expect(page.locator('#matches a').first()).toContainText('GET /api/shortcuts')
+  await search.fill('resolve_shortcut')
+  await expect(page.locator('#matches a').first()).toContainText('resolve_shortcut')
+  await search.press('Enter')
+  await expect(page).toHaveURL(root + 'api/mcp/resolve-shortcut/')
+  await expect(title).toHaveText('Resolve shortcut')
+  const example = page.locator('.samples code')
+  const request = JSON.parse(await example.first().innerText())
+  expect(request.method).toBe('tools/call')
+  expect(request.params.name).toBe('resolve_shortcut')
+  expect(JSON.parse(await example.last().innerText()).url).toContain('photos.example.com')
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.getByText('Tools', { exact: true }).click()
+  await page.getByRole('link', { name: 'Create shortcut' }).click()
+  await expect(title).toHaveText('Create shortcut')
+  await page.getByRole('link', { name: 'Jump to examples' }).click()
+  await expect(page.locator('.samples')).toBeInViewport()
+  await expect(search).toBeInViewport()
+  await checkReflow(page, 'Mobile MCP reference')
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+  await checkReflow(page, 'Mobile MCP reference with large text')
+
+  // The first query can be submitted before the search index is available.
+  const { promise, resolve } = Promise.withResolvers<void>()
+  await page.route('**/search.json', async route => {
+    await promise
+    await route.fallback()
+  })
+  await search.fill('docker')
+  await search.press('Enter')
+  resolve()
+  await expect(page).toHaveURL(root + 'docs/#docker')
   expect(unexpected).toEqual([])
 })

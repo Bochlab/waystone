@@ -1,0 +1,28 @@
+<div class="guide reference">
+  <aside class="chapters window">
+    <nav class="protocol" aria-label="Reference">
+      <a href="{{root}}api/" {{restCurrent}}>REST API</a>
+      <a href="{{root}}api/mcp/" {{mcpCurrent}}>MCP tools</a>
+    </nav>
+    <details id="chapters" open>
+      <summary>{{icon:three-bars}} {{menu}} {{icon:chevron-down}}</summary>
+      <nav aria-label="{{menu}}">{{links}}</nav>
+      {{palette}}
+    </details>
+  </aside>
+  <article id="article">
+    <header>
+      <p class="kicker">{{section}} / {{group}}</p>
+      <h1>{{heading}}</h1>
+    </header>
+    <div class="endpoint">{{endpoint}}</div>
+    <p>{{description}}</p>
+    <div class="access">{{icon:key}} {{access}}</div>
+    <a href="#examples" class="jump-examples">Jump to examples ↓</a>
+    {{parameters}}
+    <h2>{{resultLabel}}</h2>
+    <p>{{result}}</p>
+    <a href="{{root}}docs/api/{{details}}">{{more}} →</a>
+  </article>
+  <aside class="samples" id="examples" aria-label="Examples">{{samples}}</aside>
+</div>

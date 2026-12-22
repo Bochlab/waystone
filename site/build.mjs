@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { pin, publishedVersion } from './stable.mjs'
+import { rest, mcp } from './reference.mjs'
 import { hash } from 'node:crypto'
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
@@ -37,6 +38,11 @@ function highlight(text, lang) {
   return hljs.getLanguage(language) ? hljs.highlight(text, { language }).value : escape(text)
 }
 
+function code(text, lang, label = languages[lang] || lang, copy = 'Copy') {
+  const glyph = lang === 'sh' || lang === 'powershell' ? 'terminal' : 'file-code'
+  return `<div class="code"><div><span>${icon(glyph)}${escape(label)}</span><button data-copy aria-live="polite">${copy}</button></div><pre><code>${highlight(text, lang)}</code></pre></div>`
+}
+
 function diagram(text, root) {
   const alt = text.match(/^\s*accDescr:\s*(.+)$/m)?.[1]
   assert.ok(alt, 'Add an accDescr to the Mermaid diagram')
@@ -68,8 +74,18 @@ function template(name, values) {
   })
 }
 
-// Keep the pointer in the margin, aligned with the native button at any width.
-const browserShots = {
+// Reserve space above deep links. Browser settings also have a pointer in the margin.
+const screenshots = {
+  'browser.webp': [1117, 663],
+  'discovery.webp': [1107, 350],
+  'icons.webp': [868, 909],
+  'icons-modern.webp': [585, 1266],
+  'new-keyword.webp': [390, 360],
+  'providers.webp': [1117, 465],
+  'proxmox.webp': [988, 575],
+  'shortcut.webp': [718, 899],
+  'suggestions.webp': [1200, 462],
+  'token.webp': [1440, 855],
   'chrome-search.png': [1300, 1024, 'left', 20.7],
   'chrome-add.png': [1300, 1024, 'up', 81.8],
   'edge-search.png': [1488, 808, 'left', 69.1],
@@ -83,13 +99,14 @@ mkdirSync(out + '/files', { recursive: true })
 for (const file of [
   'style.css', 'common.js', 'demo.js', 'docs.js', 'docs.css', 'bochlab.webp',
   '../web/public/waystone.svg', '../web/src/scenery.webp', '../web/src/clipboard.js',
-  ...Object.keys(browserShots).map(name => `../docs/assets/${name}`),
-  ...['banner', 'browser', 'dashboard', 'discovery', 'icons', 'icons-modern', 'modern', 'new-keyword', 'providers', 'proxmox',
-    'shortcut', 'suggestions', 'token'].map(name => `../docs/assets/${name}.webp`),
+  ...Object.keys(screenshots).map(name => `../docs/assets/${name}`),
+  ...['banner', 'dashboard', 'modern'].map(name => `../docs/assets/${name}.webp`),
 ]) copyFileSync(file, out + '/' + basename(file))
+writeFileSync(out + '/minisearch.js', read('node_modules/minisearch/dist/es/index.js').replace(/\/\/# sourceMappingURL=.*/, ''))
 copyFileSync('node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2', out + '/jersey.woff2')
 copyFileSync('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2', out + '/inter.woff2')
 writeFileSync(out + '/licenses.txt', read('../web/public/licenses.txt') +
+  '\nMiniSearch\n' + read('node_modules/minisearch/LICENSE.txt') +
   '\nGitHub Octicons\n' + read('node_modules/@primer/octicons/LICENSE') +
   '\nHighlight.js\n' + read('node_modules/highlight.js/LICENSE') +
   '\nBeautiful Mermaid\n' + read('node_modules/beautiful-mermaid/LICENSE') +
@@ -106,7 +123,7 @@ const home = template('home.html', {
 writeFileSync(out + '/index.html', template('layout.html', {
   title: 'Waystone · Self-hosted browser shortcuts',
   description: 'Open your apps and search your favorite sites from the address bar. Waystone is a self-hosted shortcut manager in a single Go binary.',
-  root: './', home: '', current: '', script: 'demo', styles: '', skip: 'main', body: home,
+  root: './', home: '', current: '', apiCurrent: '', script: 'demo', styles: '', skip: 'main', body: home,
 }))
 
 // Only the listed guides and sample files belong in the public site.
@@ -115,23 +132,26 @@ const groups = {
     ['', 'Quick start', 'rocket'],
     ['browser', 'Browser setup', 'browser'],
     ['shortcuts', 'Shortcuts & providers', 'link'],
-    ['downloads', 'Downloads', 'download'],
-    ['support', 'Release support', 'shield'],
   ],
-  Hosting: [
+  Installation: [
+    ['downloads', 'Downloads', 'download'],
     ['deployment', 'Install and upgrade', 'package'],
     ['proxmox', 'Proxmox VE', 'server'],
     ['kubernetes', 'Kubernetes', 'stack'],
+  ],
+  Administration: [
     ['discovery', 'Automatic discovery', 'broadcast'],
     ['sso', 'Single sign-on', 'lock'],
+    ['authentik', 'Authentik setup', 'key'],
     ['backup', 'Backup and restore', 'database'],
     ['performance', 'Redirect performance', 'pulse'],
   ],
   Reference: [
     ['api', 'API and MCP', 'terminal'],
+    ['profiling', 'Benchmarks', 'graph'],
     ['compatibility', 'Compatibility', 'versions'],
     ['roadmap', 'Principles and roadmap', 'milestone'],
-    ['authentik', 'Authentik setup', 'key'],
+    ['support', 'Release support', 'shield'],
     ['examples', 'Example files', 'file-code'],
     ['license', 'License and credits', 'law'],
   ],
@@ -166,7 +186,7 @@ ${read('../LICENSE').replaceAll(/([^\n])\n(?=[^\n])/g, '$1 ')}
 
 ## Credits
 
-Waystone uses window styling adapted from Materia UI and a button adapted from shadcn/ui. The interface uses Jersey 10 and Inter. The documentation site uses GitHub Octicons, Highlight.js and Beautiful Mermaid.
+Waystone uses window styling adapted from Materia UI and a button adapted from shadcn/ui. The interface uses Jersey 10 and Inter. The documentation site uses GitHub Octicons, Highlight.js, Beautiful Mermaid and MiniSearch.
 
 The [icon picker](shortcuts.md#choose-an-icon) includes application logos from Dashboard Icons, Simple Icons, Community Scripts, Walmart and Wikimedia Commons, and generic icons from Lucide. Trademarks belong to their respective owners.
 
@@ -196,6 +216,7 @@ const route = key => key ? `docs/${key}/` : 'docs/'
 function link(href, root) {
   const [path, hash = ''] = href.split('#')
   if (path === 'https://github.com/Bochlab/waystone/releases/latest') return root + route('downloads')
+  if (path.startsWith('https://waystone.bochlab.dev/')) return root + href.slice('https://waystone.bochlab.dev/'.length)
   if (!path || /^https?:\/\//.test(path)) return href
   if (path.startsWith('../../files/') || path === '../../licenses.txt') return href
   let target
@@ -206,6 +227,23 @@ function link(href, root) {
   else if (path.startsWith('../') && files.includes(path.slice(3))) target = route('examples') + '#' + slug(basename(path))
   else throw new Error('Unmapped guide link ' + href)
   return root + target + (hash ? '#' + hash : '')
+}
+
+const current = 'aria-current="page"'
+function writePage(url, root, heading, description, body) {
+  const api = url.startsWith('api/')
+  mkdirSync(out + '/' + url, { recursive: true })
+  writeFileSync(out + '/' + url + 'index.html', template('layout.html', {
+    root, home: root, body, current: api ? '' : current, apiCurrent: api ? current : '', script: 'docs', skip: 'article',
+    styles: `<link rel="stylesheet" href="${root}${asset('docs.css')}">`,
+    title: escape(heading) + ' · Waystone', description: escape(description),
+  }))
+}
+
+function groupLinks(groups, render) {
+  return Object.entries(groups).map(([name, entries]) =>
+    `<details open><summary>${escape(name)}${icon('chevron-down')}</summary>` +
+    entries.map(render).join('') + '</details>').join('')
 }
 
 const search = []
@@ -226,9 +264,7 @@ for (const [index, [key, label]] of guides.entries()) {
         return `<h${depth} id="${id}"><a href="#${id}">${this.parser.parseInline(tokens)}</a></h${depth}>`
       },
       code({ text, lang = 'text' }) {
-        if (lang === 'mermaid') return diagram(text, root)
-        const glyph = lang === 'sh' || lang === 'powershell' ? 'terminal' : 'file-code'
-        return `<div class="code"><div><span>${icon(glyph)}${escape(languages[lang] || lang)}</span><button data-copy aria-live="polite">Copy</button></div><pre><code>${highlight(text, lang)}</code></pre></div>`
+        return lang === 'mermaid' ? diagram(text, root) : code(text, lang)
       },
       link({ href, tokens }) {
         const dest = link(href, root)
@@ -236,14 +272,13 @@ for (const [index, [key, label]] of guides.entries()) {
         return `<a href="${escape(dest)}"${download ? ' download' : ''}>${this.parser.parseInline(tokens)}</a>`
       },
       image({ href, text }) {
-        const shot = browserShots[basename(href)]
-        if (shot) {
-          const [width, height, direction, position] = shot
-          const src = root + basename(href)
-          return `<a class="browser-shot point-${direction}" style="--target:${position}%" href="${src}" target="_blank" rel="noreferrer" title="Open full-size screenshot in a new tab"><img loading="lazy" width="${width}" height="${height}" src="${src}" alt="${escape(text)}"><span aria-hidden="true">${icon('arrow-' + direction)}</span></a>`
-        }
-        assert.match(href, /^assets\/[\w-]+\.webp$/)
-        return `<img loading="lazy" src="${root}${basename(href)}" alt="${escape(text)}">`
+        const name = basename(href)
+        assert.ok(screenshots[name], 'Add screenshot dimensions for ' + name)
+        const [width, height, direction, position] = screenshots[name]
+        const src = root + name
+        const image = `<img loading="lazy" width="${width}" height="${height}" src="${src}" alt="${escape(text)}">`
+        if (!direction) return image
+        return `<a class="browser-shot point-${direction}" style="--target:${position}%" href="${src}" target="_blank" rel="noreferrer" title="Open full-size screenshot in a new tab">${image}<span aria-hidden="true">${icon('arrow-' + direction)}</span></a>`
       },
     },
   })
@@ -258,9 +293,8 @@ for (const [index, [key, label]] of guides.entries()) {
   }
   const content = markdown.parser(tokens)
     .replaceAll('<table>', '<div class="table"><table>').replaceAll('</table>', '</table></div>')
-  const links = Object.entries(groups).map(([name, entries]) => `<p class="kicker">${name}</p>` +
-    entries.map(([id, text, glyph]) =>
-      `<a href="${root}${route(id)}"${id === key ? ' aria-current="page"' : ''}>${icon(glyph)}${escape(text)}</a>`).join('')).join('')
+  const links = groupLinks(groups, ([id, text, glyph]) =>
+    `<a href="${root}${route(id)}" ${id === key ? current : ''}>${icon(glyph)}${escape(text)}</a>`)
   const pager = [-1, 1].map(direction => {
     const other = guides[index + direction]
     if (!other) return ''
@@ -273,11 +307,77 @@ for (const [index, [key, label]] of guides.entries()) {
     palette, links, group, heading: escape(heading), banner: key ? '' : 'landscape',
     content, pager, jump, contents: contents.join(''),
   })
-  mkdirSync(out + '/' + url, { recursive: true })
-  writeFileSync(out + '/' + url + 'index.html', template('layout.html', {
-    root, home: root, body, current: 'aria-current="page"', script: 'docs', skip: 'article',
-    styles: `<link rel="stylesheet" href="${root}${asset('docs.css')}">`,
-    title: escape(heading) + ' · Waystone', description: escape(heading + ' · ' + label + ' for Waystone, a self-hosted browser shortcut manager.'),
-  }))
+  writePage(url, root, heading, heading + ' · ' + label + ' for Waystone, a self-hosted browser shortcut manager.', body)
+}
+
+function method(verb) {
+  return '<span class="method ' + verb + '">' + verb + '</span>'
+}
+
+function samples(op, variable) {
+  const json = value => JSON.stringify(value, null, 2)
+  const input = op.args ?? op.query ?? op.body ?? {}
+  for (const key of op.required ?? []) assert.ok(key in input, `${op.title} example is missing ${key}`)
+  for (const key of Object.keys(input)) assert.ok(op.fields[key], `${op.title} does not document ${key}`)
+  if (op.tool) {
+    const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: op.tool, arguments: input } }
+    return code(json(call), 'json', 'Request · JSON-RPC', 'Copy request') +
+      code(json(op.response), 'json', 'Decoded result', 'Copy result')
+  }
+  const path = op.path.replace('{id}', '$' + variable)
+  const curl = ['curl -fsS ' + (op.query ? '-G ' : '') + '"$WAYSTONE_URL' + path + '"']
+  if (!op.public) curl.push('-H "Authorization: Bearer $WAYSTONE_TOKEN"')
+  for (const [key, value] of Object.entries(op.query ?? {})) curl.push(`--data-urlencode '${key}=${value}'`)
+  if (op.method === 'DELETE' || op.method === 'PUT') curl.push('-X ' + op.method)
+  if (op.body) curl.push("--json '" + json(input) + "'")
+  const request = code(curl.join(' \\\n  '), 'sh', 'Request · curl', 'Copy request')
+  if (!op.response) return request
+  return request + (op.public ? code(op.response, 'text', '200 · Text', 'Copy result')
+    : code(json(op.response), 'json', '200 · JSON', 'Copy result'))
+}
+
+function parameters(op, variable) {
+  let html = ''
+  if (op.path?.includes('{id}')) {
+    html += `<h2>Path parameter</h2><p>Set <code>${variable}</code> to the <code>id</code> from the list response.</p>`
+  }
+  if (!op.fields) return html
+  const label = op.tool ? 'Arguments' : op.body ? 'JSON body' : 'Query parameters'
+  const fields = Object.entries(op.fields).map(([name, [type, description]]) =>
+    `<dt><code>${name}</code>${escape(type)}${op.required?.includes(name) ? '<strong>required</strong>' : ''}</dt><dd>${escape(description)}</dd>`)
+  return html + `<h2>${label}</h2><dl>${fields.join('')}</dl>`
+}
+
+for (const catalog of [rest, mcp]) {
+  const tools = catalog === mcp
+  const section = tools ? 'MCP' : 'REST API'
+  const base = tools ? 'api/mcp/' : 'api/'
+  const route = op => op === catalog.Shortcuts[0] ? base : base + slug(op.title) + '/'
+  for (const [group, entries] of Object.entries(catalog)) {
+    for (const op of entries) {
+      const url = route(op)
+      const root = '../'.repeat(url.split('/').length - 1)
+      const links = groupLinks(catalog, item =>
+        `<a href="${root}${route(item)}" ${op === item ? current : ''}>${escape(item.title)}${tools ? '' : method(item.method)}</a>`)
+      const variable = group === 'Providers' ? 'PROVIDER_ID' : 'SHORTCUT_ID'
+      const setup = tools ? '#optional-mcp-server' : ''
+      const [details, more] = tools ? ['#tools', 'Read MCP results'] :
+        op.path === '/api/session' ? ['#browser-sessions', 'Browser sessions'] : ['#endpoints', 'HTTP errors and limits']
+      const access = op.public ? 'No authentication required' :
+        `<a href="${root}docs/api/${setup}">${tools ? 'Connect an MCP client' : 'Set up a token'}</a> · ${op.admin ? 'Administrator' : 'Any account'}`
+      const endpoint = `${method(op.method ?? 'MCP')}<code>${escape(op.tool ?? op.path)}</code>`
+      const body = template('reference.html', {
+        root, palette, links, section, group, menu: tools ? 'Tools' : 'Endpoints',
+        restCurrent: tools ? '' : current, mcpCurrent: tools ? current : '',
+        heading: escape(op.title), endpoint, description: escape(op.description), access,
+        parameters: parameters(op, variable), samples: samples(op, variable),
+        resultLabel: tools ? 'Result' : op.response ? '200 OK' : '204 No Content', result: escape(op.result),
+        details, more,
+      })
+      writePage(url, root, op.title + ' · ' + section, op.description, body)
+      search.push({ url, page: tools ? 'MCP · ' + op.tool : op.method + ' ' + op.path, heading: op.title,
+        text: [section, group, op.description, op.result, ...Object.keys(op.fields ?? {})].join(' ') })
+    }
+  }
 }
 writeFileSync(out + '/search.json', JSON.stringify(search))
