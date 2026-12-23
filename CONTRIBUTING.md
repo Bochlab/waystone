@@ -2,6 +2,8 @@
 
 A good first contribution is a reproducible bug, a clearer installation step or a small fix. For a larger change, [open an issue](https://github.com/Bochlab/waystone/issues/new/choose) with the workflow you want to improve. Use [private reporting](SECURITY.md) for security concerns.
 
+If you use a coding assistant, give it the issue or pull request link and specify whether you want a review or a change. If it does not load [AGENTS.md](AGENTS.md) automatically, point it to that file. For outside contributions, use the copy from the target branch.
+
 ## What belongs here
 
 Start with the [principles and roadmap](docs/roadmap.md). Keep one executable and SQLite as the default. A successful lookup takes one Waystone request without JavaScript. Preserve private personal shortcuts and side-effect-free previews. Keep external integrations optional and require explicit opt-in for discovery.
