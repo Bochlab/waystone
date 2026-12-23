@@ -5,7 +5,7 @@
 Open **Node → Shell** in Proxmox VE. Run the command as root on the **host** to create a new container. For an existing Debian guest, use the [manual installer](#install-waystone).
 
 ```sh
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.9.0/deploy/proxmox.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.9.1/deploy/proxmox.sh)"
 ```
 
 Bochlab maintains this helper independently of the Community Scripts catalog. The **Unofficial Source** prompt should name `Bochlab/waystone`. Review the [launcher](../deploy/proxmox.sh) and [installation scripts](../deploy/proxmox/) before choosing **Continue**. The command pins the helper scripts to a Waystone release and the Community Scripts engine to a commit. The installer downloads the latest stable Waystone binary.
@@ -25,7 +25,7 @@ Use a DHCP reservation or a stable hostname so browser shortcuts survive address
 
 ### Update a helper installation
 
-If your helper was installed before v0.2.1, check `grep '^export COMMUNITY_SCRIPTS_URL=' /usr/bin/update` inside the guest. To pin an older Bochlab helper, change only `/Bochlab/waystone/main/deploy/proxmox` in that file to `/Bochlab/waystone/v0.9.0/deploy/proxmox`. Leave the Community Scripts engine URL intact.
+If your helper was installed before v0.2.1, check `grep '^export COMMUNITY_SCRIPTS_URL=' /usr/bin/update` inside the guest. To pin an older Bochlab helper, change only `/Bochlab/waystone/main/deploy/proxmox` in that file to `/Bochlab/waystone/v0.9.1/deploy/proxmox`. Leave the Community Scripts engine URL intact.
 
 [Back up the data](#updates-and-data), then run this inside the **container console** as root. Choose an update mode in the menu.
 
@@ -46,7 +46,7 @@ set -e
 apt-get update
 apt-get install -y ca-certificates curl
 cd "$(mktemp -d)"
-base=https://github.com/Bochlab/waystone/releases/download/v0.9.0
+base=https://github.com/Bochlab/waystone/releases/download/v0.9.1
 archive=waystone_linux_amd64.tar.gz
 curl -fSLO "$base/$archive"
 curl -fSLO "$base/checksums.txt"

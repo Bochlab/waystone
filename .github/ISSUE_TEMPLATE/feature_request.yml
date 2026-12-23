@@ -19,3 +19,8 @@ body:
     attributes:
       label: How would you like Waystone to handle it?
       description: A sample address-bar command or a sketch can help.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: How would you check that it works?
+      description: Give an example with the expected result and anything that should keep working. Use fictional data.
