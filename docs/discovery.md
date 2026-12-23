@@ -6,7 +6,7 @@ Give your photo service the keyword `photos`. Waystone adds `go photos` to the s
 
 Discovery is off by default. Administrators can copy annotations or labels from **Settings → Discovery** before enabling [Kubernetes](#kubernetes) or [Docker Compose](#docker-compose). Each service needs an explicit Waystone keyword. The first sync runs at startup, then once a minute.
 
-Discovered shortcuts use [automatic icons](shortcuts.md#choose-an-icon). A service named `Immich` or a host such as `immich.example.com` gets the Immich logo without extra configuration. Docker and Kubernetes remain responsible for the entry. The editor, API and MCP cannot override its icon.
+Discovered shortcuts use [automatic icons](shortcuts.md#choose-an-icon). A service named `Immich` or a host such as `immich.example.com` gets the Immich logo without extra configuration. To choose another, name a bundled icon in the [service metadata](#reuse-existing-metadata). Docker and Kubernetes remain responsible for the entry. The editor, API and MCP cannot override its icon.
 
 **Using GitOps?** Commit the keyword alongside the app’s existing [route annotations](#cilium-and-traefik-routes) or [Traefik labels](#traefik-labels). Your deployment tool applies the change. Waystone reads the running containers and routes, so it needs no access to Git. Remove the keyword to retire the shortcut on the next successful sync.
 
@@ -93,7 +93,7 @@ Use the [Compose installation](deployment.md#docker-compose) on a Linux Docker h
 Run these commands in the directory with Waystone’s `compose.yaml`. Keep using both files on upgrades.
 
 ```sh
-curl -fSLO https://raw.githubusercontent.com/Bochlab/waystone/v0.9.1/deploy/examples/docker-discovery.yaml
+curl -fSLO https://raw.githubusercontent.com/Bochlab/waystone/v0.10.0/deploy/examples/docker-discovery.yaml
 export DOCKER_GID="$(stat -c '%g' /var/run/docker.sock)"
 docker compose -f compose.yaml -f docker-discovery.yaml up -d --wait
 ```
@@ -141,6 +141,9 @@ Already using Homepage? Add only the keyword if the service has a working Homepa
 | Display name | `waystone.bochlab.dev/name` or `gethomepage.dev/name` | `waystone.name` or `homepage.name` |
 | Category | `waystone.bochlab.dev/category` or `gethomepage.dev/group` | `waystone.category` or `homepage.group` |
 | Address | `waystone.bochlab.dev/url` or `gethomepage.dev/href` | `waystone.url` or `homepage.href` |
+| Icon | `waystone.bochlab.dev/icon` or `gethomepage.dev/icon` | `waystone.icon` or `homepage.icon` |
+
+The icon can be a [bundled ID](api.md#icons) or a Homepage value such as `grafana.png` or `sh-octelium.svg` that matches the name of a bundled icon. Waystone downloads nothing. Other names, `mdi-` and `si-` symbols and image URLs use automatic matching.
 
 Without an address, Waystone assumes HTTPS for a single host at the root path. It recognizes a simple Ingress, HTTPRoute or Traefik `Host("photos.example.com")` rule. A Docker service can use its existing `traefik.http.routers.immich.rule` label. Supply the full HTTP or HTTPS address for other ports, HTTP-only services, multiple hosts, wildcards or more complex rules. Discovered links are static. Waystone never visits the destination during discovery.
 

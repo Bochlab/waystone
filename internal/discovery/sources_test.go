@@ -24,7 +24,7 @@ func TestDocker(t *testing.T) {
 		  {"Names":["/photos-1"], "Labels":{"com.docker.compose.project":"lab","com.docker.compose.service":"photos","waystone.keyword":"photos","homepage.href":"https://photos.example.com","homepage.name":"Immich","homepage.group":"Media"}},
 		  {"Names":["/photos-2"], "Labels":{"com.docker.compose.project":"lab","com.docker.compose.service":"photos","waystone.keyword":"photos","homepage.href":"https://photos.example.com","homepage.name":"Immich","homepage.group":"Media"}},
 		  {"Names":["/docs"],"Labels":{"waystone.keyword":"docs","Traefik.HTTP.Routers.Docs.Rule":"Host(\"docs.example.com\")"}},
-		  {"Names":["/wiki"],"Labels":{"waystone.keyword":"wiki","waystone.url":"http://wiki.example.com:8000/path","homepage.href":"https://other.example.com","waystone.name":"My wiki","waystone.category":"Work"}},
+		  {"Names":["/wiki"],"Labels":{"waystone.keyword":"wiki","waystone.url":"http://wiki.example.com:8000/path","homepage.href":"https://other.example.com","waystone.name":"My wiki","waystone.category":"Work","waystone.icon":"wiki-js","homepage.icon":"mdi-book"}},
 		  {"Names":["/duplicate"],"Labels":{"waystone.keyword":"two","traefik.http.routers.a.rule":"Host(\"one.example.com\")","traefik.http.routers.b.rule":"Host(\"two.example.com\")"}}
 		]`)
 	}))
@@ -43,7 +43,7 @@ func TestDocker(t *testing.T) {
 	if items[1].Key != "container/docs" || items[1].Shortcut.URL != "https://docs.example.com" || items[1].Shortcut.Name != "docs" {
 		t.Fatal("expected a shortcut from the Traefik rule")
 	}
-	if p := items[2].Shortcut; p.Name != "My wiki" || p.Category != "Work" || p.URL != "http://wiki.example.com:8000/path" {
+	if p := items[2].Shortcut; p.Name != "My wiki" || p.Category != "Work" || *p.Icon != "wiki-js" || p.URL != "http://wiki.example.com:8000/path" {
 		t.Fatal("explicit Waystone fields must win")
 	}
 	if items[3].Shortcut.URL != "" {
@@ -63,7 +63,7 @@ func TestKubernetes(t *testing.T) {
 			switch r.URL.Query().Get("continue") {
 			case "":
 				io.WriteString(w, `{"metadata":{"continue":"more+=&"},"items":[
-				  {"metadata":{"name":"photos","annotations":{"waystone.bochlab.dev/keyword":"photos","gethomepage.dev/name":"Immich","gethomepage.dev/group":"Media"}},"spec":{"rules":[{"host":"photos.example.com","http":{"paths":[{"path":"/"}]}}]}},
+				  {"metadata":{"name":"photos","annotations":{"waystone.bochlab.dev/keyword":"photos","gethomepage.dev/name":"Immich","gethomepage.dev/group":"Media","gethomepage.dev/icon":"immich.png"}},"spec":{"rules":[{"host":"photos.example.com","http":{"paths":[{"path":"/"}]}}]}},
 				  {"metadata":{"name":"unrelated","annotations":{"gethomepage.dev/href":"https://hidden.example.com"}}}
 				]}`)
 			case "more+=&":
@@ -110,7 +110,7 @@ func TestKubernetes(t *testing.T) {
 	if err != nil || len(items) != 4 {
 		t.Fatalf("expected four candidates, got %d (%v)", len(items), err)
 	}
-	if items[0].Identifier != "ingresses/media/photos" || items[0].Key != "ingresses/media/photos" || items[0].Shortcut.Name != "Immich" || items[0].Shortcut.Category != "Media" {
+	if items[0].Identifier != "ingresses/media/photos" || items[0].Key != "ingresses/media/photos" || items[0].Shortcut.Name != "Immich" || items[0].Shortcut.Category != "Media" || *items[0].Shortcut.Icon != "immich.png" {
 		t.Fatal("incorrect identity or metadata")
 	}
 	for i, host := range []string{"photos", "wiki", "git", "books"} {

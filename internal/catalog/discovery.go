@@ -94,7 +94,7 @@ func (s Store) applyDiscovery(ctx context.Context, source string, wanted map[str
 		item := candidate.Shortcut
 		old := current[k]
 		claim := old.Stale || old.Keyword != item.Keyword
-		if !claim && old.Name == item.Name && old.URL == item.URL && old.Category == item.Category {
+		if !claim && old.Name == item.Name && old.URL == item.URL && old.Category == item.Category && sameIcon(old.Icon, item.Icon) {
 			continue
 		}
 		if claim {
@@ -117,11 +117,11 @@ func (s Store) applyDiscovery(ctx context.Context, source string, wanted map[str
 		id := old.ID
 		if id == "" {
 			id = rand.Text()
-			_, err = tx.ExecContext(ctx, `INSERT INTO shortcuts(id,provider,keyword,name,url,category,aliases,tags,source,source_key)
- VALUES ($1,'go',$2,$3,$4,$5,'[]','[]',$6,$7)`, id, item.Keyword, item.Name, item.URL, item.Category, source, k)
+			_, err = tx.ExecContext(ctx, `INSERT INTO shortcuts(id,provider,keyword,name,url,category,aliases,tags,source,source_key,icon)
+ VALUES ($1,'go',$2,$3,$4,$5,'[]','[]',$6,$7,COALESCE($8,''))`, id, item.Keyword, item.Name, item.URL, item.Category, source, k, item.Icon)
 		} else {
-			_, err = tx.ExecContext(ctx, `UPDATE shortcuts SET keyword=$2,name=$3,url=$4,category=$5,stale=FALSE WHERE id=$1`,
-				id, item.Keyword, item.Name, item.URL, item.Category)
+			_, err = tx.ExecContext(ctx, `UPDATE shortcuts SET keyword=$2,name=$3,url=$4,category=$5,icon=COALESCE($6,''),stale=FALSE WHERE id=$1`,
+				id, item.Keyword, item.Name, item.URL, item.Category, item.Icon)
 		}
 		if err != nil {
 			return err
@@ -141,6 +141,10 @@ func (s Store) applyDiscovery(ctx context.Context, source string, wanted map[str
 	return nil
 }
 
+func sameIcon(a, b *string) bool {
+	return a == b || (a != nil && b != nil && *a == *b)
+}
+
 func discoverySnapshot(items []DiscoveredShortcut) (map[string]DiscoveredShortcut, DiscoveryReport) {
 	var report DiscoveryReport
 	// Reject both claimants on ambiguity, regardless of discovery order.
@@ -152,7 +156,7 @@ func discoverySnapshot(items []DiscoveredShortcut) (map[string]DiscoveredShortcu
 	wanted := make(map[string]DiscoveredShortcut)
 	for _, d := range items {
 		input := d.Shortcut
-		item := Shortcut{Provider: "go", Keyword: input.Keyword, Name: input.Name, URL: input.URL, Category: input.Category}
+		item := Shortcut{Provider: "go", Keyword: input.Keyword, Name: input.Name, URL: input.URL, Category: input.Category, Icon: discoveredIcon(input.Icon)}
 		err := item.validate()
 		switch {
 		case strings.TrimSpace(d.Key) == "" || !clean(d.Key, 1024):
@@ -176,7 +180,7 @@ func discoverySnapshot(items []DiscoveredShortcut) (map[string]DiscoveredShortcu
 }
 
 func storedDiscovery(ctx context.Context, tx *sql.Tx, source string) (map[string]Shortcut, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT source_key,id,keyword,name,url,category,stale FROM shortcuts WHERE source=$1`, source)
+	rows, err := tx.QueryContext(ctx, `SELECT source_key,id,keyword,name,url,category,stale,NULLIF(icon,'') FROM shortcuts WHERE source=$1`, source)
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +189,7 @@ func storedDiscovery(ctx context.Context, tx *sql.Tx, source string) (map[string
 	for rows.Next() {
 		var k string
 		var item Shortcut
-		if err := rows.Scan(&k, &item.ID, &item.Keyword, &item.Name, &item.URL, &item.Category, &item.Stale); err != nil {
+		if err := rows.Scan(&k, &item.ID, &item.Keyword, &item.Name, &item.URL, &item.Category, &item.Stale, &item.Icon); err != nil {
 			return nil, err
 		}
 		current[k] = item

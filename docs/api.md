@@ -64,7 +64,7 @@ Look up names and aliases with [GET /api/icons](https://waystone.bochlab.dev/api
 
 - Send a bundled ID such as `"icon":"proxmox"` on a shortcut or provider. Unknown IDs, paths and remote URLs fail validation.
 - Omit `icon` on create for [automatic matching](shortcuts.md#choose-an-icon). Lists omit the field for automatic entries.
-- Omit it on update to preserve the current selection. Send `"icon":""` to reset. Discovered shortcuts always use automatic matching.
+- Omit it on update to preserve the current selection. Send `"icon":""` to reset. Discovered shortcuts take their icon from the [service metadata](discovery.md#reuse-existing-metadata) or use automatic matching.
 
 ### Personal exports
 

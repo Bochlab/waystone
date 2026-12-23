@@ -94,7 +94,10 @@ type Icon struct {
 	Aliases []string `json:"aliases,omitempty"`
 }
 
-var icons map[string]Icon
+var (
+	icons     map[string]Icon
+	iconNames = map[string]string{} // Normalized IDs, names and aliases of application logos.
+)
 
 // Icons lists only bundled identifiers, never users' assignments.
 func Icons() map[string]Icon { return icons }
@@ -103,6 +106,39 @@ func init() {
 	if err := json.Unmarshal(iconCatalog, &icons); err != nil {
 		panic(err)
 	}
+	for id, icon := range icons {
+		if strings.HasPrefix(id, "generic-") {
+			continue
+		}
+		for _, name := range append([]string{id, icon.Name}, icon.Aliases...) {
+			iconNames[normalizeIcon(name)] = id
+		}
+	}
+}
+
+// Match web/src/icons.ts.
+func normalizeIcon(name string) string {
+	return strings.ToLower(strings.NewReplacer(" ", "", "_", "", "-", "").Replace(name))
+}
+
+// discoveredIcon maps a Waystone ID or a Homepage icon such as "grafana.png" or
+// "sh-octelium.svg" to a bundled icon. Anything else uses automatic matching.
+func discoveredIcon(hint *string) *string {
+	if hint == nil {
+		return nil
+	}
+	id := strings.TrimSpace(*hint)
+	if _, ok := icons[id]; ok {
+		return &id
+	}
+	id = strings.TrimPrefix(strings.ToLower(id), "sh-")
+	for _, ext := range []string{".svg", ".png", ".webp"} {
+		id = strings.TrimSuffix(id, ext)
+	}
+	if known, ok := iconNames[normalizeIcon(id)]; ok {
+		return &known
+	}
+	return nil
 }
 
 // Omission preserves an existing selection. An empty string resets it.
