@@ -68,7 +68,7 @@ Before [upgrading](deployment.md#health-and-upgrades), back up the database and 
 - **Schema 9** adds edit versions to existing providers and shortcuts. Visits leave these versions unchanged.
 - **Schema 10** adds token access levels. Existing tokens retain read/write access within their owner’s permissions.
 
-Waystone v0.9.1 uses the same schema (10) as v0.9.0. You can upgrade directly from v0.4.1 (schema 8) to v0.9.1. Keep the same origin and provider keys to reuse saved browser URLs. Check the release notes before upgrading from another version.
+Waystone v0.10.0 uses the same schema (10) as v0.9.0 and v0.9.1. You can upgrade directly from v0.4.1 (schema 8) to v0.10.0. Keep the same origin and provider keys to reuse saved browser URLs. Check the release notes before upgrading from another version.
 
 Test upgrade and rollback on separate copies. Check shared and personal links, aliases, favorites and counts as both an administrator and a regular user. Restoring a backup also restores its access state. Review suspended accounts and revoke obsolete credentials before reconnecting users.
 

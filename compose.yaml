@@ -1,6 +1,6 @@
 services:
   waystone:
-    image: ${WAYSTONE_IMAGE:-ghcr.io/bochlab/waystone:0.9.1}
+    image: ${WAYSTONE_IMAGE:-ghcr.io/bochlab/waystone:0.10.0}
     restart: unless-stopped
     ports:
       - "${WAYSTONE_BIND:-127.0.0.1}:8080:8080"
