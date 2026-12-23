@@ -73,6 +73,7 @@ func candidate(key string, fields map[string]string, prefix, homepage, inferred 
 			Name:     cmp.Or(fields[prefix+"name"], fields[homepage+"name"], keyword),
 			Category: cmp.Or(fields[prefix+"category"], fields[homepage+"group"]),
 			URL:      target,
+			Icon:     new(cmp.Or(fields[prefix+"icon"], fields[homepage+"icon"])),
 		},
 	}
 }

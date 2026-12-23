@@ -79,6 +79,15 @@ func exerciseDiscovery(t *testing.T, postgres bool) {
 		first.Icon != nil || first.Stale || first.Aliases == nil || first.Tags == nil || strings.Contains(string(data), photos.Key) {
 		t.Fatal(first)
 	}
+	// Homepage names, IDs and unknown values, ending with automatic matching.
+	for _, test := range [][2]string{{"grafana.png", "grafana"}, {"sh-octelium.svg", "octelium"}, {"wikijs.svg", "wiki-js"}, {"generic-books", "generic-books"},
+		{"mdi-book", ""}, {"Pi_Hole", "pi-hole"}, {"https://example.com/immich.png", ""}, {"immich", "immich"}, {"", ""}} {
+		photos.Shortcut.Icon = &test[0]
+		sync("kubernetes", 0, photos)
+		if got := one(); got.ID != first.ID || (got.Icon == nil) != (test[1] == "") || (got.Icon != nil && *got.Icon != test[1]) {
+			t.Fatal("icon", test[0], got.Icon)
+		}
+	}
 	check(t, s.Favorite(ctx, guest, first.ID, true))
 	res, err := s.Resolve(ctx, guest, "go", "photos", true)
 	check(t, err)
