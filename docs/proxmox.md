@@ -8,7 +8,9 @@ In Proxmox, open **Node → Shell** and run this as root. It creates a new Debia
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.12.1/deploy/proxmox.sh)"
 ```
 
-The command uses the Community Scripts wizard with scripts from Bochlab, so it shows an **Unofficial Source** notice. Check that it names `Bochlab/waystone`. You can read the [launcher](../deploy/proxmox.sh) and the [scripts](../deploy/proxmox/) first.
+The command uses the Community Scripts wizard with scripts from Bochlab, so it shows an **Unofficial Source** notice. Check that it names `Bochlab/waystone`, then choose **Continue**. You can read the [launcher](../deploy/proxmox.sh) and the [scripts](../deploy/proxmox/) first.
+
+The first time you use Community Scripts, the wizard also asks to send them data about the installation. **No** works just as well.
 
 ![Community Scripts menu with Default Install selected](assets/proxmox.webp)
 

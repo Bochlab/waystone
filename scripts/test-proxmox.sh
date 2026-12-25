@@ -60,7 +60,13 @@ apt-get update
 apt-get install -y proxmox-ve postfix open-iscsi chrony dnsmasq </dev/null
 rm -f /etc/apt/sources.list.d/pve-enterprise.sources
 apt-get remove -y linux-image-cloud-amd64 'linux-image-6.12*'
-# A private bridge with DHCP, like the vmbr0 of a new Proxmox installation.
+EOF
+guest 'systemd-run -q --on-active=1 reboot'
+wait_for_guest
+# Proxmox writes its own network file, so add a private bridge with DHCP after the restart.
+guest 'bash -s' <<'EOF'
+set -euo pipefail
+systemctl start networking.service
 cat >>/etc/network/interfaces <<'NET'
 
 auto vmbr0
@@ -72,11 +78,11 @@ iface vmbr0 inet static
   post-up echo 1 >/proc/sys/net/ipv4/ip_forward
   post-up iptables -t nat -A POSTROUTING -s 10.77.0.0/24 ! -o vmbr0 -j MASQUERADE
 NET
+ifreload -a
+ip -4 addr show vmbr0 | grep -q 10.77.0.1
 printf 'interface=vmbr0\nbind-dynamic\ndhcp-range=10.77.0.50,10.77.0.99,1h\n' >/etc/dnsmasq.d/vmbr0.conf
-systemctl enable dnsmasq
+systemctl restart dnsmasq
 EOF
-guest 'systemd-run -q --on-active=1 reboot'
-wait_for_guest
 
 launcher='curl -fsSL https://waystone.bochlab.dev/docs/proxmox/ | grep -o "https://raw.githubusercontent.com/Bochlab/waystone/[^)&]*/deploy/proxmox.sh" | head -n 1 | xargs curl -fsSL >proxmox.sh'
 if [[ $mode == local ]]; then
@@ -103,6 +109,7 @@ http.server.ThreadingHTTPServer(('10.77.0.1', 8000), Handler).serve_forever()
 EOF
   tar -C "$tmp" -cz files | guest tar -xz
   guest 'systemd-run -q --working-directory=/root/files python3 server.py'
+  guest 'curl -fsS --retry 5 --retry-connrefused -o /dev/null http://10.77.0.1:8000/proxmox.sh'
   launcher='cp files/proxmox.sh .'
 fi
 
@@ -112,8 +119,11 @@ set -euo pipefail
 export TERM=xterm COMMUNITY_SCRIPTS_ALLOW_UNOFFICIAL=1
 grep '^export COMMUNITY_SCRIPTS_URL=' proxmox.sh
 pveversion
-until pvesm set local --content rootdir,vztmpl,iso,backup >/dev/null 2>&1; do sleep 1; done
-mode=default script -qec 'bash proxmox.sh' install.log >/dev/null || { tail -n 30 install.log; exit 1; }
+for _ in {1..60}; do pvesm set local --content rootdir,vztmpl,iso,backup >/dev/null 2>&1 && break; sleep 1; done
+# Answer the wizard's question about sending data to Community Scripts.
+mkdir -p /usr/local/community-scripts
+echo DIAGNOSTICS=no >/usr/local/community-scripts/diagnostics
+mode=default timeout 600 script -qec 'bash proxmox.sh' install.log >/dev/null || { tail -n 30 install.log; exit 1; }
 id=$(pct list | awk '$3 == "waystone" { print $1 }')
 in_guest() { pct exec "$id" -- env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM=xterm "$@"; }
 
@@ -137,7 +147,7 @@ pct pull "$id" /root/waystone-backup.db waystone-backup.db
 
 update() {
   in_guest bash -c 'echo 0.0.1 >/root/.waystone' # Pretend that an older version is installed.
-  in_guest env PHS_SILENT=1 update >update.log 2>&1
+  timeout 300 pct exec "$id" -- env HOME=/root TERM=xterm PHS_SILENT=1 update >update.log 2>&1
 }
 if [[ $1 == local ]]; then
   archive=files/download/v99.0.0/waystone_linux_amd64.tar.gz
