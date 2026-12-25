@@ -337,7 +337,7 @@ func (s Store) SaveShortcut(ctx context.Context, user auth.User, id string, item
 	if item.Personal && (id == "" || !user.Admin) {
 		scope = user.ID
 	}
-	err := s.transaction(ctx, scope, func(tx *sql.Tx) error { return saveShortcut(ctx, tx, user, id, &item) })
+	err := s.transaction(ctx, scope, func(tx *sql.Tx) error { return saveShortcut(ctx, tx, user, id, &item, map[string]bool{}) })
 	if err == nil && user.Admin {
 		slog.Info("catalog changed", "action", "shortcut.save", "actor", user.ID, "target", item.ID)
 	}
@@ -400,12 +400,15 @@ func (item *Shortcut) validateManual(user auth.User) error {
 	return item.validate()
 }
 
-func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, item *Shortcut) error {
+// An import calls this up to 10,000 times in one transaction, and with PostgreSQL
+// each query is a round trip. known remembers the providers that were already
+// checked. If one is renamed in the meantime, the foreign key still stops the write.
+func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, item *Shortcut, known map[string]bool) error {
 	if err := item.validateManual(user); err != nil {
 		return err
 	}
 	var expected *int64
-	saveFavorite := true
+	saveFavorite := id != "" || item.Favorite // A new entry has no star to remove.
 	if id != "" && item.EditVersion != nil {
 		var starred bool
 		err := tx.QueryRowContext(ctx, `SELECT edit_version, EXISTS(SELECT 1 FROM favorites WHERE shortcut=$1 AND user_id=$2)
@@ -422,12 +425,15 @@ func saveShortcut(ctx context.Context, tx *sql.Tx, user auth.User, id string, it
 		// An unrelated edit must not undo a star toggled while this save is in flight.
 		saveFavorite = starred != item.Favorite
 	}
-	var exists bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM providers WHERE key=$1)", item.Provider).Scan(&exists); err != nil {
-		return err
-	}
-	if !exists {
-		return invalid("Unknown provider. Create the provider first.")
+	if !known[item.Provider] {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM providers WHERE key=$1)", item.Provider).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return invalid("Unknown provider. Create the provider first.")
+		}
+		known[item.Provider] = true
 	}
 	if err := checkPersonalLimit(ctx, tx, user, id, item.Personal); err != nil {
 		return err
