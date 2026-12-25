@@ -9,14 +9,14 @@ Confirm that `kubectl` points at the intended cluster and that a default Storage
 Download the packaged chart and verify its checksum. The chart selects the matching Waystone image.
 
 ```sh
-base=https://github.com/Bochlab/waystone/releases/download/v0.10.0
-curl -fSLO "$base/waystone-0.10.0.tgz"
+base=https://github.com/Bochlab/waystone/releases/download/v0.10.1
+curl -fSLO "$base/waystone-0.10.1.tgz"
 curl -fSLO "$base/checksums.txt"
-awk '$2 == "waystone-0.10.0.tgz"' checksums.txt | sha256sum --check --strict -
+awk '$2 == "waystone-0.10.1.tgz"' checksums.txt | sha256sum --check --strict -
 ```
 
 ```sh
-helm upgrade --install waystone ./waystone-0.10.0.tgz \
+helm upgrade --install waystone ./waystone-0.10.1.tgz \
   --namespace waystone --create-namespace --wait
 kubectl -n waystone port-forward service/waystone 8080:80
 ```
@@ -28,7 +28,7 @@ Open [localhost:8080](http://localhost:8080) to create an administrator. Press C
 Save your choices in `values.yaml`. Use the same file for installation and upgrades. Keep credentials in Secrets.
 
 ```sh
-helm upgrade --install waystone ./waystone-0.10.0.tgz \
+helm upgrade --install waystone ./waystone-0.10.1.tgz \
   --namespace waystone --create-namespace --wait -f values.yaml
 ```
 
