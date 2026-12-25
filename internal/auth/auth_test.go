@@ -173,7 +173,7 @@ func TestSetupAndPassword(t *testing.T) {
 	second.call("POST", "/api/login", ownerLogin, 401)
 	second.call("POST", "/api/login", `{"username":"Owner","password":"updated password"}`, 204)
 	second.call("POST", "/api/logout", "{}", 204)
-	if second.session().User != nil || len(second.cookies) != 0 {
+	if second.session().User != nil || second.cookies["__Host-waystone"] != nil {
 		t.Fatal("logout did not clear session")
 	}
 	if _, err := db.Exec("UPDATE sessions SET expires = 0"); err != nil {

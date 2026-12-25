@@ -54,7 +54,9 @@ func TestBackupDuringWrites(t *testing.T) {
 				t.Fatalf("%s %s: %d, want %d: %s", method, path, w.Code, want, w.Body)
 			}
 			for _, c := range w.Result().Cookies() {
-				cookie = c
+				if c.Name == "waystone" {
+					cookie = c
+				}
 			}
 			return w.Body.String() + w.Header().Get("Location")
 		}

@@ -3,6 +3,7 @@ package auth
 import (
 	"bytes"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
@@ -76,7 +77,7 @@ func TestIndependentAuthLimits(t *testing.T) {
 	}
 	b.service.usernames.allow("member", time.Time{})
 	b.call("POST", "/api/setup", ownerLogin, 204)
-	rec := b.call("POST", "/api/login", ownerLogin, 429)
+	rec := b.fresh().call("POST", "/api/login", ownerLogin, 429)
 	if rec.Header().Get("Retry-After") == "" {
 		t.Fatal("throttled client missing Retry-After")
 	}
@@ -91,6 +92,7 @@ func TestIndependentAuthLimits(t *testing.T) {
 	b.service.loginPairs = newThrottle(0, 1)
 	b.service.usernames = newThrottle(0, 2)
 	other.call("POST", "/api/login", ownerLogin, 204)
+	other.cookies = map[string]*http.Cookie{} // Forget that this browser is known.
 	other.call("POST", "/api/login", strings.ToLower(ownerLogin), 429)
 	third := b.fresh()
 	third.remoteAddr = "192.0.2.3:1234"
@@ -123,8 +125,8 @@ func TestAccountEvents(t *testing.T) {
 	b.call("POST", "/api/setup", ownerLogin, 204)
 	b.call("POST", "/api/login", `{"username":"private-user","password":"private-password"}`, 401)
 	b.service.logins = newThrottle(0, 0)
-	b.call("POST", "/api/login", ownerLogin, 429)
-	b.call("POST", "/api/login", ownerLogin, 429)
+	b.fresh().call("POST", "/api/login", ownerLogin, 429)
+	b.fresh().call("POST", "/api/login", ownerLogin, 429)
 	if strings.Count(logs.String(), "local sign-in throttled") != 1 {
 		t.Fatal("expected one throttling summary")
 	}
@@ -139,4 +141,44 @@ func TestAccountEvents(t *testing.T) {
 			t.Fatal("account log contains private data")
 		}
 	}
+}
+
+func TestKnownBrowserKeepsItsAllowance(t *testing.T) {
+	cleanEnv(t)
+	b := newBrowser(t, testDB(t))
+	b.call("POST", "/api/setup", ownerLogin, 204)
+	b.call("PUT", "/api/settings", `{"anonymous":true}`, 204)
+	b.call("POST", "/api/users", `{"username":"member","password":"another-long-password"}`, 201)
+	b.call("POST", "/api/logout", "{}", 204)
+	if b.cookies["__Host-waystone"] != nil || b.cookies["__Host-waystone_known"] == nil {
+		t.Fatal("signing out should end the session and keep the browser known")
+	}
+	// Strangers spent every shared allowance, also from this address.
+	exhaust := func() {
+		b.service.logins = newThrottle(0, 0)
+		b.service.usernames = newThrottle(0, 0)
+	}
+	exhaust()
+	b.fresh().call("POST", "/api/login", ownerLogin, 429)
+	b.call("POST", "/api/login", ownerLogin, 204)
+
+	// It gets no extra attempts at another account, and only a few at its own.
+	b.call("POST", "/api/login", `{"username":"member","password":"another-long-password"}`, 429)
+	b.service.knownLogins = newThrottle(0, 1)
+	b.call("POST", "/api/login", `{"username":"owner","password":"wrong"}`, 401)
+	b.call("POST", "/api/login", ownerLogin, 429)
+	b.service.knownLogins = newThrottle(0, 9)
+
+	// Neither a forged key nor one from before a password change counts.
+	old := *b.cookies["__Host-waystone_known"]
+	forged := b.fresh()
+	id, _, _ := strings.Cut(old.Value, ".")
+	forged.cookies["__Host-waystone_known"] = &http.Cookie{Name: "__Host-waystone_known", Value: id + "." + strings.Repeat("0", 64)}
+	forged.call("POST", "/api/login", ownerLogin, 429)
+	password := decode[credentials](t, &httptest.ResponseRecorder{Body: bytes.NewBufferString(ownerLogin)}).Password
+	b.call("PUT", "/api/password", `{"currentPassword":"`+password+`","password":"a-brand-new-password"}`, 204)
+	stale := b.fresh()
+	stale.cookies["__Host-waystone_known"] = &old
+	stale.call("POST", "/api/login", `{"username":"owner","password":"a-brand-new-password"}`, 429)
+	b.call("POST", "/api/login", `{"username":"OWNER","password":"a-brand-new-password"}`, 204)
 }

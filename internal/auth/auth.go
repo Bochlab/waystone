@@ -92,6 +92,7 @@ type Service struct {
 	logins      *throttle
 	loginPairs  *throttle
 	usernames   *throttle
+	knownLogins *throttle
 	loginLog    *rate.Limiter
 	limited     atomic.Uint64
 	hashes      chan struct{}
@@ -115,9 +116,12 @@ func New(ctx context.Context, read, write *sql.DB, baseURL string) (*Service, er
 		logins:     newThrottle(2, 24),
 		loginPairs: newThrottle(0.25, 4),
 		usernames:  newThrottle(0.5, 6),
-		loginLog:   rate.NewLimiter(rate.Every(time.Minute), 1),
-		hashes:     make(chan struct{}, 2),
-		renewals:   renewals{pending: map[string]bool{}, warnings: rate.NewLimiter(rate.Every(time.Minute), 1)},
+		// Browsers that signed in to an account before share this allowance, so
+		// wrong passwords from strangers cannot use it up.
+		knownLogins: newThrottle(0.25, 4),
+		loginLog:    rate.NewLimiter(rate.Every(time.Minute), 1),
+		hashes:      make(chan struct{}, 2),
+		renewals:    renewals{pending: map[string]bool{}, warnings: rate.NewLimiter(rate.Every(time.Minute), 1)},
 	}
 	if err := s.oidc.configure(baseURL); err != nil {
 		return nil, err
@@ -285,6 +289,10 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request, tx *sql.Tx, id 
 	if _, err := tx.ExecContext(r.Context(), sweepSessions, now.Unix()); err != nil {
 		return err
 	}
+	var hash sql.NullString
+	if err := tx.QueryRowContext(r.Context(), "SELECT password_hash FROM users WHERE id = $1", id).Scan(&hash); err != nil {
+		return err
+	}
 	token := rand.Text()
 	if _, err := tx.ExecContext(r.Context(), "INSERT INTO sessions(digest, user_id, expires, ends) VALUES($1,$2,$3,$4)",
 		digest(token), id, now.Add(idleLifetime).Unix(), now.Add(maxLifetime).Unix()); err != nil {
@@ -294,6 +302,9 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request, tx *sql.Tx, id 
 		return err
 	}
 	s.cookie(w, r, "waystone", token, int(maxLifetime.Seconds()))
+	if hash.Valid {
+		s.cookie(w, r, "waystone_known", id+"."+knownBrowserKey(id, hash.String), 365*24*60*60)
+	}
 	return nil
 }
 
