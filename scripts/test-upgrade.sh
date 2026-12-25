@@ -74,7 +74,8 @@ check_copy() {
   api shortcuts | jq -e --arg id "$shared" --arg repo "$repo" 'length==2 and all(.[]; .personal|not)
     and any(.[]; .id==$id and .favorite and .uses==1)
     and any(.[]; .id==$repo and .icon=="generic-code" and .uses==1)' >/dev/null
-  api providers | jq -e 'any(.[]; .key=="go" and .uses==2) and any(.[]; .key=="work" and .uses==1)' >/dev/null
+  # Two visits went to go. The one to the personal link does not count.
+  api providers | jq -e 'any(.[]; .key=="go" and .uses==1) and any(.[]; .key=="work" and .uses==1)' >/dev/null
   redirect 'go?q=pics' shared
   redirect "$command" git "$target"
   api login --json "$member"
