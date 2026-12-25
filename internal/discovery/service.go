@@ -30,9 +30,17 @@ type source struct {
 
 type Service struct {
 	store   catalog.Store
+	syncing chan struct{} // Holds one token while a pass runs.
 	mu      sync.Mutex
 	sources []source
 }
+
+// ErrBusy means that another sync did not finish in time.
+var ErrBusy = errors.New("a discovery sync is already running")
+
+// Long enough for a normal pass. The rest of the server's 60-second write
+// timeout is for the extra pass, where each source has its own limit.
+const syncWait = 10 * time.Second
 
 func New(ctx context.Context, store catalog.Store) (*Service, error) {
 	namespaces := os.Getenv("WAYSTONE_KUBERNETES_NAMESPACES")
@@ -53,7 +61,7 @@ func New(ctx context.Context, store catalog.Store) (*Service, error) {
 			return nil, err
 		}
 	}
-	s := &Service{store: store}
+	s := &Service{store: store, syncing: make(chan struct{}, 1)}
 	for _, src := range []source{kube, docker} {
 		if src.list != nil {
 			src.status.Count, err = store.DiscoveredCount(ctx, src.status.Source)
@@ -92,6 +100,31 @@ func (s *Service) Status(details bool) []Status {
 	return out
 }
 
+// syncAll runs one pass over all sources. Passes never overlap.
+func (s *Service) syncAll(ctx context.Context, wait <-chan time.Time) error {
+	select {
+	case s.syncing <- struct{}{}:
+	case <-wait:
+		return ErrBusy
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-s.syncing }()
+	for i := range s.sources {
+		s.sync(ctx, &s.sources[i])
+	}
+	return ctx.Err()
+}
+
+// SyncNow runs an extra pass and leaves the one-minute schedule alone. It lets
+// a running pass finish first, because that one can have missed the latest change.
+func (s *Service) SyncNow(ctx context.Context) error {
+	if len(s.sources) == 0 {
+		return nil
+	}
+	return s.syncAll(ctx, time.After(syncWait))
+}
+
 // Run polls once at startup and then once a minute, with a single writer.
 func (s *Service) Run(ctx context.Context) {
 	if len(s.sources) == 0 {
@@ -100,9 +133,7 @@ func (s *Service) Run(ctx context.Context) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
-		for i := range s.sources {
-			s.sync(ctx, &s.sources[i])
-		}
+		s.syncAll(ctx, nil)
 		select {
 		case <-ctx.Done():
 			return

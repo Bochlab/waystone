@@ -71,6 +71,7 @@ var migrations = [][]string{
 		`ALTER TABLE shortcuts ADD COLUMN edit_version BIGINT NOT NULL DEFAULT 1`,
 	},
 	auth.TokenAccessMigration,
+	auth.SessionMigration,
 }
 
 // Keep readers available for sessions and redirects even when all writers
@@ -139,11 +140,7 @@ func open(ctx context.Context, dir, dsn string, existing bool) (*Database, error
 				return nil, err
 			}
 		}
-		u := url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(path, "waystone.db"))}
-		if !strings.HasPrefix(u.Path, "/") {
-			u.Path = "/" + u.Path
-		}
-		dsn = u.String() + "?_busy_timeout=5000&_foreign_keys=1"
+		dsn = sqliteURL(filepath.Join(path, "waystone.db")) + "?_busy_timeout=5000&_foreign_keys=1"
 		if existing {
 			dsn += "&mode=rw"
 		} else {
@@ -196,6 +193,15 @@ func open(ctx context.Context, dir, dsn string, existing bool) (*Database, error
 		return nil, fmt.Errorf("migrate database: %w", err)
 	}
 	return pools, nil
+}
+
+// sqliteURL turns an absolute path into a file URL, including on Windows.
+func sqliteURL(path string) string {
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
+	if !strings.HasPrefix(u.Path, "/") {
+		u.Path = "/" + u.Path
+	}
+	return u.String()
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

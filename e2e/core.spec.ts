@@ -30,6 +30,7 @@ test('sign-in returns to the alias, preserves arguments and keeps misses local',
     const path = '/s/go?' + new URLSearchParams({ q: 'pics ' + terms })
     const expected = destination + encodeURIComponent(terms)
     await page.goto(path)
+    await expect(page.getByText('Sign in to open go pics ' + terms + '.')).toBeVisible()
     await page.getByLabel('Username').fill('owner')
     await page.getByLabel('Password').fill(password)
     const hit = page.waitForResponse(r => r.url().includes('/s/go?') && r.status() === 302)

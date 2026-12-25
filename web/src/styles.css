@@ -322,6 +322,8 @@ details > .example-layout { margin-top: 16px; }
 .loading, .welcome { display: grid; place-items: center; min-height: 100dvh; padding: var(--spacing-page) 14px; }
 .welcome > .panel { width: min(480px, 100%); padding: 0; }
 .welcome-body { padding: 26px 30px 30px; }
+/* A long command wraps with its sentence. */
+.welcome-body > p kbd { display: inline; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .scenery { background: url('./scenery.webp') 50% 48% / cover no-repeat; }
 .welcome .scenery {
   display: flex; align-items: center; padding: 0 28px; border-radius: 7px 7px 0 0;

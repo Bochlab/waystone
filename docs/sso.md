@@ -95,7 +95,7 @@ In **Authentication → OpenID Connect**, copy the redirect URI and check it aga
 
 - Waystone identifies accounts by issuer and subject (`iss`, `sub`). A matching name or email never links a local account. A change to either identifier creates a separate account.
 - SSO accounts start as regular users. Create local administrators to manage shared shortcuts, providers and users. The initial owner cannot be suspended or deleted.
-- Browser sessions last seven days. Signing out closes the current Waystone session. Your provider manages its own sessions. Changing a local password revokes that account’s other browser sessions.
+- A browser session ends after 7 days without use and at most 30 days after sign-in. Opening Waystone and using a shortcut from the address bar both count as use. Waystone records use about once an hour, so a session can end up to an hour early. Signing out closes the current Waystone session. Your provider manages its own sessions. Changing a local password revokes that account’s other browser sessions.
 - API tokens remain valid until revoked, suspension or account deletion. Signing out and changing a password leave tokens intact. Revoke unused tokens in Waystone.
 - To disable SSO, remove all three `WAYSTONE_OIDC_*` variables and restart. Existing SSO credentials stop authenticating while their issuer is disabled. Local accounts still work.
 

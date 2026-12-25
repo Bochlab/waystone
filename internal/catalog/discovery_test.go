@@ -289,6 +289,8 @@ func exerciseMigration(t *testing.T, postgres bool) {
 	check(t, err)
 	_, err = db.Exec("INSERT INTO favorites(user_id,shortcut) VALUES('eve','old')")
 	check(t, err)
+	_, err = db.Exec("INSERT INTO sessions(digest,user_id,expires) VALUES('kept','eve',1000000)")
+	check(t, err)
 	if existing, err := OpenExisting(ctx, dir, pgURL); err == nil {
 		existing.Close()
 		t.Fatal("recovery opened an incompatible schema")
@@ -313,6 +315,12 @@ func exerciseMigration(t *testing.T, postgres bool) {
 	check(t, db.QueryRowContext(ctx, "SELECT import_locked FROM providers WHERE id='go'").Scan(&locked))
 	if !locked {
 		t.Fatal("upgrade lost default provider use")
+	}
+	// A session from before the upgrade keeps its end and can be renewed until day 30.
+	var expires, ends int64
+	check(t, db.QueryRowContext(ctx, "SELECT expires,ends FROM sessions WHERE digest='kept'").Scan(&expires, &ends))
+	if expires != 1000000 || ends != 1000000+23*24*60*60 {
+		t.Fatal("upgrade changed an existing session", expires, ends)
 	}
 	var indexed bool
 	check(t, db.QueryRowContext(ctx, index).Scan(&indexed))

@@ -396,6 +396,13 @@ bearer_token_env_var = "WAYSTONE_TOKEN"`
   await page.getByText('Skipped entries (1 of 1)').press('Enter')
   await expect(page.getByRole('listitem').filter({ hasText: 'media-1 · Missing or invalid destination' }).last()).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Discovery' })).toBeVisible()
+  await page.route('**/api/discovery/sync', route => route.fulfill({ json: [{ source: 'docker', status: 'ok', count: 2, skipped: 0 }] }))
+  await button('Sync now').click()
+  await expect(page.getByRole('status').filter({ hasText: 'synced. 2 shortcuts, 0 skipped.' })).toBeVisible()
+  await expect(page.getByText('Skipped entries')).toBeHidden()
+  await page.route('**/api/discovery/sync', route => route.fulfill({ status: 409, json: { error: 'A sync is still running.' } }))
+  await button('Sync now').click()
+  await expect(page.getByRole('alert').filter({ hasText: 'A sync is still running.' })).toBeVisible()
   async function checkDiagnostics() {
     await button('Show diagnostics').click()
     const summary = field('Diagnostics summary')

@@ -9,6 +9,9 @@ import (
 	"net/http"
 )
 
+// ServerFailure is all a client learns about an unexpected error. The log has more.
+const ServerFailure = "Something failed on the server. Try again. If it happens again, check the Waystone log."
+
 func Write(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)

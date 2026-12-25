@@ -344,6 +344,8 @@ func (s Store) SaveShortcut(ctx context.Context, user auth.User, id string, item
 	return item, err
 }
 
+// The limit stops one account from filling a shared server. The number itself is
+// not special and can be raised if someone needs more.
 const personalLimit = 1000
 
 var quotaExceeded = &Problem{409, fmt.Sprintf("An account can have up to %d personal shortcuts.", personalLimit)}

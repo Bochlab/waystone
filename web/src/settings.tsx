@@ -92,7 +92,7 @@ function useRows<T>(path: string) {
     api<T[]>(path).then(data => { if (active) setRows(data) }).catch(err => { if (active) setError(err.message) })
     return () => { active = false }
   }, [path, revision])
-  return { rows, error, reload: () => setRevision(n => n + 1) }
+  return { rows, setRows, error, reload: () => setRevision(n => n + 1) }
 }
 
 interface DiscoveryStatus {
@@ -104,16 +104,43 @@ interface DiscoveryStatus {
   lastSync?: string
 }
 
+function syncSummary(rows: DiscoveryStatus[]) {
+  return rows.map(row => sourceNames[row.source] + (row.status === 'error'
+    ? ' sync failed. The last working shortcuts are kept. Check the Waystone log.'
+    : ` synced. ${row.count} ${row.count === 1 ? 'shortcut' : 'shortcuts'}, ${row.skipped} skipped.`)).join(' ')
+}
+
 function Discovery({ refresh }: { refresh: (notice: string) => void }) {
-  const { rows, error, reload } = useRows<DiscoveryStatus>('discovery')
+  const { rows, setRows, error, reload } = useRows<DiscoveryStatus>('discovery')
+  const [syncing, setSyncing] = useState(false)
+  const [result, setResult] = useState('')
+  const [failure, setFailure] = useState('')
+  async function sync() {
+    if (syncing) return
+    setSyncing(true)
+    setFailure('')
+    setResult('Syncing…')
+    try {
+      const latest = await api<DiscoveryStatus[]>('discovery/sync', 'POST', {})
+      setRows(latest)
+      setResult(syncSummary(latest))
+      refresh('')
+    } catch (err) {
+      setResult('')
+      setFailure((err as Error).message)
+    } finally { setSyncing(false) }
+  }
   return <section className="panel stack">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2><Radar />Discovery</h2>
-      {!!rows?.length && <Button variant="outline" onClick={() => { reload(); refresh('') }}>Refresh status</Button>}
+      {!!rows?.length && <Button variant="outline" aria-disabled={syncing} onClick={sync}>Sync now</Button>}
     </div>
+    {/* Screen readers need the live region before its text changes. */}
+    <p role="status">{result}</p>
+    {failure && <Alert>{failure}</Alert>}
     {error ? <Alert>Could not load discovery status. <button onClick={reload}>Retry</button></Alert> :
       rows?.length === 0 && <p>Discovery is off. Enable it on the server to publish shared shortcuts from Docker or Kubernetes.</p>}
-    {!!rows?.length && <ul aria-live="polite">{rows.map(row => <li className="line" key={row.source}>
+    {!!rows?.length && <ul>{rows.map(row => <li className="line" key={row.source}>
       <div className="flex-1">
         <div className="flex items-center justify-between gap-2">
           <strong>{sourceNames[row.source]}</strong>
