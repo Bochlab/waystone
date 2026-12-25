@@ -39,7 +39,7 @@ export function publishedVersion() {
 
 // Keep historical migration notes intact when pinning install commands in current guides.
 export function pin(text, version) {
-  return text.replaceAll(/(waystone:|VERSION=|waystone\.git#v|\/waystone\/v|releases\/download\/v|waystone-)\d+\.\d+\.\d+/gi,
+  return text.replaceAll(/(waystone:|\btag: v|\/waystone\/(?:blob\/)?v|releases\/download\/v|waystone-)\d+\.\d+\.\d+/gi,
     (_, prefix) => prefix + version)
     .replaceAll('releases/latest/download/compose.yaml', `releases/download/v${version}/compose.yaml`)
 }

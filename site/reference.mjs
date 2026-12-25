@@ -12,8 +12,8 @@ const pagination = {
 }
 const search = ['string', 'Match all words in any order across names, URLs, aliases and other metadata.']
 const query = ['string', 'Keyword followed by any arguments, up to 4,096 bytes.']
-const icon = ['string', 'Bundled icon ID. Omit to keep the current choice or send "" for automatic matching.']
-const editVersion = ['integer', 'Send the value from the last read to reject a stale update. Omission allows unconditional replacement.']
+const icon = ['string', 'ID from List icons. Leave it out to keep the current icon, or send "" to let Waystone pick one.']
+const editVersion = ['integer', 'Send the value you last read. If someone saved in between, you get a conflict and nothing changes. Without it, your version always wins.']
 const name = ['string', 'Display name, 1–120 bytes.']
 const shortcutFields = {
   provider: ['string', 'Existing provider key, such as go.'],
@@ -49,7 +49,15 @@ const page = {
 }
 const resolve = {
   title: 'Resolve shortcut', description: 'Preview a destination without opening it or counting a visit.',
-  result: 'A URL on a hit. A local miss can include suggestions and missingKeyword for a signed-in user. Open each suggestion using its alias when present, otherwise its keyword.',
+  result: 'The destination, or suggestions if nothing matches.',
+  returns: {
+    url: 'Where the shortcut goes. Missing if nothing matches or words are missing.',
+    match: 'The shortcut that matched, with its name, keyword and whether it is personal. Includes alias if you used one and source if it was discovered.',
+    fallback: 'True if the words go to the search address of the provider.',
+    suggestions: 'Similar shortcuts. Open one with its alias if it has one, otherwise with its keyword.',
+    missingKeyword: 'The unknown word, ready to use as the keyword of a new shortcut.',
+    message: 'Says what is missing.',
+  },
   response: { url: photo.url, match: { name: photo.name, keyword: photo.keyword, personal: true }, suggestions: [], message: '' },
 }
 const limit = ['integer', 'Suggestion limit, 1–50. Defaults to 5.']
@@ -76,11 +84,11 @@ const removeProvider = {
 const download = {
   method: 'GET', query: { version: 2 },
   fields: { version: ['integer', 'Use 2 to keep icon choices. Defaults to version 1.'], format: ['string', 'json (default) or yaml.'],
-    parts: ['boolean', 'Use true to receive an ordered JSON array of file strings. Wait for all parts.'] },
-  result: 'One file or a complete set of parts. Keep exports private.', response: transfer,
+    parts: ['boolean', 'Use true for a large directory. You get a JSON list. Save each string in it as its own file.'] },
+  result: 'One file, or a list of files with parts=true. An export contains your private addresses.', response: transfer,
 }
 const file = {
-  fields: { data: ['string', 'Complete JSON or YAML file as text. The encoded request must fit in 1 MiB.'] },
+  fields: { data: ['string', 'The whole JSON or YAML file as text, up to 10,000 entries. The request must fit in 1 MiB.'] },
   required: ['data'], body: { data: JSON.stringify(transfer) }, response: { providers: 0, shortcuts: 1 },
 }
 const lookup = { hits: 1, misses: 0, errors: 0, latency: [1, 0, 0, 0, 0, 0] }
@@ -88,7 +96,7 @@ const lookup = { hits: 1, misses: 0, errors: 0, latency: [1, 0, 0, 0, 0, 0] }
 export const rest = {
   Shortcuts: [
     { ...page, method: 'GET', path: '/api/shortcuts', query: { q: 'photos', limit: 10 },
-      fields: { q: search, ...pagination, after: ['string', 'Last ID from an unfiltered page. Omit q and offset. Restart on 409.'] } },
+      fields: { q: search, ...pagination, after: ['string', 'Last ID of the previous page. Faster than offset for long lists, but not possible with q. Start again if you get 409.'] } },
     { ...resolve, method: 'GET', path: '/api/resolve', query: { provider: 'go', q: 'photos' },
       fields: { provider: shortcutFields.provider, q: query, limit }, required: ['provider'] },
     { ...create, method: 'POST', path: '/api/shortcuts', ...restShortcut },
@@ -101,7 +109,7 @@ export const rest = {
       description: 'Delete a personal link you own. Administrators can also delete shared and stale discovered links.',
       result: 'Shortcut removed. No response body.' },
     { title: 'Get usage', method: 'GET', path: '/api/usage',
-      description: 'Refresh visit counts when only usageRevision changes. Recheck the account and directoryRevision afterward.',
+      description: 'Get only the visit counts. Use it when usageRevision from Get session changes but directoryRevision does not.',
       result: 'Nonzero counts by visible shortcut and provider ID. Missing IDs have zero uses.',
       response: { providers: { go: 8 }, shortcuts: { 'demo-link': 3 } } },
     { ...icons, method: 'GET', path: '/api/icons' },
@@ -131,25 +139,45 @@ export const rest = {
   ],
   Server: [
     { title: 'Get session', method: 'GET', path: '/api/session', description: 'Check the current account and available features. Account and token management require a browser session.',
-      result: 'Session flags and user details. Signed-out visitors receive a null user.',
+      result: 'What this server offers and who you are.',
+      returns: {
+        user: 'Your account, or null if you are signed out.',
+        directoryRevision: 'Changes when a shortcut or provider changes. Reload your lists then.',
+        usageRevision: 'Changes when a visit is counted.',
+        sessionEnded: 'True if this browser was signed out because of the time limit.',
+        oidcRedirectURI: 'Redirect address for single sign-on. Only administrators see it.',
+      },
       response: { setupRequired: false, setupKeyRequired: false, open: false, anonymous: false, oidc: false, mcp: true,
         user: { id: 'demo-user', username: 'alex', admin: false, owner: false, local: true, suspended: false },
         directoryRevision: 'example-directory', usageRevision: 'example-usage' } },
     { title: 'Check discovery', method: 'GET', path: '/api/discovery', admin: true,
-      description: 'Check the last Docker or Kubernetes sync. Failed polls preserve the last complete snapshot.',
-      result: 'One status per configured source or an empty array if disabled.',
+      description: 'See how the last Docker or Kubernetes sync went.',
+      result: 'One entry each for Docker and Kubernetes, or an empty list if discovery is off.',
+      returns: {
+        status: 'pending before the first sync, then ok or error. After an error the working shortcuts stay.',
+        skipped: 'Number of services that could not be added.',
+        details: 'Up to 20 skipped services with the reason. Only signed-in administrators see them.',
+        lastSync: 'Time of the last successful sync in UTC.',
+      },
       response: [{ source: 'docker', status: 'ok', count: 3, skipped: 1, details: [{ identifier: 'photos-1', reason: 'Missing or invalid destination' }], lastSync: '2026-04-15T12:00:00Z' }] },
     { title: 'Sync discovery', method: 'POST', path: '/api/discovery/sync', admin: true, body: {}, fields: {},
       description: 'Check Docker and Kubernetes now instead of waiting for the next minute. Requires a read/write token.',
-      result: 'The same list as Check discovery, after the sync. A failed source has the status error. Returns 409 if another sync does not finish within ten seconds.',
+      result: 'The same list as Check discovery, after the sync. A failed source still returns 200. You get 409 if another sync takes longer than ten seconds.',
       response: [{ source: 'docker', status: 'ok', count: 3, skipped: 0, lastSync: '2026-04-15T12:00:00Z' }] },
     { title: 'Get diagnostics', method: 'GET', path: '/api/diagnostics', admin: true,
       description: 'Collect a support summary without directory contents or account names. Unavailable in open mode.',
       result: 'A short summary of version, database readiness, sign-in and integrations.',
       response: { summary: 'Waystone dev\nDatabase SQLite (ready)\nLocal sign-in true\nOpenID Connect false\nAnonymous resolution false\nMCP true\nDiscovery disabled' } },
     { title: 'Get metrics', method: 'GET', path: '/api/metrics', admin: true,
-      description: 'Set WAYSTONE_METRICS=true and restart to enable this endpoint. Disabled servers return 404. Open mode is excluded.',
-      result: 'Process totals since startup. Each latency bucket has an inclusive upper bound except the last.',
+      description: 'Get lookup and timing numbers since the last start. Turn this on with WAYSTONE_METRICS=true, otherwise it returns 404.',
+      result: 'Totals since Waystone started.',
+      returns: {
+        navigation: 'Lookups from the address bar.',
+        preview: 'Lookups through the API and MCP.',
+        latency: 'Number of lookups per time range. boundsMs has the upper limits, and the last number counts everything slower.',
+        counterFailures: 'Visits that could not be counted.',
+        database: 'Open connections. Rising waits mean the database is too slow.',
+      },
       response: { navigation: lookup, preview: lookup, boundsMs: [5, 15, 25, 30, 100], counterFailures: 0,
         database: { limit: 5, open: 2, inUse: 0, waits: 0, waitMs: 0 }, discovery: [] } },
     { title: 'Check health', method: 'GET', path: '/healthz', public: true,

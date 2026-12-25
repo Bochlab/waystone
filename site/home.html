@@ -45,28 +45,28 @@
   </div>
   <div class="features">
     <div>
-      <h3>{{icon:broadcast}} Automatic discovery</h3>
-      <p>Label a <a href="docs/discovery/#docker-compose">Docker container</a> or annotate a <a href="docs/discovery/#kubernetes">Kubernetes route</a>. Waystone checks for changes every minute and updates only the services you mark.</p>
-    </div>
-    <div>
-      <h3>{{icon:lock}} Single sign-on (SSO)</h3>
-      <p>Sign in with Authentik, Keycloak or another <a href="docs/sso/">OpenID Connect provider</a>. Each person gets a private directory on first sign-in. Local accounts still work.</p>
-    </div>
-    <div>
-      <h3>{{icon:people}} Shared shortcuts</h3>
-      <p>Move a server once and <kbd>go lab</kbd> keeps working for everyone. Keep personal links private, pin favorites and <a href="docs/shortcuts/#choose-an-icon">choose from over 150 app logos</a>.</p>
+      <h3>{{icon:people}} Shared and personal</h3>
+      <p>Move a server once and <kbd>go lab</kbd> keeps working for everyone. Your personal links stay private, even from administrators.</p>
     </div>
     <div>
       <h3>{{icon:search}} Site search</h3>
-      <p>Find a Docker image or a Proxmox VE helper script from the address bar. Browse <a href="docs/shortcuts/#search-another-site">50 templates in seven categories</a> or add your own.</p>
+      <p>Search GitHub, YouTube or Docker Hub from the address bar. Pick from <a href="docs/shortcuts/#search-another-site">50 templates</a> or add your own wiki.</p>
+    </div>
+    <div>
+      <h3>{{icon:broadcast}} Automatic discovery</h3>
+      <p>Label a <a href="docs/discovery/#docker-compose">Docker container</a> or a <a href="docs/discovery/#kubernetes">Kubernetes route</a> and its shortcut appears. When the address changes, the shortcut follows.</p>
+    </div>
+    <div>
+      <h3>{{icon:lock}} Single sign-on</h3>
+      <p>Sign in with Authentik, Keycloak or another <a href="docs/sso/">OpenID Connect provider</a>. Local accounts work too.</p>
+    </div>
+    <div>
+      <h3>{{icon:database}} Easy to run and back up</h3>
+      <p>One program with its own database. <a href="docs/backup/">One command</a> saves a complete backup while Waystone keeps running.</p>
     </div>
     <div>
       <h3>{{icon:terminal}} REST API &amp; MCP</h3>
-      <p>Manage links from <a href="api/">a script</a> or <a href="api/mcp/">an AI client</a> with your account’s permissions. Preview a destination without opening it or counting a visit.</p>
-    </div>
-    <div>
-      <h3>{{icon:server}} Self-hosted</h3>
-      <p>Run one executable with SQLite or connect PostgreSQL. Deploy with <a href="#install">Docker or Proxmox VE</a>, or use <a href="docs/kubernetes/">Helm on Kubernetes</a>.</p>
+      <p>Manage links from <a href="api/">a script</a> or <a href="docs/api/#optional-mcp-server">an AI client</a>. Read-only tokens can look but not change anything.</p>
     </div>
   </div>
 </section>
@@ -79,29 +79,29 @@
       <button aria-pressed="false" data-image="modern">Modern</button>
     </div>
   </div>
-  <img loading="lazy" src="dashboard.webp" width="1420" height="1140" alt="Waystone dashboard in the blue Materia theme with a quick launcher and favorite shortcuts" id="screen">
+  <img loading="lazy" src="dashboard.webp" width="1800" height="1695" alt="Waystone dashboard in the blue Materia theme with a quick launcher and favorite shortcuts" id="screen">
 </section>
 <section class="window" id="install">
   <h2>Quick install</h2>
   <div id="install-docker">
     <h3>Docker</h3>
-    <p>Run the prebuilt image on Linux AMD64 or ARM64, or <a href="docs/deployment/#build-the-docker-image">build from source</a>.</p>
+    <p>Run this on a 64-bit Intel, AMD or ARM machine.</p>
     <div class="snippet"><code id="docker">{{docker}}</code>
       <button type="button" data-copy aria-label="Copy Docker command" aria-live="polite">Copy</button>
     </div>
-    <p>Open <a href="http://localhost:8080">localhost:8080</a>, create an administrator, then follow <a href="docs/browser/">Browser setup</a> to add <kbd>go</kbd>.</p>
+    <p>Open <a href="http://localhost:8080">localhost:8080</a>, create an administrator and <a href="docs/browser/">connect your browser</a>.</p>
   </div>
   <div id="install-proxmox">
     <h3>Proxmox VE</h3>
-    <p><a href="docs/proxmox/#quick-install">Review the helper</a>, then run this as root in the Proxmox node shell.</p>
+    <p>Run this as root in the Proxmox node shell. You can <a href="docs/proxmox/#quick-install">read about the helper</a> first.</p>
     <div class="snippet"><code>{{proxmox}}</code>
       <button type="button" data-copy aria-label="Copy Proxmox command" aria-live="polite">Copy</button>
     </div>
-    <p>Confirm <strong>Bochlab/waystone</strong> in the Community Scripts wizard. Choose <strong>Default Install</strong> for an unprivileged Debian LXC or <strong>Advanced Install</strong> to customize it. Follow the printed <a href="docs/proxmox/#finish-setup">setup instructions</a>.</p>
+    <p>Choose <strong>Default Install</strong>, then follow the <a href="docs/proxmox/#finish-setup">last steps</a>.</p>
   </div>
   <div class="actions">
-    <a href="https://github.com/Bochlab/waystone/releases/latest">GitHub Releases →</a>
-    <a href="docs/deployment/#docker-compose">Compose →</a>
+    <a href="https://github.com/Bochlab/waystone/releases/latest">Downloads →</a>
+    <a href="docs/deployment/#docker-compose">Docker Compose →</a>
     <a href="docs/kubernetes/">Kubernetes →</a>
     <a href="api/">API &amp; MCP →</a>
   </div>

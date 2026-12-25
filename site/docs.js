@@ -1,3 +1,12 @@
+// Send old section addresses to their new place.
+const moved = JSON.parse(document.querySelector('#article').dataset.moved ?? '{}')
+function follow() {
+  const key = location.hash.slice(1)
+  if (Object.hasOwn(moved, key)) location.replace(moved[key])
+}
+follow()
+window.addEventListener('hashchange', follow)
+
 const chapters = document.querySelector('#chapters')
 const mobile = matchMedia('(max-width: 900px)')
 const scrollKey = 'waystone-scroll-' + chapters.querySelector('nav').getAttribute('aria-label')

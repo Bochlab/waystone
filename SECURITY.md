@@ -8,13 +8,11 @@ Include the Waystone version, installation method, affected feature and the impa
 
 ## Supported releases
 
-Waystone supports one stable line, the latest stable release. Once 1.0 ships, 0.x is superseded. An urgent privacy, security or data-loss fix can include a [breaking change](docs/compatibility.md#deprecation-policy). The release note says what to do. Older releases receive no routine backports. See the [maintenance policy](docs/support.md#maintenance-policy) for exceptions. [Upgrade carefully](docs/deployment.md#health-and-upgrades) and keep a [tested rollback](docs/backup.md#upgrades-and-changing-engines).
+Only the latest release gets fixes. See [Compatibility](docs/compatibility.md).
 
 ## Verify a release
 
-Use the [latest stable release](https://github.com/Bochlab/waystone/releases/latest). [Back up your data](docs/backup.md) and read the release notes before upgrading.
-
-Since v0.2.1, GitHub attestations identify the [workflow](.github/workflows/release.yml) and tag that built each release. Sign in with `gh auth login` and set `TAG` to the release tag, including the leading `v`. Run the command for your archive or image. You can also substitute the chart, `compose.yaml` or `checksums.txt` for the archive.
+Every download and image carries a signed record of the [workflow](.github/workflows/release.yml) and tag that built it. To check it, install the [GitHub CLI](https://cli.github.com/), sign in with `gh auth login` and set `TAG` to the release, such as `TAG=v0.12.0`. The first command also works for the chart, `compose.yaml` and `checksums.txt`.
 
 ```sh
 gh attestation verify waystone_linux_amd64.tar.gz \
@@ -28,7 +26,8 @@ gh attestation verify "oci://ghcr.io/bochlab/waystone:${TAG#v}" \
 
 ## Protect a shared installation
 
-- Restrict server console and database access. [Local owner recovery](docs/backup.md#recover-the-local-owner) can replace the owner password and revokes existing owner credentials.
-- [Protect first-run setup](docs/deployment.md#network-access) before exposing Waystone. Open mode gives every visitor owner access. For shared redirects without sign-in, enable anonymous resolution on an authenticated instance.
-- Restrict [single sign-on](docs/sso.md) to the intended users at your identity provider. [Suspend an account](docs/sso.md#suspend-or-offboard-a-user) to revoke sessions and tokens without deleting personal data. Revoke unused [API tokens](docs/api.md) separately when changing passwords.
-- [Discovery](docs/discovery.md) is off by default. Anyone who can edit labels or annotations on a watched resource can publish a shared shortcut.
+- [Set a setup key](docs/deployment.md#use-it-from-other-computers) before others can reach Waystone. The first visitor becomes the owner.
+- Do not use open mode. It gives every visitor the owner’s rights. To share links without sign-in, [allow only shared shortcuts](docs/accounts.md#use-shared-shortcuts-without-signing-in).
+- Limit who can use the server’s console and database. Anyone with access can [reset the owner’s password](docs/accounts.md#forgot-your-password).
+- With single sign-on, limit who can use the client at your provider.
+- With [discovery](docs/discovery.md), anyone who can edit a label can publish a shared shortcut.
