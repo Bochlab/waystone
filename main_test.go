@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/bochlab/waystone/internal/catalog"
 )
@@ -130,7 +131,10 @@ func TestBackupToStandardOutput(t *testing.T) {
 		}
 		// Even while nobody reads, no copy of the password hashes has a name.
 		clean(t)
-		io.Copy(io.Discard, out)
+		// Read slowly, so that a busy machine handles the signal before the end of the copy.
+		for buffer := make([]byte, 4096); err == nil; time.Sleep(10 * time.Millisecond) {
+			_, err = out.Read(buffer)
+		}
 		refused(t, cmd.Wait(), messages, "incomplete")
 	})
 	if runtime.GOOS != "linux" {
