@@ -4,7 +4,7 @@ A **database backup** preserves users, password hashes, token digests, sessions,
 
 ## SQLite
 
-One command makes a complete copy while Waystone keeps running. It needs a version newer than 0.10.1.
+One command makes a complete copy while Waystone keeps running. It needs v0.11.0 or newer. On an older version, [copy the files](#copy-the-files-yourself).
 
 ```sh
 WAYSTONE_DATA=/path/to/data ./waystone backup waystone-backup.db
@@ -121,7 +121,7 @@ Before [upgrading](deployment.md#health-and-upgrades), back up the database and 
 - **Schema 10** adds token access levels. Existing tokens retain read/write access within their owner’s permissions.
 - **Schema 11** adds a second limit to [sessions](sso.md#accounts-and-sessions). Everyone stays signed in during the upgrade. A browser that signed in before it still drops its cookie seven days after that sign-in, so each person signs in once more.
 
-Waystone v0.10.1 uses the same schema (10) as v0.9.0, v0.9.1 and v0.10.0. You can upgrade directly from v0.4.1 (schema 8) to v0.10.1. Keep the same origin and provider keys to reuse saved browser URLs. Check the release notes before upgrading from another version.
+Waystone v0.11.0 uses schema 11. You can upgrade directly from v0.4.1 (schema 8) and from v0.9.0 through v0.10.1 (schema 10). Keep the same origin and provider keys to reuse saved browser URLs. Check the release notes before upgrading from another version.
 
 Test upgrade and rollback on separate copies. Check shared and personal links, aliases, favorites and counts as both an administrator and a regular user. Restoring a backup also restores its access state. Review suspended accounts and revoke obsolete credentials before reconnecting users.
 
