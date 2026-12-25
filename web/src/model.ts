@@ -12,6 +12,7 @@ export interface Session {
   setupKeyRequired: boolean
   open: boolean
   anonymous: boolean
+  sessionEnded?: boolean
   oidc: boolean
   oidcRedirectURI?: string
   mcp: boolean
@@ -72,6 +73,16 @@ export function loginReturn(next: string | null) {
   if (!next) return '/'
   const [path, query] = next.split(/\?(.*)/s)
   return resolutionPath.test(path) ? searchPath(path.slice(3), new URLSearchParams(query).get('q') ?? '') : '/'
+}
+
+// What to type in the address bar for a lookup path, such as "go photos". The link can
+// come from anyone, so keep a long query from filling the sign-in page.
+export function lookupCommand(path: string) {
+  const [route, query] = path.split(/\?(.*)/s)
+  if (!resolutionPath.test(route)) return ''
+  const command = (route.slice(3) + ' ' + (new URLSearchParams(query).get('q') ?? '')).trim()
+  const characters = Array.from(command)
+  return characters.length > 80 ? characters.slice(0, 79).join('') + '…' : command
 }
 
 export function chromePolicy(origin: string, providers: Provider[]) {

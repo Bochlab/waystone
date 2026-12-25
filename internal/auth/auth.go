@@ -73,6 +73,7 @@ type Session struct {
 	SetupKeyRequired  bool   `json:"setupKeyRequired"`
 	Open              bool   `json:"open"`
 	Anonymous         bool   `json:"anonymous"`
+	Ended             bool   `json:"sessionEnded,omitempty"`
 	OIDC              bool   `json:"oidc"`
 	OIDCRedirectURI   string `json:"oidcRedirectURI,omitempty"`
 	MCP               bool   `json:"mcp"`
@@ -94,6 +95,7 @@ type Service struct {
 	loginLog    *rate.Limiter
 	limited     atomic.Uint64
 	hashes      chan struct{}
+	renewals    renewals
 }
 
 var ErrUnauthorized = errors.New("invalid API token")
@@ -115,12 +117,13 @@ func New(ctx context.Context, read, write *sql.DB, baseURL string) (*Service, er
 		usernames:  newThrottle(0.5, 6),
 		loginLog:   rate.NewLimiter(rate.Every(time.Minute), 1),
 		hashes:     make(chan struct{}, 2),
+		renewals:   renewals{pending: map[string]bool{}, warnings: rate.NewLimiter(rate.Every(time.Minute), 1)},
 	}
 	if err := s.oidc.configure(baseURL); err != nil {
 		return nil, err
 	}
 	// Sweep credentials left over from previous runs, including pending sign-ins.
-	for _, q := range []string{"DELETE FROM sessions WHERE expires <= $1", "DELETE FROM oidc_flows WHERE expires <= $1"} {
+	for _, q := range []string{sweepSessions, "DELETE FROM oidc_flows WHERE expires <= $1"} {
 		if _, err := write.ExecContext(ctx, q, time.Now().Unix()); err != nil {
 			return nil, err
 		}
@@ -156,7 +159,7 @@ func failure(w http.ResponseWriter, err error) {
 	if !errors.Is(err, context.Canceled) {
 		slog.Error("account operation failed", "type", fmt.Sprintf("%T", err))
 	}
-	httpjson.Error(w, 500, "Account operation failed")
+	httpjson.Error(w, 500, httpjson.ServerFailure)
 }
 
 func (s *Service) browser(admin bool, handle accountHandler) http.HandlerFunc {
@@ -212,16 +215,19 @@ func (s *Service) Session(r *http.Request) (Session, error) {
 		token = digest(c.Value)
 	}
 	var user User
+	var expires, ends int64
+	now := time.Now()
 	// Read settings and the current identity together on every request, including redirects.
 	err := s.read.QueryRowContext(r.Context(), `SELECT a.anonymous, owner.password_hash IS NULL,
 		COALESCE(u.id,''), COALESCE(u.username,''), COALESCE(u.admin,FALSE),
-		u.password_hash IS NOT NULL, COALESCE(u.id=a.owner,FALSE)
+		u.password_hash IS NOT NULL, COALESCE(u.id=a.owner,FALSE),
+		COALESCE(s.expires,0), COALESCE(s.ends,0)
 		FROM auth_settings a JOIN users owner ON a.owner=owner.id
-		LEFT JOIN sessions s ON s.digest=$1 AND s.expires>$2
-		LEFT JOIN users u ON u.id=CASE WHEN owner.password_hash IS NULL THEN a.owner ELSE s.user_id END
+		LEFT JOIN sessions s ON s.digest=$1
+		LEFT JOIN users u ON u.id=CASE WHEN owner.password_hash IS NULL THEN a.owner WHEN s.expires>$2 THEN s.user_id END
 			AND NOT u.suspended AND (u.issuer IS NULL OR u.issuer=$3)
-		WHERE a.id=1`, token, time.Now().Unix(), s.oidc.issuer).
-		Scan(&session.Anonymous, &session.Open, &user.ID, &user.Username, &user.Admin, &user.Local, &user.Owner)
+		WHERE a.id=1`, token, now.Unix(), s.oidc.issuer).
+		Scan(&session.Anonymous, &session.Open, &user.ID, &user.Username, &user.Admin, &user.Local, &user.Owner, &expires, &ends)
 	if errors.Is(err, sql.ErrNoRows) {
 		session.SetupRequired = true
 		session.SetupKeyRequired = s.setupKey != ""
@@ -235,6 +241,11 @@ func (s *Service) Session(r *http.Request) (Session, error) {
 		session.User, err = s.Bearer(r)
 	} else if user.ID != "" {
 		session.User = &user
+		if !session.Open {
+			s.used(token, expires, ends, now)
+		}
+	} else {
+		session.Ended = expires != 0 && expires <= now.Unix()
 	}
 	return session, err
 }
@@ -268,23 +279,21 @@ func (s *Service) cookie(w http.ResponseWriter, r *http.Request, name, value str
 	})
 }
 
-const lifetime = 7 * 24 * time.Hour
-
 // Commit the account change and new session together, then release its secret.
 func (s *Service) signIn(w http.ResponseWriter, r *http.Request, tx *sql.Tx, id string) error {
 	now := time.Now()
-	if _, err := tx.ExecContext(r.Context(), "DELETE FROM sessions WHERE expires <= $1", now.Unix()); err != nil {
+	if _, err := tx.ExecContext(r.Context(), sweepSessions, now.Unix()); err != nil {
 		return err
 	}
 	token := rand.Text()
-	if _, err := tx.ExecContext(r.Context(), "INSERT INTO sessions(digest, user_id, expires) VALUES($1,$2,$3)",
-		digest(token), id, now.Add(lifetime).Unix()); err != nil {
+	if _, err := tx.ExecContext(r.Context(), "INSERT INTO sessions(digest, user_id, expires, ends) VALUES($1,$2,$3,$4)",
+		digest(token), id, now.Add(idleLifetime).Unix(), now.Add(maxLifetime).Unix()); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	s.cookie(w, r, "waystone", token, int(lifetime.Seconds()))
+	s.cookie(w, r, "waystone", token, int(maxLifetime.Seconds()))
 	return nil
 }
 

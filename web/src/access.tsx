@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, KeyRound, LockKeyhole } from 'lucide-react'
 import { api } from './api'
-import { loginReturn, type Session } from './model'
+import { loginReturn, lookupCommand, type Session } from './model'
 import { Alert, Brand, Button, Form } from './ui'
 
 export function AccountFields({ login = false }: { login?: boolean }) {
@@ -84,8 +84,13 @@ export function Setup({ needsKey }: { needsKey: boolean }) {
 export function Login({ session }: { session: Session }) {
   const params = new URLSearchParams(location.search)
   const next = loginReturn(params.get('next'))
+  const command = lookupCommand(next)
   return <Welcome>
     <h1>Sign in</h1>
+    {(session.sessionEnded || command) && <p>
+      {session.sessionEnded && 'Your session ended. '}
+      {command ? <>Sign in to open <kbd>{command}</kbd>.</> : 'Sign in again to continue.'}
+    </p>}
     {params.get('error') === 'oidc' && <Alert>Single sign-on failed. Try again or contact the administrator.</Alert>}
     {session.oidc && <>
       <a className="outline-link" href={'/auth/oidc?next=' + encodeURIComponent(next)}><KeyRound /> Single sign-on</a>

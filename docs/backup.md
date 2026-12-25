@@ -4,9 +4,61 @@ A **database backup** preserves users, password hashes, token digests, sessions,
 
 ## SQLite
 
-Stop Waystone before taking a file copy. Save the entire data directory, including any write-ahead log and shared-memory files. Keep SQLite on storage with local filesystem locking. See [SQLite’s guidance on safe copies](https://www.sqlite.org/howtocorrupt.html).
+One command makes a complete copy while Waystone keeps running. It needs a version newer than 0.10.1.
 
-### Docker
+```sh
+WAYSTONE_DATA=/path/to/data ./waystone backup waystone-backup.db
+```
+
+The command never replaces a file. Until the copy is complete, its name ends in `.partial`. On Linux and macOS only the owner can read it. On Windows, choose a private folder. The copy holds password hashes and sessions, so store it encrypted.
+
+**Save your configuration too.** The copy does not include environment variables, `.env`, `/etc/waystone/waystone.env`, Helm values or OIDC secrets.
+
+| Install | Command |
+| --- | --- |
+| Docker | `docker exec waystone /waystone backup /data/backup.db` |
+| Compose | `docker compose exec waystone /waystone backup /data/backup.db` |
+| Proxmox or Debian installer | In the guest as root, run `WAYSTONE_DATA=/var/lib/waystone waystone backup /root/waystone-backup.db` |
+| Kubernetes | `kubectl -n waystone exec deployment/waystone -- /waystone backup /data/backup.db` using the actual namespace and Deployment |
+
+In a container only `/data` is writable. With Docker, copy the file out and then remove it from the volume. The image has no shell, so a small helper image does that.
+
+```sh
+umask 077
+docker cp waystone:/data/backup.db "waystone-$(date +%Y%m%d-%H%M%S).db"
+docker run --rm --network none --volumes-from waystone alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e rm /data/backup.db
+```
+
+On Kubernetes the copy stays on the volume. Include it in a [volume snapshot](#standalone-systemd-and-kubernetes), which then needs no downtime. `kubectl cp` does not work, because the image has no `tar`.
+
+### Restore a copy
+
+Put the file in a **new, empty** data directory under the name `waystone.db`. Never copy it over a running database or beside old `-wal` and `-shm` files. This example starts a second Waystone on port 8081.
+
+```sh
+mkdir -m 700 restored
+cp waystone-backup.db restored/waystone.db
+WAYSTONE_DATA=restored WAYSTONE_ADDR=127.0.0.1:8081 ./waystone
+```
+
+With Docker, use a new volume.
+
+```sh
+helper=alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+restored=$(docker volume create)
+docker run --rm --network none -i -v "$restored:/data" "$helper" \
+  sh -c 'cat > /data/waystone.db && chmod 600 /data/waystone.db && chown -R 65532:65532 /data' < waystone-backup.db
+docker run -d --name waystone-restore -p 127.0.0.1:8081:8080 -v "$restored:/data" \
+  "$(docker inspect waystone --format '{{.Image}}')"
+```
+
+Open <http://127.0.0.1:8081>, sign in and check a link, a favorite and a visit count. A setup wizard means the expected data did not load. To switch over, stop the original first, then use the new directory or volume with your saved configuration.
+
+### Copy the files yourself
+
+Stop Waystone before taking a plain file copy. Save the entire data directory, including any write-ahead log and shared-memory files. Keep SQLite on storage with local filesystem locking. See [SQLite’s guidance on safe copies](https://www.sqlite.org/howtocorrupt.html).
+
+#### Docker
 
 The README’s plain Docker command uses container `waystone` and volume `waystone-data`. With Compose, obtain the actual names first from the project directory.
 
@@ -39,7 +91,7 @@ docker run -d --name waystone-restore -p 127.0.0.1:8081:8080 -v "$restored:/data
 
 Open <http://127.0.0.1:8081>, sign in with a local account and check a known redirect. A setup wizard means the expected data did not load. Stop the test and check volume selection and ownership. For cutover, stop the original instance, restore the environment and select the verified volume. Compose can use an [external named volume](https://docs.docker.com/engine/storage/volumes/). Retain the old volume until you have verified the new instance.
 
-### Standalone, systemd and Kubernetes
+#### Standalone, systemd and Kubernetes
 
 Stop the process or service. Copy `WAYSTONE_DATA` (default `./data`, or `/var/lib/waystone` for the installer) with permissions preserved. Restore into an empty directory owned by the service user. The installer’s configuration lives in `/etc/waystone/waystone.env`. Restart the service and run the health check.
 
@@ -67,6 +119,7 @@ Before [upgrading](deployment.md#health-and-upgrades), back up the database and 
 - **Schema 8** in v0.4.0 adds `icon` to shortcuts and providers on both engines. Existing rows use automatic matching. Manual choices store an icon ID. Ownership, favorites and counters stay intact.
 - **Schema 9** adds edit versions to existing providers and shortcuts. Visits leave these versions unchanged.
 - **Schema 10** adds token access levels. Existing tokens retain read/write access within their owner’s permissions.
+- **Schema 11** adds a second limit to [sessions](sso.md#accounts-and-sessions). Everyone stays signed in during the upgrade. A browser that signed in before it still drops its cookie seven days after that sign-in, so each person signs in once more.
 
 Waystone v0.10.1 uses the same schema (10) as v0.9.0, v0.9.1 and v0.10.0. You can upgrade directly from v0.4.1 (schema 8) to v0.10.1. Keep the same origin and provider keys to reuse saved browser URLs. Check the release notes before upgrading from another version.
 

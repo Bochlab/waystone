@@ -92,7 +92,7 @@ func testDB(t *testing.T) *sql.DB {
 	if driver == "sqlite" {
 		db.SetMaxOpenConns(1)
 	}
-	for _, q := range slices.Concat(Schema, UsernameMigration, SuspensionMigration, TokenAccessMigration) {
+	for _, q := range slices.Concat(Schema, UsernameMigration, SuspensionMigration, TokenAccessMigration, SessionMigration) {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}

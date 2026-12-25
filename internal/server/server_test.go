@@ -154,6 +154,9 @@ func exercise(t *testing.T, dsn string) {
 	if strings.TrimSpace(get("/api/discovery", 200)) != "[]" {
 		t.Fatal("disabled discovery should return an empty list")
 	}
+	if strings.TrimSpace(request("POST", "/api/discovery/sync", "{}", 200)) != "[]" {
+		t.Fatal("syncing without sources should do nothing")
+	}
 	var shared catalog.Shortcut
 	if err := json.Unmarshal([]byte(request("POST", "/api/shortcuts", `{"name":"NAS","keyword":"nas","url":"http://storage.local","aliases":["files"]}`, 200)), &shared); err != nil {
 		t.Fatal(err)
@@ -261,6 +264,7 @@ func exercise(t *testing.T, dsn string) {
 		request("PUT", "/api/shortcuts/"+id+"/favorite", `{"favorite":false}`, 403)
 		request("PUT", "/api/providers/go", `{"key":"go","name":"Blocked"}`, 403)
 		request("DELETE", "/api/providers/go", "", 403)
+		request("POST", "/api/discovery/sync", "{}", 403)
 		request("POST", "/api/import", `{"data":"version: 1"}`, 403)
 		request("POST", "/api/import/preview", `{"data":"version: 1"}`, 200)
 		for _, params := range []string{
@@ -382,6 +386,7 @@ func exercise(t *testing.T, dsn string) {
 	}
 	request("POST", "/api/login", member, 204)
 	get("/api/discovery", 403)
+	request("POST", "/api/discovery/sync", "{}", 403)
 	get("/api/metrics", 403)
 	get("/api/diagnostics", 403)
 	request("POST", "/api/logout", "{}"+strings.Repeat(" ", 128<<10), 413)

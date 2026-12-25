@@ -56,8 +56,12 @@ func run() error {
 			if len(os.Args) == 2 {
 				return recoverOwner(dir)
 			}
+		case "backup":
+			if len(os.Args) == 3 {
+				return backup(dir, os.Args[2])
+			}
 		}
-		return errors.New("usage: waystone [healthcheck|version|recover-owner]")
+		return errors.New("usage: waystone [healthcheck|version|recover-owner|backup FILE]")
 	}
 	base := strings.TrimSuffix(os.Getenv("WAYSTONE_BASE_URL"), "/")
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -71,6 +75,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	defer accounts.WaitForRenewals()
 	assets, err := fs.Sub(frontend, "web/dist")
 	if err != nil {
 		return err
@@ -127,6 +132,19 @@ func healthcheck(addr string) error {
 	if resp.StatusCode != 200 {
 		return errors.New(resp.Status)
 	}
+	return nil
+}
+
+func backup(dir, file string) error {
+	if os.Getenv("WAYSTONE_DATABASE_URL") != "" {
+		return errors.New("this installation uses PostgreSQL, back it up with pg_dump, see https://waystone.bochlab.dev/docs/backup/#postgresql")
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	if err := catalog.Backup(ctx, dir, file); err != nil {
+		return fmt.Errorf("backup failed: %w", err)
+	}
+	fmt.Fprintf(os.Stderr, "Saved a complete copy of the database in %s to %s.\nKeep it private. Save your configuration and secrets separately.\n", dir, file)
 	return nil
 }
 

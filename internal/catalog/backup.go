@@ -1,0 +1,78 @@
+package catalog
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+// Backup writes a consistent copy of the SQLite database in dir to file, also
+// while Waystone is running. It never replaces a file. Until the copy is complete
+// it has a name ending in .partial, and a failed or cancelled backup removes it.
+func Backup(ctx context.Context, dir, file string) error {
+	source, err := filepath.Abs(filepath.Join(dir, "waystone.db"))
+	if err != nil {
+		return err
+	}
+	if info, err := os.Stat(source); err != nil || !info.Mode().IsRegular() {
+		return fmt.Errorf("no Waystone database at %s, check WAYSTONE_DATA", source)
+	}
+	file, err = filepath.Abs(file)
+	if err != nil {
+		return err
+	}
+	exists := fmt.Errorf("%s already exists, choose another name", file)
+	if _, err := os.Lstat(file); err == nil {
+		return exists
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	// CreateTemp opens the file for its owner only. It holds password hashes and
+	// sessions. SQLite accepts an empty file as the target and keeps its mode.
+	partial, err := os.CreateTemp(filepath.Dir(file), filepath.Base(file)+".*.partial")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(partial.Name())
+	defer partial.Close()
+
+	// VACUUM INTO only reads the source. Open it for writing anyway, because a
+	// read-only connection leaves -wal and -shm files behind if Waystone is stopped.
+	db, err := sql.Open("sqlite", sqliteURL(source)+"?mode=rw&_busy_timeout=5000")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var version int
+	if err := db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_versions").Scan(&version); err != nil {
+		return fmt.Errorf("cannot read %s as a Waystone database: %w", source, err)
+	}
+	if _, err := db.ExecContext(ctx, "VACUUM INTO $1", partial.Name()); err != nil {
+		return fmt.Errorf("copy the database: %w", err)
+	}
+	if err := partial.Sync(); err != nil {
+		return err
+	}
+	if err := partial.Close(); err != nil {
+		return err
+	}
+	// Reserve the final name first. Rename alone would replace a file that
+	// appeared in the meantime. Not every file system supports hard links.
+	reserved, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if errors.Is(err, fs.ErrExist) {
+		return exists
+	}
+	if err != nil {
+		return err
+	}
+	reserved.Close()
+	if err := os.Rename(partial.Name(), file); err != nil {
+		os.Remove(file)
+		return err
+	}
+	return nil
+}

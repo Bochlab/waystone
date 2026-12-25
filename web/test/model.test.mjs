@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseCommand, chromePolicy, exampleQuery, exampleShortcut, commaList, launchBlock, loginReturn, matches, requiredArguments, searchPath, shortcutAction } from '../src/model.ts'
+import { parseCommand, chromePolicy, exampleQuery, exampleShortcut, commaList, launchBlock, loginReturn, lookupCommand, matches, requiredArguments, searchPath, shortcutAction } from '../src/model.ts'
 
 test('browser queries survive punctuation and Unicode', () => {
   const path = searchPath('go', 'lookup a/b?c&q=1 + ☕#page')
@@ -13,6 +13,14 @@ test('login returns only to a reconstructed search route', () => {
     assert.equal(loginReturn(input), '/')
   }
   assert.equal(loginReturn('/s/go?q=abc&extra=42'), '/s/go?q=abc')
+})
+
+test('sign-in names the command that led there', () => {
+  assert.equal(lookupCommand(loginReturn('/s/go?q=photos')), 'go photos')
+  assert.equal(lookupCommand(loginReturn(searchPath('git', 'café & #1'))), 'git café & #1')
+  assert.equal(lookupCommand('/s/go'), 'go')
+  assert.equal(lookupCommand(loginReturn('https://other.test/s/go?q=photos')), '')
+  assert.equal(Array.from(lookupCommand(searchPath('go', '☕'.repeat(500)))).length, 80)
 })
 
 test('managed Chrome syntax uses searchTerms and excludes disabled engines', () => {

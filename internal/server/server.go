@@ -95,6 +95,24 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 		}
 		respond(w, syncer.Status(!session.Open), nil)
 	}))
+	r.Post("/api/discovery/sync", s.signedIn(func(w http.ResponseWriter, r *http.Request, session auth.Session) {
+		if !session.User.Admin {
+			httpjson.Error(w, 403, "Administrator access required.")
+			return
+		}
+		if session.User.TokenReadOnly {
+			httpjson.Error(w, 403, "Use a read/write token to start a sync.")
+			return
+		}
+		if !httpjson.Read(w, r, &struct{}{}) {
+			return
+		}
+		err := syncer.SyncNow(r.Context())
+		if errors.Is(err, discovery.ErrBusy) {
+			err = &catalog.Problem{Status: 409, Message: "A sync is still running. Try again in a moment."}
+		}
+		respond(w, syncer.Status(!session.Open), err)
+	}))
 	r.Get("/api/icons", s.private(func(w http.ResponseWriter, _ *http.Request, _ auth.User) {
 		respond(w, catalog.Icons(), nil)
 	}))
@@ -171,7 +189,7 @@ func safeError(err error) *catalog.Problem {
 	if !errors.Is(err, context.Canceled) {
 		slog.Error("operation failed", "type", fmt.Sprintf("%T", err))
 	}
-	return &catalog.Problem{Status: 500, Message: "The server could not complete this operation."}
+	return &catalog.Problem{Status: 500, Message: httpjson.ServerFailure}
 }
 
 func respond(w http.ResponseWriter, result any, err error) {

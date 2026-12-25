@@ -344,7 +344,7 @@ function parameters(op, variable) {
   if (op.path?.includes('{id}')) {
     html += `<h2>Path parameter</h2><p>Set <code>${variable}</code> to the <code>id</code> from the list response.</p>`
   }
-  if (!op.fields) return html
+  if (!Object.keys(op.fields ?? {}).length) return html
   const label = op.tool ? 'Arguments' : op.body ? 'JSON body' : 'Query parameters'
   const fields = Object.entries(op.fields).map(([name, [type, description]]) =>
     `<dt><code>${name}</code>${escape(type)}${op.required?.includes(name) ? '<strong>required</strong>' : ''}</dt><dd>${escape(description)}</dd>`)

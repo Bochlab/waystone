@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -93,4 +94,66 @@ func TestDiscoveryLifecycle(t *testing.T) {
 		t.Fatalf("failed to disable discovery: %v", err)
 	}
 	check(false)
+}
+
+func TestSyncNowNeverOverlaps(t *testing.T) {
+	ctx := t.Context()
+	db, err := catalog.Open(ctx, t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var running, polls atomic.Int32
+	started, release := make(chan struct{}, 8), make(chan struct{})
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if running.Add(1) > 1 {
+			t.Error("two syncs at the same time")
+		}
+		defer running.Add(-1)
+		polls.Add(1)
+		started <- struct{}{}
+		<-release
+		io.WriteString(w, `[{"Names":["/lab"],"Labels":{"waystone.keyword":"lab","waystone.url":"https://lab.example.com"}}]`)
+	}))
+	defer proxy.Close()
+	t.Setenv("WAYSTONE_KUBERNETES_NAMESPACES", "")
+	t.Setenv("WAYSTONE_KUBERNETES_RESOURCES", "")
+	t.Setenv("WAYSTONE_DOCKER_URL", proxy.URL)
+	s, err := New(ctx, catalog.NewStore(db))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); s.Run(run) }()
+	<-started // The regular sync is waiting for Docker.
+
+	expired := make(chan time.Time, 1)
+	expired <- time.Now()
+	if err := s.syncAll(ctx, expired); !errors.Is(err, ErrBusy) {
+		t.Fatalf("expected a busy sync, got %v", err)
+	}
+	left, leave := context.WithCancel(ctx)
+	leave()
+	if err := s.SyncNow(left); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a closed tab kept waiting: %v", err)
+	}
+	results := make(chan error, 2)
+	for range 2 {
+		go func() { results <- s.SyncNow(ctx) }()
+	}
+	close(release)
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if status := s.Status(true)[0]; status.State != "ok" || status.Count != 1 || polls.Load() != 3 {
+		t.Fatalf("unexpected result after %d polls: %+v", polls.Load(), status)
+	}
+	cancel()
+	<-done
+	if err := (&Service{}).SyncNow(ctx); err != nil {
+		t.Fatalf("discovery is off: %v", err)
+	}
 }
