@@ -173,7 +173,7 @@ ${read('../LICENSE').replaceAll(/([^\n])\n(?=[^\n])/g, '$1 ')}
 
 Waystone uses window styling adapted from Materia UI and a button adapted from shadcn/ui. The interface uses Jersey 10 and Inter. The documentation site uses GitHub Octicons, Highlight.js, Beautiful Mermaid and MiniSearch.
 
-The [icon picker](shortcuts.md#choose-an-icon) includes application logos from Dashboard Icons, Simple Icons, Community Scripts, Walmart and Wikimedia Commons, and generic icons from Lucide. Trademarks belong to their respective owners.
+The [icon picker](shortcuts.md#choose-an-icon) includes application logos from Dashboard Icons, selfh.st, Simple Icons, Community Scripts, Walmart and Wikimedia Commons, and generic icons from Lucide. Trademarks belong to their respective owners.
 
 The [browser guide](browser.md) includes instructional screenshots of Google Chrome, Microsoft Edge and Mozilla Firefox. These belong to their respective owners.
 
