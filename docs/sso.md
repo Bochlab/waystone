@@ -7,7 +7,7 @@ Let people sign in with Authentik, Keycloak or another OpenID Connect provider. 
 ## Before you start
 
 - Waystone needs an HTTPS address, such as `https://go.example.com`, set as [WAYSTONE_BASE_URL](deployment.md#use-it-from-other-computers).
-- Keep a local administrator account. You need it to manage shared shortcuts, and it still works when your provider is down.
+- Keep a local administrator account. It still works when your provider is down.
 
 ## Register a client
 
@@ -68,9 +68,24 @@ oidc:
 2. Create a personal shortcut and try it from the address bar.
 3. Check that your provider turns away someone who should not have access.
 
-New people start as regular users. A person who already has a local account gets a second, separate one, even with the same name or email address. To suspend or remove someone, see [Users and passwords](accounts.md#block-or-remove-someone).
+New people start as regular users, unless you [choose administrators](#choose-who-is-an-administrator). A person who already has a local account gets a second, separate one, even with the same name or email address. To suspend or remove someone, see [Users and passwords](accounts.md#block-or-remove-someone).
 
-To turn single sign-on off, remove the three `WAYSTONE_OIDC` settings and restart.
+To turn single sign-on off, remove the `WAYSTONE_OIDC` settings and restart.
+
+## Choose who is an administrator
+
+People in one group at your provider can be [administrators](accounts.md#add-people) in Waystone. They manage shared shortcuts, providers and accounts.
+
+1. Set `WAYSTONE_OIDC_ADMIN_GROUP` to the exact name of the group. In Helm it is `oidc.adminGroup`.
+
+   ```dotenv
+   WAYSTONE_OIDC_ADMIN_GROUP="waystone admins"
+   ```
+
+2. Your provider must send the group names in the `groups` claim of the ID token. Authentik does. In Keycloak, open the client’s dedicated scope, choose **Add mapper → By configuration → Group Membership**, enter `groups` as **Token Claim Name** and turn **Full group path** off.
+3. Restart Waystone, sign out and sign in again.
+
+**Anyone who can change this group decides who controls Waystone.** Waystone looks at the group each time someone signs in. If you take a person out, they stay an administrator until their next sign-in, which can take up to 30 days. To block someone right away, [suspend](accounts.md#block-or-remove-someone) them.
 
 ## If something goes wrong
 
@@ -79,6 +94,7 @@ The Waystone log names the step that failed.
 | What you see | What to check |
 | --- | --- |
 | No **Single sign-on** button | All four settings are set and Waystone was restarted. |
+| You are not an administrator | The group name matches exactly, the ID token has `groups`, and you signed in again. |
 | `discovery` | The issuer is exact, and the Waystone server can reach it over HTTPS. |
 | `callback` or `state` | Start again in one tab and finish within ten minutes. |
 | `code exchange` | The client ID, secret and redirect address match. |

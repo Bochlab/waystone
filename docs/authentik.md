@@ -29,6 +29,12 @@ WAYSTONE_OIDC_CLIENT_ID=replace-with-client-id
 WAYSTONE_OIDC_CLIENT_SECRET=replace-with-client-secret
 ```
 
+To make Authentik’s own administrators administrators in Waystone too, also add this. Any other group works as well.
+
+```dotenv
+WAYSTONE_OIDC_ADMIN_GROUP="authentik Admins"
+```
+
 For Helm, use the [example values](../deploy/examples/authentik.values.yaml). Then [try it](sso.md#try-it).
 
 ## Use a Helm blueprint

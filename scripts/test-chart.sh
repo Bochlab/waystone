@@ -51,11 +51,12 @@ grep -A1 'name: WAYSTONE_METRICS' <<<"$postgres" | grep 'value: "true"' >/dev/nu
 grep -q 'value: "go.example.com"' <<<"$postgres"
 grep -q 'name: "waystone-db-app"' <<<"$postgres"
 grep -q 'key: "WAYSTONE_OIDC_CLIENT_SECRET"' <<<"$postgres"
-[[ "$postgres" != *"volumes:"* ]]
+[[ "$postgres" != *"volumes:"* && "$postgres" != *WAYSTONE_OIDC_ADMIN_GROUP* ]]
 
 keycloak=$(render -f deploy/examples/keycloak.values.yaml \
-  --set 'allowedHosts={waystone,links.example.org}' --set 'trustedProxies={192.0.2.5/32,2001:db8::1/128}')
+  --set 'oidc.adminGroup=waystone admins' --set 'allowedHosts={waystone,links.example.org}' --set 'trustedProxies={192.0.2.5/32,2001:db8::1/128}')
 grep -q 'value: "https://id.example.com/realms/homelab"' <<<"$keycloak"
+grep -A1 'name: WAYSTONE_OIDC_ADMIN_GROUP' <<<"$keycloak" | grep 'value: "waystone admins"' >/dev/null
 grep -q 'value: "waystone,links.example.org"' <<<"$keycloak"
 grep -q 'value: "192.0.2.5/32,2001:db8::1/128"' <<<"$keycloak"
 

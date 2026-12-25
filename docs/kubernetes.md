@@ -31,7 +31,7 @@ You need Helm, `kubectl` and a cluster with a default StorageClass. Waystone run
 
    ```sh
    helm upgrade --install waystone \
-     https://github.com/Bochlab/waystone/releases/download/v0.12.1/waystone-0.12.1.tgz \
+     https://github.com/Bochlab/waystone/releases/download/v0.13.0/waystone-0.13.0.tgz \
      --namespace waystone --wait -f values.yaml
    ```
 
@@ -72,7 +72,7 @@ spec:
   interval: 1h
   url: https://github.com/Bochlab/waystone
   ref:
-    tag: v0.12.1
+    tag: v0.13.0
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
@@ -122,7 +122,7 @@ httpRoute:
 - **PostgreSQL.** Put the connection address in a Secret under `WAYSTONE_DATABASE_URL` and set `postgres.existingSecret` to its name. Waystone then needs no volume. [Move existing shortcuts](backup.md#switch-between-sqlite-and-postgresql) with an export.
 - **A changed Secret** takes effect after `kubectl -n waystone rollout restart deployment/waystone`.
 
-The [example files](https://waystone.bochlab.dev/docs/examples/) cover Cilium, CloudNativePG, Infisical, Longhorn and Talos. The chart’s [values.yaml](https://github.com/Bochlab/waystone/blob/v0.12.1/charts/waystone/values.yaml) lists every setting. You can [check a chart’s origin](https://github.com/Bochlab/waystone/blob/main/SECURITY.md#verify-a-release) before you install it.
+The [example files](https://waystone.bochlab.dev/docs/examples/) cover Cilium, CloudNativePG, Infisical, Longhorn and Talos. The chart’s [values.yaml](https://github.com/Bochlab/waystone/blob/v0.13.0/charts/waystone/values.yaml) lists every setting. You can [check a chart’s origin](https://github.com/Bochlab/waystone/blob/main/SECURITY.md#verify-a-release) before you install it.
 
 ## If something goes wrong
 

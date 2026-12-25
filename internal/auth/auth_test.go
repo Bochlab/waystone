@@ -73,7 +73,7 @@ func (b browser) session() Session {
 
 func cleanEnv(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{"WAYSTONE_TRUSTED_PROXIES", "WAYSTONE_SETUP_KEY", "WAYSTONE_OIDC_ISSUER", "WAYSTONE_OIDC_CLIENT_ID", "WAYSTONE_OIDC_CLIENT_SECRET"} {
+	for _, k := range []string{"WAYSTONE_TRUSTED_PROXIES", "WAYSTONE_SETUP_KEY", "WAYSTONE_OIDC_ISSUER", "WAYSTONE_OIDC_CLIENT_ID", "WAYSTONE_OIDC_CLIENT_SECRET", "WAYSTONE_OIDC_ADMIN_GROUP"} {
 		t.Setenv(k, "")
 	}
 }

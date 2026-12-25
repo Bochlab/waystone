@@ -28,9 +28,9 @@ docker compose up -d --wait
 **Docker.** Remove the container and create it again. Your data stays in the `waystone-data` volume. If you added your own options to `docker run`, add them again.
 
 ```sh
-docker pull ghcr.io/bochlab/waystone:0.12.1
+docker pull ghcr.io/bochlab/waystone:0.13.0
 docker rm -f waystone
-docker run -d --name waystone --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.12.1
+docker run -d --name waystone --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.13.0
 ```
 
 **Never run `docker compose down -v`.** It deletes your data.
@@ -89,6 +89,7 @@ With Compose these go in `.env`. On Proxmox and Debian they go in `/etc/waystone
 | `WAYSTONE_BIND` | Compose only. The address on your server that accepts connections. The default, `127.0.0.1`, allows only the server itself. |
 | `WAYSTONE_MCP` | Set to `true` to [connect AI clients](api.md#optional-mcp-server). |
 | `WAYSTONE_OIDC_ISSUER`, `WAYSTONE_OIDC_CLIENT_ID`, `WAYSTONE_OIDC_CLIENT_SECRET` | [Single sign-on](sso.md). |
+| `WAYSTONE_OIDC_ADMIN_GROUP` | People in this group are [administrators](sso.md#choose-who-is-an-administrator). |
 
 ### Other settings
 

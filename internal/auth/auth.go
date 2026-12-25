@@ -126,6 +126,12 @@ func New(ctx context.Context, read, write *sql.DB, baseURL string) (*Service, er
 	if err := s.oidc.configure(baseURL); err != nil {
 		return nil, err
 	}
+	// Without the group setting nobody signs in again to lose the role it gave.
+	if s.oidc.admins == "" {
+		if _, err := write.ExecContext(ctx, "UPDATE users SET admin=FALSE WHERE issuer IS NOT NULL AND admin"); err != nil {
+			return nil, err
+		}
+	}
 	// Sweep credentials left over from previous runs, including pending sign-ins.
 	for _, q := range []string{sweepSessions, "DELETE FROM oidc_flows WHERE expires <= $1"} {
 		if _, err := write.ExecContext(ctx, q, time.Now().Unix()); err != nil {

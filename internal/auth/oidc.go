@@ -3,7 +3,9 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -11,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +26,7 @@ import (
 
 type oidcConfig struct {
 	issuer   string
+	admins   string // members of this group are administrators
 	client   oauth2.Config
 	starts   *throttle
 	mu       sync.Mutex
@@ -57,6 +61,7 @@ func (o *oidcConfig) configure(baseURL string) error {
 	if !secureURL(baseURL) || !secureURL(o.issuer) || strings.ContainsAny(baseURL+o.issuer, "?#") {
 		return errors.New("OIDC requires HTTPS base and issuer URLs without queries or fragments (HTTP allowed on loopback)")
 	}
+	o.admins = strings.TrimSpace(os.Getenv("WAYSTONE_OIDC_ADMIN_GROUP"))
 	o.client.ClientID, o.client.ClientSecret = id, secret
 	o.client.Scopes = []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail}
 	o.starts = newThrottle(2, 24)
@@ -167,6 +172,22 @@ func (s *Service) startOIDC(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, target, http.StatusFound)
 }
 
+// groups accepts a list or one name. Any other shape means no groups, so that
+// a claim meant for another application cannot stop people from signing in.
+type groups []string
+
+func (g *groups) UnmarshalJSON(raw []byte) error {
+	var name string
+	if json.Unmarshal(raw, (*[]string)(g)) == nil {
+		return nil
+	}
+	*g = nil
+	if json.Unmarshal(raw, &name) == nil {
+		*g = groups{name}
+	}
+	return nil
+}
+
 func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	ctx := oidc.ClientContext(r.Context(), oidcHTTP)
 	c, err := r.Cookie(s.cookieName(r, "waystone_oidc"))
@@ -206,6 +227,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		Username        string `json:"preferred_username"`
 		Name            string `json:"name"`
 		AuthorizedParty string `json:"azp"`
+		Groups          groups `json:"groups"`
 	}
 	if idToken.Claims(&claims) != nil || (claims.AuthorizedParty != "" && claims.AuthorizedParty != s.oidc.client.ClientID) ||
 		(len(idToken.Audience) > 1 && claims.AuthorizedParty == "") {
@@ -229,15 +251,26 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	// Display names and email addresses are never account identifiers.
 	freshID := rand.Text()
 	var id string
+	admin := s.oidc.admins != "" && slices.Contains(claims.Groups, s.oidc.admins)
+	// The provider decides at every sign-in, so leaving the group also takes the role away.
+	err = tx.QueryRowContext(ctx, `UPDATE users SET admin=$1
+		WHERE issuer=$2 AND subject=$3 AND admin<>$1 AND NOT suspended RETURNING id`, admin, s.oidc.issuer, idToken.Subject).Scan(&id)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		oidcError(w, r, "account storage")
+		return
+	}
+	changed := id != ""
 	err = tx.QueryRowContext(ctx, `INSERT INTO users(id,username,admin,issuer,subject)
-		VALUES($1,$2,FALSE,$3,$4) ON CONFLICT (issuer,subject) DO UPDATE SET username = excluded.username WHERE NOT users.suspended
-		RETURNING id`, freshID, name, s.oidc.issuer, idToken.Subject).Scan(&id)
+		VALUES($1,$2,$3,$4,$5) ON CONFLICT (issuer,subject) DO UPDATE SET username = excluded.username WHERE NOT users.suspended
+		RETURNING id`, freshID, name, admin, s.oidc.issuer, idToken.Subject).Scan(&id)
 	if err != nil || s.signIn(w, r, tx, id) != nil {
 		oidcError(w, r, "account storage")
 		return
 	}
 	if id == freshID {
-		slog.Info("authentication changed", "action", "user.provision", "actor", id)
+		slog.Info("authentication changed", "action", "user.provision", "actor", id, "admin", admin)
+	} else if changed {
+		slog.Info("authentication changed", "action", "user.role", "actor", id, "admin", admin)
 	}
 	next, _ := base64.RawURLEncoding.DecodeString(flow[2])
 	http.Redirect(w, r, nextPath(string(next)), http.StatusSeeOther)
