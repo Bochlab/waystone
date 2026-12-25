@@ -65,6 +65,7 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	})
 	r.Get("/", s.page)
 	files := http.FileServerFS(assets)
+	static := staticFiles{fs: assets, plain: files}
 	r.Get("/assets/*", func(w http.ResponseWriter, r *http.Request) {
 		info, err := fs.Stat(assets, strings.TrimPrefix(r.URL.Path, "/"))
 		if err != nil || !info.Mode().IsRegular() {
@@ -72,7 +73,7 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 			return
 		}
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		files.ServeHTTP(w, r)
+		static.ServeHTTP(w, r)
 	})
 	r.Get("/waystone.svg", files.ServeHTTP)
 	r.Get("/licenses.txt", files.ServeHTTP)
