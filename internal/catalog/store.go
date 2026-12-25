@@ -209,7 +209,7 @@ func (s Store) DeleteProvider(ctx context.Context, user auth.User, id string) er
 		if !exists {
 			return missing
 		}
-		return &Problem{409, "Move or delete all shortcuts under this provider first."}
+		return &Problem{409, "Move or delete all shortcuts under this provider first. Personal shortcuts of other people count too. You can also turn the provider off instead."}
 	}
 	s.changed("")
 	slog.Info("catalog changed", "action", "provider.delete", "actor", user.ID, "target", id)

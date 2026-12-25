@@ -44,7 +44,8 @@ func (s Store) resolve(ctx context.Context, user auth.User, provider, input stri
 	// Read the fallback and effective shortcut in one snapshot. A rename must
 	// never turn a saved keyword into an external search.
 	var providerID, template, id, target string
-	const lookup = `SELECT p.id,p.template,COALESCE(s.id,''),COALESCE(s.url,'')`
+	var personal bool
+	const lookup = `SELECT p.id,p.template,COALESCE(s.id,''),COALESCE(s.url,''),s.owner IS NOT NULL`
 	const from = `
  FROM providers p
  LEFT JOIN keywords k ON k.provider=p.key AND k.keyword=$2 AND k.scope IN ('',$3)
@@ -53,12 +54,12 @@ func (s Store) resolve(ctx context.Context, user auth.User, provider, input stri
  ORDER BY s.id IS NULL,k.scope DESC LIMIT 1`
 	var err error
 	if navigate || user.ID == "" {
-		err = s.DB.Read.QueryRowContext(ctx, lookup+from, provider, keyword, user.ID).Scan(&providerID, &template, &id, &target)
+		err = s.DB.Read.QueryRowContext(ctx, lookup+from, provider, keyword, user.ID).Scan(&providerID, &template, &id, &target, &personal)
 	} else {
-		const details = `,COALESCE(s.name,''),COALESCE(s.keyword,''),s.owner IS NOT NULL,COALESCE(s.source,'')`
+		const details = `,COALESCE(s.name,''),COALESCE(s.keyword,''),COALESCE(s.source,'')`
 		var m Match
 		err = s.DB.Read.QueryRowContext(ctx, lookup+details+from, provider, keyword, user.ID).
-			Scan(&providerID, &template, &id, &target, &m.Name, &m.Keyword, &m.Personal, &m.Source)
+			Scan(&providerID, &template, &id, &target, &m.Personal, &m.Name, &m.Keyword, &m.Source)
 		if id != "" {
 			if keyword != m.Keyword {
 				m.Alias = keyword
@@ -96,7 +97,7 @@ func (s Store) resolve(ctx context.Context, user auth.User, provider, input stri
 		return result, nil
 	}
 	if navigate {
-		s.count(visit{providerID, id})
+		s.count(visit{providerID, id, personal})
 	}
 	return result, nil
 }

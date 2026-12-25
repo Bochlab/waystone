@@ -29,11 +29,12 @@ archive=waystone_linux_${arch}.tar.gz
 curl --proto '=https' -fsSLO --retry 3 "$url/$archive"
 curl --proto '=https' -fsSLO --retry 3 "$url/checksums.txt"
 awk -v file="$archive" '$2 == file' checksums.txt | sha256sum --check --strict -
-if command -v gh >/dev/null; then
+# Debian's own GitHub CLI is too old for this, and it only works when signed in.
+if gh attestation verify --help >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
   gh attestation verify "$archive" --repo Bochlab/waystone --source-ref "refs/tags/$1" \
     --signer-workflow Bochlab/waystone/.github/workflows/release.yml
 else
-  echo "Checksum verified. GitHub CLI unavailable, skipping provenance verification." >&2
+  echo "Checksum verified. Skipping the provenance check: it needs GitHub CLI 2.49 or newer, signed in." >&2
   echo "See https://github.com/Bochlab/waystone/blob/main/SECURITY.md#verify-a-release" >&2
 fi
 tar --no-same-owner -xzf "$archive"

@@ -25,7 +25,6 @@ mkdir -p /usr/local/bin /usr/local/sbin
 install -m 0755 ./waystone /usr/local/bin/waystone.new
 mv -f /usr/local/bin/waystone.new /usr/local/bin/waystone
 install -m 0755 deploy/update.sh /usr/local/sbin/waystone-update
-install -m 0644 deploy/systemd/waystone.service /etc/systemd/system/waystone.service
-systemctl daemon-reload
+bash deploy/systemd/install-service.sh
 systemctl enable waystone.service
 systemctl restart waystone.service

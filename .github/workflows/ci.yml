@@ -87,7 +87,7 @@ jobs:
           args: check
       - name: Check installers and chart
         run: |
-          shellcheck deploy/*.sh scripts/*.sh
+          shellcheck deploy/*.sh deploy/systemd/*.sh scripts/*.sh
           shellcheck -e SC1090,SC1091,SC2034,SC2154 deploy/proxmox/*/*.sh
           # DevScripts requires the CT header immediately after its three bootstrap lines.
           sed -n '5p' deploy/proxmox/ct/waystone.sh | grep '^# Copyright (c)' >/dev/null

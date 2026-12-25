@@ -2,9 +2,12 @@ package auth
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -141,9 +144,43 @@ func (s *Service) limitLogin(w http.ResponseWriter) {
 	retryLater(w, "4")
 }
 
+// knownBrowserKey proves that a browser signed in to this account before. It
+// grants nothing but its own allowance of password attempts. The random salt in
+// the password hash makes it impossible to guess the password from this key, and
+// a new password makes every old key useless.
+func knownBrowserKey(id, passwordHash string) string {
+	mac := hmac.New(sha256.New, []byte(passwordHash))
+	mac.Write([]byte("known browser\x00" + id))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// knownBrowser returns the lowercase username this browser signed in to before.
+func (s *Service) knownBrowser(r *http.Request) (string, error) {
+	c, err := r.Cookie(s.cookieName(r, "waystone_known"))
+	if err != nil {
+		return "", nil
+	}
+	id, key, _ := strings.Cut(c.Value, ".")
+	var name, hash string
+	err = s.read.QueryRowContext(r.Context(), `SELECT username, password_hash FROM users
+		WHERE id = $1 AND password_hash IS NOT NULL AND NOT suspended`, id).Scan(&name, &hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil || !hmac.Equal([]byte(key), []byte(knownBrowserKey(id, hash))) {
+		return "", err
+	}
+	return strings.ToLower(name), nil
+}
+
 func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	client := s.proxies.client(r)
-	if !s.logins.allow(client, time.Now()) {
+	known, err := s.knownBrowser(r)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	if known == "" && !s.logins.allow(client, time.Now()) {
 		s.limitLogin(w)
 		return
 	}
@@ -156,7 +193,15 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 		name = strings.ToLower(c.Username)
 	}
 	now := time.Now()
-	if !s.loginPairs.allow(client+"\x00"+name, now) || !s.usernames.allow(name, now) {
+	var allowed bool
+	if known != "" && known == name {
+		allowed = s.knownLogins.allow(name, now)
+	} else {
+		// A browser known for one account gets no extra attempts at another.
+		allowed = (known == "" || s.logins.allow(client, now)) &&
+			s.loginPairs.allow(client+"\x00"+name, now) && s.usernames.allow(name, now)
+	}
+	if !allowed {
 		s.limitLogin(w)
 		return
 	}
@@ -173,7 +218,6 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	}
 	// Keep password checks expensive for unknown usernames too.
 	var ok bool
-	var err error
 	if id == "" {
 		_, err = argon2id.CreateHash("invalid", hashParams)
 	} else {

@@ -90,12 +90,13 @@ func exercise(t *testing.T, postgres bool) {
 	s.WaitForVisits()
 	counts, err := s.Usage(ctx, guest)
 	check(t, err)
-	if counts.Providers["go"] != 4 || counts.Shortcuts[private.ID] != 1 || counts.Shortcuts[shared.ID] != 3 {
+	if counts.Providers["go"] != 3 || counts.Shortcuts[private.ID] != 1 || counts.Shortcuts[shared.ID] != 3 {
 		t.Fatal(counts)
 	}
 	counts, err = s.Usage(ctx, admin)
 	check(t, err)
-	if len(counts.Shortcuts) != 1 || counts.Shortcuts[shared.ID] != 3 {
+	// The provider count must not reveal the member's visit to a personal link either.
+	if len(counts.Shortcuts) != 1 || counts.Shortcuts[shared.ID] != 3 || counts.Providers["go"] != 3 {
 		t.Fatal("private usage leaked", counts)
 	}
 	items, err := s.ShortcutsPage(ctx, guest, "apps PIC meDia", MaxPageSize, 0)
@@ -420,10 +421,10 @@ func TestVisitCapacity(t *testing.T) {
 	s := NewStore(nil)
 	s.visits.running = true // Hold the batch without starting a database worker.
 	for i := range 1025 {
-		s.count(visit{"go", strconv.Itoa(i)})
+		s.count(visit{"go", strconv.Itoa(i), false})
 	}
-	s.count(visit{"go", "0"})
-	if len(s.visits.pending) != 1024 || s.visits.dropped != 1 || s.visits.pending[visit{"go", "0"}] != 2 {
+	s.count(visit{"go", "0", false})
+	if len(s.visits.pending) != 1024 || s.visits.dropped != 1 || s.visits.pending[visit{"go", "0", false}] != 2 {
 		t.Fatal("full batches should coalesce existing pairs and drop only new ones")
 	}
 }

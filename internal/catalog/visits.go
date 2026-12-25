@@ -12,7 +12,10 @@ import (
 	"golang.org/x/time/rate"
 )
 
-type visit struct{ provider, shortcut string }
+type visit struct {
+	provider, shortcut string
+	personal           bool
+}
 
 type visits struct {
 	mu              sync.Mutex
@@ -77,9 +80,15 @@ func (s Store) writeVisits() {
 		}
 		err := s.write(ctx, func(tx *sql.Tx) error {
 			for key, n := range batch {
-				// Lock the provider first, matching the order of cascading renames.
+				// Everyone sees the provider's count, so visits to personal links must
+				// not change it. Still lock the provider first, matching the order of
+				// cascading renames.
+				shared := n
+				if key.personal {
+					shared = 0
+				}
 				var uses int64
-				err := tx.QueryRowContext(ctx, "UPDATE providers SET uses=uses+$1 WHERE id=$2 RETURNING uses", n, key.provider).Scan(&uses)
+				err := tx.QueryRowContext(ctx, "UPDATE providers SET uses=uses+$1 WHERE id=$2 RETURNING uses", shared, key.provider).Scan(&uses)
 				if err == sql.ErrNoRows {
 					continue
 				}
@@ -90,7 +99,7 @@ func (s Store) writeVisits() {
 					err = tx.QueryRowContext(ctx, "UPDATE shortcuts SET uses=uses+$1 WHERE id=$2 RETURNING uses", n, key.shortcut).Scan(&uses)
 					if err == sql.ErrNoRows {
 						// The shortcut was deleted. Undo its increment without losing the rest of the batch.
-						_, err = tx.ExecContext(ctx, "UPDATE providers SET uses=uses-$1 WHERE id=$2", n, key.provider)
+						_, err = tx.ExecContext(ctx, "UPDATE providers SET uses=uses-$1 WHERE id=$2", shared, key.provider)
 					}
 					if err != nil {
 						return err

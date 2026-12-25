@@ -30,6 +30,8 @@ archives:
       - deploy/install.sh
       - deploy/update.sh
       - deploy/systemd/waystone.service
+      - deploy/systemd/lock-disk.conf
+      - deploy/systemd/install-service.sh
 
 checksum:
   name_template: checksums.txt

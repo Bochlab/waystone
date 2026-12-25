@@ -36,7 +36,7 @@ WAYSTONE_IMAGE=waystone:local docker compose up -d --wait
 To build a release without a checkout, use its tag.
 
 ```sh
-docker build --build-arg VERSION=0.12.0 -t waystone:0.12.0 https://github.com/Bochlab/waystone.git#v0.12.0
+docker build --build-arg VERSION=0.12.1 -t waystone:0.12.1 https://github.com/Bochlab/waystone.git#v0.12.1
 ```
 
 To share a program you compiled without Docker, run `scripts/notices.sh` before `go build`. It adds the third-party license notices.
@@ -91,8 +91,15 @@ Start a branch from the latest `main` and open a pull request against `main`. Ke
 
 1. Review the security impact of changes since the last release, especially sign-in, who can see a shortcut and deployment defaults.
 2. If lookups, sign-in or browser setup changed, run the [address-bar script](#address-bar-script) in Chrome, Edge, Firefox and Brave. Pass or fail is enough.
-3. If packaging or installers changed, run the [Release workflow](.github/workflows/release.yml) by hand once. It tests the archives on all six platforms without publishing.
-4. Merge, then push an annotated tag. CI tests the upgrade, the restore and all six platforms before it publishes.
+3. Compare the guides with everything that changed: `git diff $(git describe --tags --abbrev=0 --match 'v*')`. Check each new or changed command, setting, message and screen against the README, the guides, the [API reference](site/reference.mjs) and the screenshots. Run the changed commands. Fix stale text in the release, not later.
+4. If packaging, installers or `deploy/` changed, run the [Release workflow](.github/workflows/release.yml) by hand once. It tests the archives on all six platforms without publishing. Also run the [Proxmox check](#proxmox-check).
+5. Merge, then push an annotated tag. CI tests the upgrade, the restore and all six platforms before it publishes.
+6. Check what people get, not only the workflows:
+   - **Release page:** the notes read well and `sha256sum --check checksums.txt` passes on the downloads.
+   - **Image:** it starts, and `waystone version` and `waystone backup -` work in it.
+   - **Website:** the commands name the new version, and the pages you changed look right.
+   - **Proxmox:** the [Proxmox check](#proxmox-check) passes with the published version. Do this for every release, because the Proxmox engine and Debian change without us.
+7. Close the finished issues and delete the merged branch.
 
 ```sh
 git tag -a --cleanup=whitespace -F notes.md vX.Y.Z
@@ -100,8 +107,6 @@ git push origin vX.Y.Z
 ```
 
 `--cleanup=whitespace` keeps the Markdown headings in the release notes. The workflow checks that the tag matches the chart version, the default image in `compose.yaml` and the Proxmox launcher. Update the examples and install instructions to the same version.
-
-The Pages build checks the published downloads and the image after each release. Look at it only if it fails.
 
 If export or import streaming changed, run the transfer benchmark with the disposable PostgreSQL URL. It round-trips 10,001 providers and large escaped files.
 
@@ -122,6 +127,17 @@ go test ./internal/catalog -run '^$' -bench '^BenchmarkTransfer$' -benchtime=1x
 `scripts/test-upgrade.sh` upgrades and restores copies of a SQLite directory and a PostgreSQL dump from the latest stable image. Build `waystone:ci` first. It uses synthetic accounts and removes its containers, volumes and network on exit. After a hard kill, remove only what the interrupted run left behind.
 
 With the frontend built, Helm and GoReleaser installed, `goreleaser release --snapshot --clean` packages into `dist/release` and `dist`.
+
+### Proxmox check
+
+This script installs Proxmox VE in a throwaway virtual machine. It runs the helper there, opens a shortcut, makes a backup, runs `update` and restarts the container.
+
+```sh
+scripts/test-proxmox.sh        # the published version, with the command from the website
+scripts/test-proxmox.sh local  # this checkout, also with a damaged download. Build ./waystone first.
+```
+
+It needs an amd64 Linux machine with KVM, `qemu-system-x86`, `qemu-utils` and `cloud-image-utils`, 6 GB of free memory and about 10 minutes. It uses the default installation, so check the menus against the [guide](docs/proxmox.md) by hand if they changed.
 
 ### Address-bar script
 
