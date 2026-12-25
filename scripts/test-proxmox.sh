@@ -14,8 +14,15 @@ guest() {
   ssh -q -i "$tmp/key" -p "$port" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
     -o ConnectTimeout=5 root@127.0.0.1 "$@"
 }
+boot=
+# Wait for a boot that we have not seen yet, so a machine that is still shutting down does not count.
 wait_for_guest() {
-  for _ in {1..60}; do guest true 2>/dev/null && return; sleep 2; done
+  local now
+  for _ in {1..90}; do
+    now=$(guest cat /proc/sys/kernel/random/boot_id 2>/dev/null) || true
+    if [[ -n $now && $now != "$boot" ]]; then boot=$now; return; fi
+    sleep 2
+  done
   echo "The virtual machine did not start." >&2
   return 1
 }
@@ -54,7 +61,8 @@ apt-get install -y proxmox-ve postfix open-iscsi chrony dnsmasq </dev/null
 rm -f /etc/apt/sources.list.d/pve-enterprise.sources
 apt-get remove -y linux-image-cloud-amd64 'linux-image-6.12*'
 # A private bridge with DHCP, like the vmbr0 of a new Proxmox installation.
-cat >/etc/network/interfaces.d/vmbr0 <<'NET'
+cat >>/etc/network/interfaces <<'NET'
+
 auto vmbr0
 iface vmbr0 inet static
   address 10.77.0.1/24
@@ -68,7 +76,6 @@ printf 'interface=vmbr0\nbind-dynamic\ndhcp-range=10.77.0.50,10.77.0.99,1h\n' >/
 systemctl enable dnsmasq
 EOF
 guest 'systemd-run -q --on-active=1 reboot'
-sleep 10
 wait_for_guest
 
 launcher='curl -fsSL https://waystone.bochlab.dev/docs/proxmox/ | grep -o "https://raw.githubusercontent.com/Bochlab/waystone/[^)&]*/deploy/proxmox.sh" | head -n 1 | xargs curl -fsSL >proxmox.sh'
@@ -103,7 +110,7 @@ echo "Installing Waystone with the $mode helper"
 guest "$launcher; cat >check.sh; bash check.sh $mode" <<'EOF'
 set -euo pipefail
 export TERM=xterm COMMUNITY_SCRIPTS_ALLOW_UNOFFICIAL=1
-grep -o 'waystone/v[0-9.]*' proxmox.sh | head -n 1
+grep '^export COMMUNITY_SCRIPTS_URL=' proxmox.sh
 pveversion
 until pvesm set local --content rootdir,vztmpl,iso,backup >/dev/null 2>&1; do sleep 1; done
 mode=default script -qec 'bash proxmox.sh' install.log >/dev/null || { tail -n 30 install.log; exit 1; }
