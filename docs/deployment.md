@@ -41,7 +41,7 @@ docker run -d --name waystone --restart unless-stopped --read-only --cap-drop AL
 
 You need the backup you made with that version.
 
-1. Install the old version. With Compose, set `WAYSTONE_IMAGE=ghcr.io/bochlab/waystone:X.Y.Z` in `.env` and run `docker compose up -d`. On Proxmox or Debian, run `waystone-update vX.Y.Z`. It may stop with an error, because your data is newer.
+1. Install the old version. With Compose, set `WAYSTONE_IMAGE=ghcr.io/bochlab/waystone:X.Y.Z` in `.env` and run `docker compose up -d`. On Debian, run `waystone-update vX.Y.Z`. In a container made by the Proxmox command, use the commands under [Install on Debian](proxmox.md#install-on-debian) with the old version number. Waystone may stop with an error now, because your data is newer.
 2. [Restore the backup](backup.md#restore).
 
 ## Use it from other computers

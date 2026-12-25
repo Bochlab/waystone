@@ -56,7 +56,7 @@ function template(name, values) {
 const screenshots = {
   'sso.webp': [1448, 546],
   'transfer.webp': [1512, 1444],
-  'address-bar.webp': [1500, 330],
+  'address-bar.webp': [1040, 290],
   'browser.webp': [1728, 1244],
   'discovery.webp': [1448, 562],
   'icons.webp': [1300, 1340],
@@ -153,7 +153,8 @@ const files = {
   'deploy/systemd/waystone.service': 'The Debian service',
 }
 const helperFiles = ['ct/waystone.sh', 'install/waystone-install.sh', 'json/waystone.json']
-for (const file of [...Object.keys(files), ...helperFiles.map(path => 'deploy/proxmox/' + path)]) {
+// go.mod was a published example until v0.12.0.
+for (const file of [...Object.keys(files), 'go.mod', ...helperFiles.map(path => 'deploy/proxmox/' + path)]) {
   const content = stable
     ? execFileSync('git', ['show', `refs/tags/v${version}:${file}`])
     : read('../' + file)
@@ -185,15 +186,13 @@ The [browser guide](browser.md) includes instructional screenshots of Google Chr
 
 Replace the example domains and names before you use a file.
 
-| File | What it is for |
-| --- | --- |
-${Object.entries(files).map(([file, use]) => `| [${basename(file)}](${source(file)}) [Download](../../files/${basename(file)}) | ${use} |`).join('\n')}
+${Object.entries(files).map(([file, use]) => `- [${basename(file)}](${source(file)}) · ${use} · [Download](../../files/${basename(file)})`).join('\n')}
 
 ## Community Scripts
 
 The Proxmox command runs these files from Bochlab in the Community Scripts wizard.
 
-${helperFiles.map(file => `- [${file}](${source('deploy/proxmox/' + file)}) [Download](../../files/${basename(file)})`).join('\n')}`,
+${helperFiles.map(file => `- [${file}](${source('deploy/proxmox/' + file)}) · [Download](../../files/${basename(file)})`).join('\n')}`,
 }
 
 // Old section addresses that people may have saved or that a release links to.
@@ -305,6 +304,8 @@ for (const [index, [key, label]] of guides.entries()) {
         contents.push(`<a href="#${id}" class="depth-${depth}">${escape(text)}</a>`)
         return `<h${depth} id="${id}"><a href="#${id}">${this.parser.parseInline(tokens)}</a></h${depth}>`
       },
+      // Let long names wrap between their words instead of anywhere.
+      codespan({ text }) { return `<code>${escape(text).replace(/(?<=\w)([_/])(?=\w|\{)/g, '$1<wbr>')}</code>` },
       code({ text, lang = 'text' }) {
         return code(text, lang)
       },
