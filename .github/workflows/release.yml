@@ -97,6 +97,8 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused "http://$WAYSTONE_ADDR/readyz"
           ./waystone healthcheck
           curl -fsS "http://$WAYSTONE_ADDR/" | grep Waystone >/dev/null
+          ./waystone backup smoke.db
+          test -s smoke.db
 
   publish:
     if: github.event_name == 'push'

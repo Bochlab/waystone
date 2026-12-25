@@ -24,6 +24,6 @@ For a Debian systemd installation, review and run `bash deploy/install.sh` as ro
 
 Keep the first run private. Use HTTPS before sharing access.
 
-**Upgrading to v0.10.1?** Back up your database and configuration first. Waystone keeps schema 10 when upgrading from v0.9.0, v0.9.1 or v0.10.0. From v0.4.1, it upgrades directly from schema 8 to 10 on startup. Keep the same public origin and provider keys to reuse your browser shortcuts. Existing API tokens keep their access. To roll back, restore the matching pre-upgrade database, configuration and executable together.
+**Upgrading to v0.11.0?** Back up your database and configuration first. On startup it upgrades the database to schema 11, directly from v0.4.1 or newer. Everyone stays signed in, but each browser needs one more sign-in within a week. Keep the same public origin and provider keys to reuse your browser shortcuts. Existing API tokens keep their access. To roll back, restore the matching pre-upgrade database, configuration and executable together.
 
 [Deployment guide](https://github.com/bochlab/waystone/blob/main/docs/deployment.md) · [Browser setup](https://github.com/bochlab/waystone/blob/main/docs/browser.md) · [Backups](https://github.com/bochlab/waystone/blob/main/docs/backup.md)
