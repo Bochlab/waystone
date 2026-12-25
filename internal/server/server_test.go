@@ -658,13 +658,13 @@ func TestOperationalAccess(t *testing.T) {
 func TestTransferAdmission(t *testing.T) {
 	s := server{
 		uploads: make(chan struct{}, 2), uploaders: new(sync.Map),
-		imports: make(chan struct{}, 1), exports: make(chan struct{}, 1),
+		imports: make(chan struct{}, 1), exports: make(chan struct{}, 1), exporters: new(sync.Map),
 	}
 	s.exports <- struct{}{}
 	rec := httptest.NewRecorder()
 	s.export(rec, httptest.NewRequest("GET", "/api/export?parts=true", nil), auth.User{})
 	if rec.Code != 429 || rec.Header().Get("Retry-After") == "" {
-		t.Fatal("a second export could hold another database reader")
+		t.Fatal("too many exports could hold every database reader")
 	}
 	try := func(body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/api/import", strings.NewReader(body))
@@ -756,5 +756,50 @@ func TestCrossOrigin(t *testing.T) {
 		if rec.Code != 415 && rec.Code != 403 {
 			t.Fatal(rec.Code)
 		}
+	}
+}
+
+// stalled is a download that nobody reads.
+type stalled struct {
+	*httptest.ResponseRecorder
+	started, release chan struct{}
+}
+
+func (w stalled) Write(b []byte) (int, error) {
+	select {
+	case <-w.started:
+	default:
+		close(w.started)
+	}
+	<-w.release
+	return len(b), nil
+}
+
+func TestSlowExportBlocksOnlyItsAccount(t *testing.T) {
+	dsn := testdb.Postgres(t)
+	db, err := catalog.Open(t.Context(), t.TempDir(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s := server{store: catalog.NewStore(db), exports: make(chan struct{}, 2), exporters: new(sync.Map)}
+	export := func(w http.ResponseWriter, user string) {
+		s.export(w, httptest.NewRequest("GET", "/api/export", nil), auth.User{ID: user, Admin: true})
+	}
+	slow := stalled{httptest.NewRecorder(), make(chan struct{}), make(chan struct{})}
+	var wg sync.WaitGroup
+	wg.Go(func() { export(slow, "slow") })
+	<-slow.started
+	for user, want := range map[string]int{"slow": 429, "other": 200} {
+		rec := httptest.NewRecorder()
+		if export(rec, user); rec.Code != want {
+			t.Errorf("%s got %d, want %d", user, rec.Code, want)
+		}
+	}
+	close(slow.release)
+	wg.Wait()
+	rec := httptest.NewRecorder()
+	if export(rec, "slow"); rec.Code != 200 {
+		t.Fatal("a finished export still blocks its account")
 	}
 }

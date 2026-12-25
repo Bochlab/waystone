@@ -29,6 +29,7 @@ type server struct {
 	uploaders *sync.Map
 	imports   chan struct{}
 	exports   chan struct{}
+	exporters *sync.Map
 	metrics   *metrics
 }
 
@@ -49,7 +50,9 @@ func New(accounts *auth.Service, store catalog.Store, assets fs.FS, syncer *disc
 	}
 	s := server{accounts: accounts, store: store, index: index,
 		uploads: make(chan struct{}, 4), uploaders: new(sync.Map),
-		imports: make(chan struct{}, 1), exports: make(chan struct{}, 1)}
+		imports: make(chan struct{}, 1),
+		// Two of the four database readers. A slow download holds one until it ends.
+		exports: make(chan struct{}, 2), exporters: new(sync.Map)}
 	if cfg.Metrics {
 		s.metrics = &metrics{}
 	}
@@ -399,6 +402,12 @@ func (s server) export(w http.ResponseWriter, r *http.Request, user auth.User) {
 		httpjson.Error(w, 400, "Choose JSON or YAML.")
 		return
 	}
+	// One per account, so a slow download never blocks other people's exports alone.
+	if _, busy := s.exporters.LoadOrStore(user.ID, struct{}{}); busy {
+		transferBusy(w)
+		return
+	}
+	defer s.exporters.Delete(user.ID)
 	if !admitTransfer(w, s.exports) {
 		return
 	}
