@@ -99,6 +99,8 @@ jobs:
           curl -fsS "http://$WAYSTONE_ADDR/" | grep Waystone >/dev/null
           ./waystone backup smoke.db
           test -s smoke.db
+          ./waystone backup - > piped.db
+          cmp smoke.db piped.db
 
   publish:
     if: github.event_name == 'push'

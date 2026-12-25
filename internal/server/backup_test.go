@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -104,10 +105,21 @@ func TestBackupDuringWrites(t *testing.T) {
 			t.Error(err)
 		}
 	}
+	// The same copy through a pipe, as waystone backup - sends it.
+	piped, err := os.OpenFile(filepath.Join(target, "piped.db"), os.O_CREATE|os.O_WRONLY, 0600)
+	check(err)
+	if size, err := catalog.WriteBackup(t.Context(), dir, piped); err != nil || size == 0 {
+		t.Errorf("piped %d bytes: %v", size, err)
+	}
+	check(piped.Close())
+	files = append(files, piped.Name())
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
 	if catalog.Backup(cancelled, dir, filepath.Join(target, "cancelled.db")) == nil {
 		t.Error("a cancelled backup reported success")
+	}
+	if _, err := catalog.WriteBackup(cancelled, dir, io.Discard); err == nil {
+		t.Error("a cancelled piped backup reported success")
 	}
 	stop()
 	writer.Wait()

@@ -3,16 +3,19 @@ set -euo pipefail
 
 image=${1:-waystone:ci}
 container=
+work=$(mktemp -d)
 helper=alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 volume=$(docker volume create)
 restored=$(docker volume create)
+small=$(docker volume create --opt type=tmpfs --opt device=tmpfs --opt o=size=2m,uid=65532,gid=65532)
 cleanup() {
   local result=$?
   if [[ -n "$container" ]]; then
     if (( result )); then docker logs "$container" || true; fi
     docker rm -f "$container" >/dev/null || result=1
   fi
-  docker volume rm "$volume" "$restored" >/dev/null || result=1
+  docker volume rm "$volume" "$restored" "$small" >/dev/null || result=1
+  rm -r "$work" || result=1
   exit "$result"
 }
 trap cleanup EXIT
@@ -36,9 +39,14 @@ curl -fsS "$url/api/shortcuts" --json '{"provider":"go","keyword":"nas","name":"
 docker exec "$container" /waystone backup /data/backup.db
 docker cp "$container:/data/backup.db" - | tar -tvf - | grep '^-rw------- .*65532/65532' >/dev/null
 if docker exec "$container" /waystone backup /data/backup.db 2>/dev/null; then exit 1; fi
-# Restore the copy the way docs/backup.md describes.
-docker cp "$container:/data/backup.db" - | tar -xOf - | docker run --rm --network none -i -v "$restored:/data" "$helper" \
-  sh -c 'cat > /data/waystone.db && chmod 600 /data/waystone.db && chown -R 65532:65532 /data'
+# Both forms make the same copy. Restore the piped one the way docs/backup.md describes.
+docker exec "$container" /waystone backup - > "$work/piped.db"
+docker cp "$container:/data/backup.db" - | tar -xOf - | cmp - "$work/piped.db"
+# A terminal turns line endings into something else, so the command refuses to write to one.
+if docker exec -t "$container" /waystone backup - > "$work/terminal.txt"; then exit 1; fi
+grep -F '> waystone-backup.db' "$work/terminal.txt" >/dev/null
+docker run --rm --network none -i -v "$restored:/data" "$helper" \
+  sh -c 'cat > /data/waystone.db && chmod 600 /data/waystone.db && chown -R 65532:65532 /data' < "$work/piped.db"
 for data in "$volume" "$restored"; do
   docker stop "$container" >/dev/null
   docker rm "$container" >/dev/null
@@ -46,3 +54,12 @@ for data in "$volume" "$restored"; do
   start "$data"
   [[ "$(curl -fsS -o /dev/null -w '%{redirect_url}' "$url/s/go?q=nas")" == https://nas.example.com/ ]]
 done
+
+# A full disk ends with an error and leaves no temporary copy behind.
+docker rm -f "$container" >/dev/null
+container=
+start "$small"
+on_small() { docker run --rm --network none -v "$small:/data" "$helper" sh -c "$1"; }
+on_small 'cat /dev/zero > /data/full 2>/dev/null || true'
+if docker exec "$container" /waystone backup - > "$work/broken.db" 2>/dev/null; then exit 1; fi
+[[ "$(on_small 'rm /data/full; ls /data')" != *partial* ]]
