@@ -13,7 +13,7 @@ This works on a Linux host with the [Compose install](deployment.md#docker-compo
 1. In the folder with Waystone’s `compose.yaml`, run this once.
 
    ```sh
-   curl -fSLO https://raw.githubusercontent.com/Bochlab/waystone/v0.12.0/deploy/examples/docker-discovery.yaml
+   curl -fSLO https://raw.githubusercontent.com/Bochlab/waystone/v0.12.1/deploy/examples/docker-discovery.yaml
    echo "COMPOSE_FILE=compose.yaml:docker-discovery.yaml" >> .env
    echo "DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)" >> .env
    docker compose up -d --wait
