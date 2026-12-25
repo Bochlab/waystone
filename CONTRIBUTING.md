@@ -6,9 +6,9 @@ If you use a coding assistant, give it the issue or pull request link and specif
 
 ## What belongs here
 
-Start with the [principles and roadmap](docs/roadmap.md). Keep one executable and SQLite as the default. A successful lookup takes one Waystone request without JavaScript. Preserve private personal shortcuts and side-effect-free previews. Keep external integrations optional and require explicit opt-in for discovery.
+[AGENTS.md](AGENTS.md) says what must not break, what we want and how to change a rule when you have a better idea. It applies to people too. The [roadmap](docs/roadmap.md) lists what is deferred.
 
-Treat fast tests and delivery as a product requirement. Cover each behavior once at the cheapest layer that can catch the regression. Reserve cross-engine checks for real compatibility risks. Reuse existing fixtures, builds and CI jobs. Measure added wall time for new checks. Keep profiling and bulk tests on demand and upgrade rehearsals in the release workflow.
+Treat fast tests and delivery as a product requirement. Cover each behavior once at the cheapest layer that can catch the regression. Reserve cross-engine checks for real compatibility risks. Reuse existing fixtures, builds and CI jobs. If a new check makes CI clearly slower, say so and why it is worth it. Keep profiling and bulk tests on demand and upgrade rehearsals in the release workflow.
 
 ## Local development
 
@@ -30,7 +30,7 @@ The [public address-bar preview and documentation](https://waystone.bochlab.dev/
 
 Go and the frontend share [the icon catalog](internal/catalog/icons.json). Keep IDs stable for saved selections, REST, MCP and version 2 directory files. Use exact app names, distinctive aliases and public service hosts. Keep destination matching in the browser. Reserve `generic-` for the Lucide symbols in `web/src/icon-picker.tsx`.
 
-Review the source license and brand guidance. Record the source revision, modifications and notices in [licenses.txt](web/public/licenses.txt). Add a compact, static `web/src/icons/<id>.svg` and, only when needed, a light foreground variant named `<id>-light.svg` for dark surfaces. Inspect the XML for active content, external references and embedded images. Check the frontend tests, contrast in all themes and the built asset sizes. Vite emits separate hashed SVGs so adding a logo should never put its image data in JavaScript.
+Review the source license and brand guidance. Record the source revision, modifications and notices in [licenses.txt](web/public/licenses.txt). Add a compact, static `web/src/icons/<id>.svg` and, only when needed, a light foreground variant named `<id>-light.svg` for dark surfaces. Inspect the XML for active content, external references and embedded images. Run the frontend tests and look at the new icon once on light and once on dark. Vite emits separate hashed SVGs so adding a logo should never put its image data in JavaScript.
 
 ## Tests
 
@@ -45,17 +45,17 @@ Run checks that cover your change. [CI](.github/workflows/ci.yml) runs the regre
 | Docker | `docker build -t waystone:ci . && scripts/test-docker.sh` |
 | Helm | `scripts/test-chart.sh` |
 
-Go tests use temporary SQLite databases. To include PostgreSQL, point `WAYSTONE_TEST_DATABASE_URL` at a disposable database where the test role may create and drop schemas. Browser tests start their own server on loopback ports 19464–19467.
+Go tests use temporary SQLite databases. To include PostgreSQL, point `WAYSTONE_TEST_DATABASE_URL` at a disposable database where the test role may create and drop schemas. Browser tests start their own servers on loopback ports 19464–19468.
 
-The public site builds guides from Markdown and the [REST and MCP reference](site/reference.mjs) from shared examples. When changing an endpoint or tool, update its fields and examples, check the rendered request against a disposable instance and compare MCP arguments with `tools/list`. Keep samples fictional. Search runs in the browser and loads its local index on first use.
+The public site builds guides from Markdown and the [REST and MCP reference](site/reference.mjs) from shared examples. When you change an endpoint or tool, update its fields and examples. The browser tests run every published example against a test server and compare the MCP arguments with `tools/list`. To run only those, use `(cd e2e && npm test -- --project=reference)`. Search runs in the browser and loads its local index on first use.
 
-For resolver, storage or large-directory changes, run the [opt-in latency and transfer measurements](docs/performance.md#reproduce-the-workload) locally. The [readiness report](docs/reports/17.md) includes reference results and test conditions.
+If you add a query, a lock or a write to the redirect path, [measure before and after](docs/performance.md#reproduce-the-workload). Put the two numbers in the pull request.
 
 ### Accessibility checks
 
 The Chromium management tests include axe-core rules for [WCAG 2.2 A and AA](https://www.w3.org/TR/WCAG22/), checks of text and control colors against each Materia panel corner and both Modern palettes, and keyboard and reflow regressions. Use `(cd e2e && npm test -- --project=management)` after rebuilding the executable and site. Passing automated checks does not establish conformance.
 
-Before releasing interface changes, use a keyboard and a screen reader such as NVDA with Firefox or VoiceOver with Safari. Record the browser, operating system, assistive technology, theme and any barriers.
+Before 1.0, a person does one full pass with a keyboard and a screen reader, such as NVDA with Firefox or VoiceOver with Safari. Agents can run the automated checks but never claim to have done this pass. Write down the browser, operating system, screen reader, theme and any barriers.
 
 - Complete both setup steps, go back, sign in and correct an error. Confirm the step, labels, required fields, error and success messages are announced clearly, without repeats.
 - Tab and Shift+Tab through the skip link, main navigation, phone menu, search, filters, favorite button and shortcut editor. Verify logical order, visible unobscured focus, control names and pressed states. Check that Escape returns from the deletion confirmation to the editor and from the editor to its opener.
@@ -64,34 +64,56 @@ Before releasing interface changes, use a keyboard and a screen reader such as N
 
 ## Pull requests
 
-Start a branch from the latest `main` and open a pull request against `main`. Keep each change focused. Include a regression test for a bug, run `gofmt` on edited Go files and commit any changed lockfiles. For visible changes, include screenshots of both themes with sample data. Call out changes to stored data, configuration or public endpoints. Check [compatibility expectations](docs/compatibility.md) and include migration examples for breaking changes. Include license notices for any new assets.
+Start a branch from the latest `main` and open a pull request against `main`. Keep each change focused. Include a regression test for a bug, run `gofmt` on edited Go files and commit any changed lockfiles. Add a screenshot with sample data when it helps to judge the change. One theme is enough unless colors changed. Call out changes to stored data, configuration or public endpoints. For a breaking change, check [the promises for 0.x](docs/compatibility.md) and write the release note entry. Include license notices for any new assets.
 
 ## Release checks
 
-[Dependabot](.github/dependabot.yml) checks Go, npm, GitHub Actions and Docker build images weekly. Review updates before merging. Keep `modernc.org/libc` at the [exact version the SQLite driver requires](https://pkg.go.dev/modernc.org/sqlite#hdr-Fragile_modernc_org_libc_dependency). Match the Go version in `go.mod` and the Docker builder. Use the same supported Node.js LTS in Docker and CI.
+1. Review the security impact of changes since the last release, especially sign-in, who can see a shortcut and deployment defaults.
+2. If lookups, sign-in or browser setup changed, run the [address-bar script](#address-bar-script) in Chrome, Edge, Firefox and Brave. Pass or fail is enough.
+3. If packaging or installers changed, run the [Release workflow](.github/workflows/release.yml) by hand once. It tests the archives on all six platforms without publishing.
+4. Merge, then push an annotated tag. CI tests the upgrade, the restore and all six platforms before it publishes.
 
-For directory transfer changes, run `go test ./internal/catalog -run '^$' -bench '^BenchmarkTransfer$' -benchtime=1x` with the disposable PostgreSQL URL. This round-trips 10,001 providers and large escaped files in both formats without slowing every pull request.
+```sh
+git tag -a --cleanup=whitespace -F notes.md vX.Y.Z
+git push origin vX.Y.Z
+```
 
-Run the [native browser check](#native-browser-release-check) before a release.
+`--cleanup=whitespace` keeps the Markdown headings in the release notes. The workflow checks that the tag matches the chart version, the default image in `compose.yaml` and the Proxmox launcher. Update the examples and install instructions to the same version.
 
-Review the security impact of changes since the last release, especially those affecting authentication, shortcut visibility and deployment defaults.
+The Pages build checks the published downloads and the image after each release. Look at it only if it fails.
 
-Before tagging, run `go list -m -u all` and `npm outdated --prefix web`, repeating the npm check for `site` and `e2e`. Refresh compatible versions and lockfiles together. Check image index digests and action commit pins when updating them.
+If export or import streaming changed, run the transfer benchmark with the disposable PostgreSQL URL. It round-trips 10,001 providers and large escaped files.
 
-The Release workflow runs `scripts/test-upgrade.sh` in the existing Docker job before packaging, including for manual snapshots. To rehearse locally, build `waystone:ci` first. The script uses GitHub CLI, Docker, OpenSSL, jq and curl with synthetic accounts. It upgrades and restores independent copies of a stopped SQLite directory and a PostgreSQL dump from the latest stable image. It removes the test containers, volumes, network and backups on exit. A hard kill or host crash can bypass cleanup. If that happens, identify and remove only resources from the interrupted run.
+```sh
+go test ./internal/catalog -run '^$' -bench '^BenchmarkTransfer$' -benchtime=1x
+```
 
-With the frontend built, Helm and GoReleaser installed, run `goreleaser release --snapshot --clean` to package locally. Inspect the archives in `dist/release` and the chart in `dist`. Running the Release workflow manually tests the archives on all six native platforms without publishing.
+### Dependencies
 
-After checks pass, merge the release pull request and tag the merged commit on `main`. The [release workflow](.github/workflows/release.yml) publishes from an annotated `vX.Y.Z` tag. Use `git tag -a --cleanup=whitespace -F notes.md vX.Y.Z` to preserve Markdown headings in the release notes. Keep the chart version, default image, examples, Proxmox launcher and install instructions aligned. Verify the published checksums, attestations and an anonymous container pull.
+[Dependabot](.github/dependabot.yml) updates Go, npm, GitHub Actions and Docker build images weekly. Keep updates out of a release, except for security fixes.
 
-### Native browser release check
+- Keep `modernc.org/libc` at the [exact version the SQLite driver requires](https://pkg.go.dev/modernc.org/sqlite#hdr-Fragile_modernc_org_libc_dependency).
+- Match the Go version in `go.mod` and the Docker builder. Use the same supported Node.js LTS in Docker and CI.
+- Pin actions to a commit and images to an index digest.
 
-Playwright cannot verify browser settings, address-bar dispatch or managed policy. Use fictional shortcuts and fresh Chrome, Edge, Firefox and Brave desktop profiles.
+### Rehearse a release locally
 
-1. Follow [Browser setup](docs/browser.md). Restart and check that the URL still ends in `%s`.
-2. Try `go` with Space and, where supported, Tab. Test a keyword, an alias, `café & #1` arguments and a typo. A default-provider miss should stay local.
-3. Check sign-in return, a personal override and an edited destination without re-registering. Expect one uncached Waystone 302 on a signed-in hit.
-4. Record browser and OS versions, activation method, outcome and delays. Omit private addresses and profile data.
+`scripts/test-upgrade.sh` upgrades and restores copies of a SQLite directory and a PostgreSQL dump from the latest stable image. Build `waystone:ci` first. It uses synthetic accounts and removes its containers, volumes and network on exit. After a hard kill, remove only what the interrupted run left behind.
+
+With the frontend built, Helm and GoReleaser installed, `goreleaser release --snapshot --clean` packages into `dist/release` and `dist`.
+
+### Address-bar script
+
+Playwright cannot check browser settings or the real address bar. This script can.
+
+```sh
+(cd e2e && npm ci --ignore-scripts)
+scripts/test-address-bar.sh
+```
+
+It needs Docker on an amd64 machine and a built `waystone` executable. It installs the current Chrome, Edge, Brave and Firefox in a container without network access. In a fresh profile of each, it registers `go` in the browser’s own settings, signs in, restarts the browser and types into the address bar. It checks a shared link, a personal override, `café & #1`, a typo and an edited destination, and that each hit is one uncached 302.
+
+It does not cover managed policy, macOS, Windows or a sign-in that starts from the address bar.
 
 ### Publishing the guides
 

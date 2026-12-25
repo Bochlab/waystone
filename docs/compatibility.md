@@ -1,12 +1,22 @@
-# Waystone 1.x compatibility
+# Compatibility
 
-These guarantees apply from 1.0 through the 1.x line. Until 1.0 ships, follow the 0.x policy below and check your release notes. The guides can describe features awaiting release.
+## Promises for 0.x
 
-## What integrations can rely on today
+Until 1.0, Waystone promises three things.
+
+1. **Saved browser URLs keep working**, as long as you keep the same origin and provider key.
+2. **Saved data migrates on upgrade.** A new version updates your database when it starts.
+3. **Old export files still import.** This covers versions 1 and 2, in JSON and YAML.
+
+Everything else can change in a 0.x release. The release note says what breaks and what to do. The guides can describe features awaiting release.
+
+## Draft for 1.0, may change
+
+This is the plan for the 1.x line. Do not rely on it yet.
 
 Waystone keeps a single executable, embedded SQLite and a writable data directory as the default. PostgreSQL remains optional. Supported upgrades migrate saved data at startup. Keep the public origin and provider keys unchanged to preserve browser registrations.
 
-| Interface | Guarantees throughout 1.x |
+| Interface | Planned for 1.x |
 | --- | --- |
 | [Browser searches](browser.md) | Keep `GET /s/{provider}?q=%s` and the default key `go`. The browser substitutes the encoded query. Managed Chrome uses `{searchTerms}`. An authorized hit takes one uncached 302 without JavaScript. Edits apply to the next lookup. Sign-in, missing arguments and misses can open a page. |
 | [Keywords and aliases](shortcuts.md) | Match a keyword or alias within its provider, case-insensitively. Your personal matches take priority over shared ones. Other accounts, including administrators, cannot see or resolve your personal entries. Anonymous lookup, when enabled, uses shared entries and provider fallbacks only. Open access shares one owner identity. A miss stays local unless the provider has a search URL. |
@@ -33,9 +43,12 @@ Layouts, ranking and ordering of suggestions, exact messages, generated asset pa
 
 The [maintenance policy](support.md#maintenance-policy) explains which releases receive fixes.
 
+**Before 1.0 a clean break is fine.** The release note says what breaks and what to do. The three promises above still hold.
+
+The draft for 1.x is stricter.
+
 - **Patch releases** correct defects without intentional public interface changes.
 - **Minor releases** may add compatible endpoints, tools, optional fields or settings. Existing clients, files and registrations must continue to work. A deprecation in 1.x keeps the old behavior throughout 1.x.
 - **Major releases** may remove deprecated behavior after advance notice, a documented replacement and a tested migration and rollback path. Keep server-side aliases for replaced browser paths where possible. Use a new file version for incompatible changes.
-- **Before 1.0**, a breaking change in a 0.x minor should ship a replacement and retain the old behavior for at least one stable release where safe.
 
-Announce deprecations in the tracking issue, affected guide and release notes. Include affected versions, the old and new behavior, earliest removal version, a before-and-after example, any intermediate upgrade steps, verification and [rollback](backup.md#upgrades-and-changing-engines). Repeat the notice at removal. Urgent privacy, security or data-loss fixes may shorten this notice or require a breaking change before the next major. Explain the exception and required action in the advisory or release notes as soon as safe.
+Announce a breaking change with one release note entry: what changes, what to do and [how to go back](backup.md#upgrades-and-changing-engines). Urgent privacy, security or data-loss fixes may need a breaking change before the next major release. Explain them the same way.

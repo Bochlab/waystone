@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { pin, publishedVersion } from './stable.mjs'
-import { rest, mcp } from './reference.mjs'
+import { curl, idVariable, mcp, rest, toolCall } from './reference.mjs'
 import { hash } from 'node:crypto'
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
@@ -323,17 +323,10 @@ function samples(op, variable) {
   for (const key of op.required ?? []) assert.ok(key in input, `${op.title} example is missing ${key}`)
   for (const key of Object.keys(input)) assert.ok(op.fields[key], `${op.title} does not document ${key}`)
   if (op.tool) {
-    const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: op.tool, arguments: input } }
-    return code(json(call), 'json', 'Request · JSON-RPC', 'Copy request') +
+    return code(json(toolCall(op)), 'json', 'Request · JSON-RPC', 'Copy request') +
       code(json(op.response), 'json', 'Decoded result', 'Copy result')
   }
-  const path = op.path.replace('{id}', '$' + variable)
-  const curl = ['curl -fsS ' + (op.query ? '-G ' : '') + '"$WAYSTONE_URL' + path + '"']
-  if (!op.public) curl.push('-H "Authorization: Bearer $WAYSTONE_TOKEN"')
-  for (const [key, value] of Object.entries(op.query ?? {})) curl.push(`--data-urlencode '${key}=${value}'`)
-  if (op.method === 'DELETE' || op.method === 'PUT') curl.push('-X ' + op.method)
-  if (op.body) curl.push("--json '" + json(input) + "'")
-  const request = code(curl.join(' \\\n  '), 'sh', 'Request · curl', 'Copy request')
+  const request = code(curl(op, variable), 'sh', 'Request · curl', 'Copy request')
   if (!op.response) return request
   return request + (op.public ? code(op.response, 'text', '200 · Text', 'Copy result')
     : code(json(op.response), 'json', '200 · JSON', 'Copy result'))
@@ -362,7 +355,7 @@ for (const catalog of [rest, mcp]) {
       const root = '../'.repeat(url.split('/').length - 1)
       const links = groupLinks(catalog, item =>
         `<a href="${root}${route(item)}" ${op === item ? current : ''}>${escape(item.title)}${method(item.method ?? 'MCP')}</a>`)
-      const variable = group === 'Providers' ? 'PROVIDER_ID' : 'SHORTCUT_ID'
+      const variable = idVariable(group)
       const setup = tools ? '#optional-mcp-server' : ''
       const [details, more] = tools ? ['#tools', 'Read MCP results'] :
         op.path === '/api/session' ? ['#browser-sessions', 'Browser sessions'] : ['#endpoints', 'HTTP errors and limits']

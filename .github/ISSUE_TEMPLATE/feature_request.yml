@@ -4,9 +4,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Check the [principles and roadmap](https://github.com/Bochlab/waystone/blob/main/docs/roadmap.md) before proposing a change.
-        Keep the single executable, SQLite default, one-request redirects without JavaScript and private personal shortcuts.
-        Integrations stay optional and discovery requires opt-in. Consider how to test the change without slowing every pull request.
+        Describe the problem first. We may change how Waystone works if the idea is better.
   - type: textarea
     id: problem
     attributes:
