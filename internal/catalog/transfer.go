@@ -200,9 +200,39 @@ func decodeExport(data string, payload any) bool {
 	if raw := jsontext.Value(data); raw.IsValid() {
 		return json.Unmarshal(raw, payload, json.RejectUnknownMembers(true)) == nil
 	}
+	// The decoder compares every pair of keys in a mapping and keeps one error
+	// per duplicate, so check the plain syntax tree first.
+	var tree, extra yaml.Node
+	syntax := yaml.NewDecoder(strings.NewReader(data))
+	if syntax.Decode(&tree) != nil || syntax.Decode(&extra) != io.EOF || !plainMappings(&tree) {
+		return false
+	}
 	decoder := yaml.NewDecoder(strings.NewReader(data))
 	decoder.KnownFields(true)
-	return decoder.Decode(payload) == nil && decoder.Decode(new(any)) == io.EOF
+	return decoder.Decode(payload) == nil
+}
+
+// plainMappings rejects duplicate keys and mappings larger than any known entry.
+func plainMappings(n *yaml.Node) bool {
+	if n.Kind == yaml.MappingNode {
+		const maxKeys = 32
+		if len(n.Content) > 2*maxKeys {
+			return false
+		}
+		seen := make(map[string]bool, len(n.Content)/2)
+		for i := 0; i < len(n.Content); i += 2 {
+			if seen[n.Content[i].Value] {
+				return false
+			}
+			seen[n.Content[i].Value] = true
+		}
+	}
+	for _, child := range n.Content {
+		if !plainMappings(child) {
+			return false
+		}
+	}
+	return true
 }
 
 func readImport(user auth.User, data string) (Export, error) {
