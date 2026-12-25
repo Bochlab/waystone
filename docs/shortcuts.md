@@ -1,86 +1,63 @@
-# Shortcuts and providers
+# Shortcuts and searches
 
-A provider is the first word you type, like `go` or `git`. A shortcut is a keyword under that provider. Add each provider to your browser once. Everything under it stays in Waystone.
+The first word you type is a **provider**, such as `go` or `git`. You add each provider to your browser once. The next word is a **shortcut**, such as `photos`. You can add as many shortcuts as you like without touching your browser again.
 
 ## Open a service
 
-Choose **Shortcuts → New shortcut**. Keep `go`, enter `photos` as the keyword, and give it a name and the URL of your photo server. Add `pics` as an alias to make `go pics` work too.
+1. Choose **New shortcut**.
+2. Keep the provider `go`. Enter the keyword `photos`, a name and the address.
+3. Add other words for the same shortcut under **Aliases**, such as `pics`.
+4. Choose **Create shortcut**. Now `go photos` works.
 
-![New shortcut for Immich with the keyword photos, the alias pics, a Media category and Favorite selected](assets/shortcut.webp)
+![New shortcut for Immich with the keyword photos and the alias pics](assets/shortcut.webp)
 
-Choose **Create shortcut**. If `go` is already in your [browser settings](browser.md), try `go photos` right away. You can also test it from **Quick launch** on the dashboard.
+**Personal** shortcuts are yours alone. Not even an administrator can see them. Only administrators can create shared shortcuts. If a personal and a shared shortcut have the same keyword, yours opens.
 
-In **Quick launch**, enter a command and choose **Preview** to check the effective shortcut, alias, scope and destination. A local miss stays on the server. For external searches, check which host would receive your query. Preview never contacts that host or adds a visit. Pressing Enter in the input launches immediately.
+If you rename a keyword, keep the old one as an alias. Otherwise the old word stops working.
 
-When Waystone detects a directory change, Quick launch keeps your text and clears the previous preview. Launch and Preview resume once the updated directory loads. If the refresh fails, return to the tab to retry.
-
-Administrators can share a shortcut with everyone or check **Personal** to keep it private. Regular users create personal shortcuts. Each account can store 1,000 personal shortcuts. Shared and discovered entries do not count toward this limit. **Favorite** pins the shortcut to your own dashboard.
-
-When changing a keyword under the same provider, leave **Keep photos as an alias** checked to keep the old command working. You can promote an existing alias to the new keyword. Each shortcut can have up to 20 aliases. If a rename conflicts or exceeds the limit, the original stays in place. Dropping an old name can expose unmatched queries to the provider’s search URL. Personal matches still take priority.
-
-If someone saves a shortcut or provider while you edit it, your save stops and the draft stays open. Open the directory in another tab to compare the latest version. Copy any changes you want to keep into the newer entry.
-
-## Choose an icon
-
-In a shortcut or provider editor, select the icon beside **Name**. Search by name or alias, try a suggestion, or browse **Applications** and **Generic**. Select an icon and save the entry. Your selection follows the entry across devices, even if you change its name, keyword or URL.
-
-![Materia icon picker with Immich selected for a photo library and a button to reset to automatic](assets/icons.webp)
-
-To use the keyboard, type a search, press ↓ to enter the results, then use the arrow keys and press Enter to choose. Escape returns to the editor without changing the selection.
-
-Choose **Reset to automatic** and save to follow the preview again. Automatic selection checks the name, keyword or provider key, shortcut aliases and destination hostname in that order. For example, `pve` matches Proxmox VE and `pihole` matches Pi-hole. If no application matches, Waystone tries a generic symbol such as **Photos**, then a globe. Existing entries work without edits.
-
-![Searching for home in the Modern dark icon picker on a phone](assets/icons-modern.webp)
-
-The picker includes over 150 application logos, mostly from [Dashboard Icons](https://dashboardicons.com/) and [Simple Icons](https://simpleicons.org/), plus 19 generic Lucide symbols. Waystone serves the images itself. Matching and searching run in your browser without saving guesses, contacting destination sites or sending names to an icon service. **Browse Dashboard Icons** opens an external site only when you follow the link. You can assign only icons bundled with Waystone.
+Use **Quick launch** on the dashboard to try a shortcut. **Preview** shows where it goes without opening it.
 
 ## Search another site
 
-As an administrator, open **Providers**. **Popular** shows nine of the 50 built-in templates. Choose **All** to see every available template, browse the seven categories or search by name or shortcut. The count beside **All** drops as you add providers. Templates stay local until you add a provider and use it.
+A provider with a search address sends your words to that site. As an administrator, open **Providers** and pick one of the 50 templates.
 
-![Popular templates including Docker Hub, Proxmox VE Wiki, Proxmox VE Helper Scripts and Home Assistant Integrations](assets/providers.webp)
+![Popular search providers, including GitHub, YouTube and Docker Hub](assets/providers.webp)
 
-Choose **GitHub**, keep `git` or pick another available shortcut, then select **Create provider**. In **Browser setup**, select GitHub and add its configuration to your browser. Now `git kubernetes` searches GitHub.
+1. Choose **GitHub** and then **Create provider**.
+2. Open **Browser setup**, select GitHub and [add it to your browser](browser.md).
+3. Type `git kubernetes` in the address bar to search GitHub.
 
-Under **Homelab**, try **Docker Hub** for `docker nginx`, **Proxmox VE Wiki** for `pve backup` or **Home Assistant Integrations** for `ha zigbee`. With **Proxmox VE Helper Scripts**, `pves immich` searches the [Community Scripts catalog](https://community-scripts.org/scripts?q=immich) without running any scripts.
+You can change a template first, for example to use Amazon or Wikipedia in your own language.
 
-**Dashboard Icons** lets you search the external catalog from the address bar with `icons proxmox`. It does not import images. The destination site receives the search terms when you use a provider. Use only public terms with public sites.
-
-Templates are starting points. Updates to the collection leave your existing providers, URLs and browser shortcuts intact.
-
-You can edit a template before saving. For example, change the Amazon domain for your country or the Wikipedia language from `en` to `fr`. Under **Developer**, `mdn` searches Mozilla’s web development reference. You can use `docs` for your own documentation.
-
-For a custom search, use **New provider** and replace the query in the destination with `{q}`. For example, `https://wiki.example.com/search?q={q}` sends the search words to your wiki.
+For your own site, choose **New provider** and put `{q}` where the search words go. For example, `https://wiki.example.com/search?q={q}`.
 
 ## URL parameters
 
-If you enter only `go repo bochlab`, choose the repository suggestion and append a space and `waystone` in **Arguments**. You can cancel without counting a visit.
+A shortcut can also take words. `{q}` stands for everything after the keyword. `{1}` to `{9}` stand for single words.
 
-Use placeholders after the hostname. Waystone encodes each value before inserting it. Use literal slashes between path segments.
-
-| Keyword under `go` | Destination URL | Try it |
+| Keyword | Address | What you type |
 | --- | --- | --- |
 | `repo` | `https://github.com/{1}/{2}` | `go repo bochlab waystone` |
 | `issues` | `https://github.com/Bochlab/waystone/issues?q={q}` | `go issues browser setup` |
 
-`{q}` uses all words after the shortcut. `{1}` through `{9}` select individual words. For these examples you only need the `go` browser entry.
+Put them after the host name.
 
-If a substituted path segment is exactly `.` or `..`, Waystone asks for a different value. Browsers treat those segments as navigation. Dots in filenames, version numbers and search terms in a query string work as usual.
+## Choose an icon
 
-## Managed shortcuts
+Waystone picks an icon from the name, keyword or address. To choose another, select the icon beside **Name**. There are over 150 app logos and 19 general symbols.
 
-The Docker or Kubernetes label under a keyword identifies a [discovered shortcut](discovery.md). Search for `docker` or `kubernetes` to filter the directory. You can favorite these entries. Change the label or annotation in the deployment to edit the link. An **Unavailable** entry no longer owns its keyword.
+![Icon picker with Immich selected and a button to go back to automatic](assets/icons.webp)
+
+All icons come with Waystone, so nothing is loaded from other sites.
 
 ## Unknown keywords
 
-Try `go potos` after saving `go photos`. With the default local provider, **Did you mean?** offers the saved Immich shortcut. Select it to open your photo library, or edit the search and choose **Try again**. Waystone waits for your choice. Only opening a destination counts a visit.
+If you type `go potos`, Waystone suggests `go photos`. You can also add `potos` as a new shortcut.
 
-![Waystone suggests Immich for go potos and offers to add potos as a new shortcut](assets/suggestions.webp)
+![Waystone suggests Immich for go potos and offers to add potos](assets/suggestions.webp)
 
-If you meant `potos`, choose **Add “potos” as a new shortcut**. This works even when there are no suggestions. Check the provider and keyword, enter a name and destination, then choose **Create shortcut**. For `go potos summer album`, the editor fills in only `go` and `potos`. Cancelling leaves your directory unchanged.
+This works for providers without a search address, such as `go`. A provider with one sends words it does not know to that site, including typos. The provider editor shows which site that is.
 
-![The add shortcut link on a phone in Modern dark with no matching keyword](assets/new-keyword.webp)
+## Discovered shortcuts
 
-Sign in to see up to 50 matches, ranked by keyword or alias in the current provider. Each row shows the command and destination host. Personal shortcuts take precedence over shared ones. If a shortcut uses [parameters](#url-parameters), Waystone keeps the words after the typo or asks for arguments when needed.
-
-Leave a provider’s **Search URL** empty to keep misses local. Setting a search URL forwards the full unmatched query, including any typos, to that site. The provider editor shows the receiving hostname before you save. That site can also receive [unavailable discovered keywords](discovery.md#check-the-result) when there is no active personal or shared match.
+A `docker` or `kubernetes` label in the list means that the shortcut comes from [automatic discovery](discovery.md). Change it at the service, not in Waystone.

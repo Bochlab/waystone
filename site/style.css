@@ -83,6 +83,8 @@ small{color:#e2e8ff;font-size:.83rem}
 #install-proxmox{border-top:1px solid #b1c0ec70;margin-top:24px}
 #install p{margin-top:1rem}
 .snippet{margin-top:16px}
+.snippet code{flex:1;min-width:0}
+.snippet button{flex:none;white-space:nowrap}
 code{font-size:.92rem;color:#c6fff5;overflow-wrap:anywhere}
 .snippet code,pre code{color:#e0e9ff}
 .hljs-built_in,.hljs-title,.hljs-section{color:#70f2d5;font-weight:650}

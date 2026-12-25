@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"io"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -389,6 +390,36 @@ func TestIconTransfers(t *testing.T) {
 						t.Fatal("lost icons", format)
 					}
 				}
+			}
+		})
+	}
+}
+
+func TestImportRejectsHugeMappings(t *testing.T) {
+	repeat := func(entry func(int) string) string {
+		keys := make([]string, 4000)
+		for i := range keys {
+			keys[i] = entry(i)
+		}
+		return "{" + strings.Join(keys, ",") + "}"
+	}
+	same := repeat(func(int) string { return "a" })
+	different := repeat(func(i int) string { return "a" + strconv.Itoa(i) })
+	for name, data := range map[string]string{
+		"same keys":       same,
+		"different keys":  different,
+		"nested":          "version: 2\nshortcuts: [" + same + "]",
+		"second document": "version: 2\n---\n" + same,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			if decodeExport(data, new(Export)) {
+				t.Fatal("accepted")
+			}
+			runtime.ReadMemStats(&after)
+			if used := (after.TotalAlloc - before.TotalAlloc) >> 20; used > 50 {
+				t.Fatalf("used %d MB for a file of %d bytes", used, len(data))
 			}
 		})
 	}

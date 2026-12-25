@@ -77,7 +77,20 @@ test('preview commands and search the public docs under a project path', async (
   await copy.click()
   await expect(copy).toHaveText('Copied')
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(helper)
-  await install.getByRole('link', { name: 'Review the helper' }).click()
+  // The label must stay on one line beside a long command.
+  for (const width of [768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const button of await install.locator('[data-copy]').all()) {
+      await expect(button).toHaveText('Copy')
+      expect(await button.evaluate(el => {
+        const label = document.createRange()
+        label.selectNodeContents(el)
+        return label.getClientRects().length
+      }), `Copy label at ${width}px`).toBe(1)
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await install.getByRole('link', { name: 'read about the helper' }).click()
   await expect(page).toHaveURL(root + 'docs/proxmox/#quick-install')
   await expect(page.locator('pre code').first()).toHaveText(helper)
   await expect(page.locator('pre .hljs-attr').first()).toHaveText('-c')
@@ -120,7 +133,7 @@ test('preview commands and search the public docs under a project path', async (
   await page.getByText('Guides', { exact: true }).click()
   const guides = page.getByRole('navigation', { name: 'Documentation' })
   await guides.getByText('Browser setup').click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Connect the address bar')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Connect your browser')
   await page.getByText('On this page', { exact: true }).filter({ visible: true }).click()
   await page.getByRole('navigation', { name: 'On this page' }).getByText('Firefox').click()
   await expect(page.locator('#firefox')).toBeInViewport()
@@ -134,16 +147,41 @@ test('preview commands and search the public docs under a project path', async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await expect(page.locator('.studio img')).toHaveJSProperty('naturalWidth', 500)
   await page.goto(root + 'docs/sso/')
-  const diagram = page.getByRole('img', { name: /Your browser opens Waystone/ })
-  await expect(diagram).toBeVisible()
-  expect(await diagram.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
-  await expect(page.locator('article')).not.toContainText('sequenceDiagram')
-  await expect(page.locator('article')).not.toContainText('Google Workspace')
   await expect(page.getByRole('heading', { name: 'Keycloak' })).toBeVisible()
   await page.getByRole('link', { name: 'Authentik guide' }).click()
   await expect(page.locator('#use-a-helm-blueprint')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   expect(unexpected).toEqual([])
+})
+
+test('old section addresses lead to the new place', async ({ page }) => {
+  const unexpected = await serveSite(page)
+  for (const [from, to] of [
+    ['docs/backup/#sqlite', 'docs/backup/#back-up'],
+    ['docs/backup/#recover-the-local-owner', 'docs/accounts/#forgot-your-password'],
+    ['docs/sso/#accounts-and-sessions', 'docs/accounts/#how-long-you-stay-signed-in'],
+    ['docs/api/#endpoints', 'api/'],
+  ]) {
+    await page.goto(root + from)
+    await expect(page).toHaveURL(root + to)
+    if (to.includes('#')) await expect(page.locator('#' + to.split('#')[1])).toBeInViewport()
+  }
+  expect(unexpected).toEqual([])
+})
+
+test('the search finds what people look for', async ({ page }) => {
+  await serveSite(page)
+  await page.goto(root)
+  const first = page.getByRole('navigation', { name: 'Search results' }).getByRole('link').first()
+  for (const [words, target] of [
+    ['backup', './docs/backup/'],
+    ['restore', './docs/backup/#restore'],
+    ['forgot password', './docs/accounts/#forgot-your-password'],
+    ['upgrade', './docs/deployment/#upgrade'],
+  ]) {
+    await page.getByRole('searchbox').fill(words)
+    await expect(first, words).toHaveAttribute('href', target)
+  }
 })
 
 test('guide groups scroll independently and remember their open state', async ({ page }) => {

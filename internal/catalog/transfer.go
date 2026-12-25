@@ -200,9 +200,39 @@ func decodeExport(data string, payload any) bool {
 	if raw := jsontext.Value(data); raw.IsValid() {
 		return json.Unmarshal(raw, payload, json.RejectUnknownMembers(true)) == nil
 	}
+	// The decoder compares every pair of keys in a mapping and keeps one error
+	// per duplicate, so check the plain syntax tree first.
+	var tree, extra yaml.Node
+	syntax := yaml.NewDecoder(strings.NewReader(data))
+	if syntax.Decode(&tree) != nil || syntax.Decode(&extra) != io.EOF || !plainMappings(&tree) {
+		return false
+	}
 	decoder := yaml.NewDecoder(strings.NewReader(data))
 	decoder.KnownFields(true)
-	return decoder.Decode(payload) == nil && decoder.Decode(new(any)) == io.EOF
+	return decoder.Decode(payload) == nil
+}
+
+// plainMappings rejects duplicate keys and mappings larger than any known entry.
+func plainMappings(n *yaml.Node) bool {
+	if n.Kind == yaml.MappingNode {
+		const maxKeys = 32
+		if len(n.Content) > 2*maxKeys {
+			return false
+		}
+		seen := make(map[string]bool, len(n.Content)/2)
+		for i := 0; i < len(n.Content); i += 2 {
+			if seen[n.Content[i].Value] {
+				return false
+			}
+			seen[n.Content[i].Value] = true
+		}
+	}
+	for _, child := range n.Content {
+		if !plainMappings(child) {
+			return false
+		}
+	}
+	return true
 }
 
 func readImport(user auth.User, data string) (Export, error) {
@@ -281,8 +311,9 @@ func (s Store) Import(ctx context.Context, user auth.User, data string) (Counts,
 			}
 			counts.Providers++
 		}
+		known := map[string]bool{}
 		for _, item := range payload.Shortcuts {
-			if err := saveShortcut(ctx, tx, user, "", &item); err != nil {
+			if err := saveShortcut(ctx, tx, user, "", &item, known); err != nil {
 				return err
 			}
 			counts.Shortcuts++
@@ -344,8 +375,11 @@ func (s Store) PreviewImport(ctx context.Context, user auth.User, data string) (
 		}
 		known[p.Key] = true
 	}
-	type claim struct{ provider, keyword, scope string }
-	seen := make(map[claim]bool, len(payload.Shortcuts))
+	// Read every keyword at once. One query per entry took seconds with PostgreSQL.
+	taken, err := takenKeywords(ctx, tx, user.ID)
+	if err != nil {
+		return counts, err
+	}
 	personal := 0
 	for _, item := range payload.Shortcuts {
 		if err := item.validateManual(user); err != nil {
@@ -361,15 +395,10 @@ func (s Store) PreviewImport(ctx context.Context, user auth.User, data string) (
 		}
 		for _, k := range append([]string{item.Keyword}, item.Aliases...) {
 			c := claim{item.Provider, k, scope}
-			var taken bool
-			err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM keywords WHERE provider=$1 AND keyword=$2 AND scope=$3)", item.Provider, k, scope).Scan(&taken)
-			if err != nil {
-				return counts, err
-			}
-			if seen[c] || taken {
+			if taken[c] {
 				return counts, &Problem{409, "Keyword or alias already taken: " + item.Provider + "/" + k}
 			}
-			seen[c] = true
+			taken[c] = true
 		}
 	}
 	if personal > 0 {
@@ -382,4 +411,23 @@ func (s Store) PreviewImport(ctx context.Context, user auth.User, data string) (
 		}
 	}
 	return counts, nil
+}
+
+type claim struct{ provider, keyword, scope string }
+
+func takenKeywords(ctx context.Context, tx *sql.Tx, account string) (map[claim]bool, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT provider,keyword,scope FROM keywords WHERE scope IN ('',$1)", account)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	taken := make(map[claim]bool)
+	for rows.Next() {
+		var c claim
+		if err := rows.Scan(&c.provider, &c.keyword, &c.scope); err != nil {
+			return nil, err
+		}
+		taken[c] = true
+	}
+	return taken, rows.Err()
 }

@@ -12,7 +12,7 @@ function fixture(version) {
   return { release: { tag_name: 'v' + version, assets }, sums }
 }
 
-const candidate = 'ghcr.io/bochlab/waystone:1.2.4 /waystone/v1.2.4/deploy/ VERSION=1.2.4 waystone.git#v1.2.4 releases/download/v1.2.4/waystone-1.2.4.tgz'
+const candidate = 'ghcr.io/bochlab/waystone:1.2.4 /waystone/v1.2.4/deploy/ /waystone/blob/v1.2.4/charts/ tag: v1.2.4 releases/download/v1.2.4/waystone-1.2.4.tgz'
 const { release, sums } = fixture('1.2.3')
 const stable = verifyRelease(release, sums, image)
 assert.equal(pin(candidate, stable), candidate.replaceAll('1.2.4', stable))

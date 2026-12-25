@@ -18,124 +18,80 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-63e6c4"></a>
 </p>
 
-Type <kbd>go</kbd> <kbd>Space</kbd> <kbd>photos</kbd> <kbd>Enter</kbd> to open Immich. Type `git kubernetes` to search GitHub. When a service moves, change its address once and everyone’s shortcut keeps working.
+Type `go photos` in your browser’s address bar to open Immich, or `git kubernetes` to search GitHub. When a service moves, change its address once in Waystone and the shortcut keeps working for everyone.
 
-Waystone uses the site search built into Chrome, Edge, Firefox and Brave. Add each provider to your browser once. New shortcuts and aliases work immediately, without an extension or special DNS. One Go executable includes the interface and SQLite.
+Waystone uses the site search that is built into Chrome, Edge, Firefox and Brave. You need no extension and no DNS changes. It is a single program with its own SQLite database.
 
-![Waystone’s Materia dashboard previewing the shared go pics alias, with favorites, providers and frequently used shortcuts](docs/assets/dashboard.webp)
-
-The commands below follow this checkout. For the latest published release, use the [online quick start](https://waystone.bochlab.dev/docs/#quick-start).
+![Waystone dashboard with a quick launcher, favorites and often used shortcuts](docs/assets/dashboard.webp)
 
 ## Quick start
 
 ### Docker
 
 ```sh
-docker run -d --name waystone --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.11.0
+docker run -d --name waystone --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.12.0
 ```
 
-Open **[localhost:8080](http://localhost:8080)** on the Docker host. The named volume keeps your data across upgrades. For a shared server, [protect setup and configure HTTPS](docs/deployment.md#network-access).
+Open **[localhost:8080](http://localhost:8080)** on the same computer. Only that computer can open it for now. To use Waystone from others too, [set up network access](docs/deployment.md#use-it-from-other-computers).
 
 ### Proxmox VE
 
-[Review the Bochlab helper](docs/proxmox.md#quick-install), then run this in the **Proxmox node shell as root**.
+Run this as root in **Node → Shell**. You can [read about the helper](docs/proxmox.md#quick-install) first.
 
 ```sh
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.11.0/deploy/proxmox.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.12.0/deploy/proxmox.sh)"
 ```
 
-Confirm `Bochlab/waystone` in the Community Scripts wizard. Choose **Default Install** for an unprivileged Debian 13 LXC or **Advanced Install** to customize it. Open the URL at the end and run the displayed command to read your setup key.
+Choose **Default Install**. At the end you get the address and a command that shows your setup key.
 
-Other options include [Docker Compose](docs/deployment.md#docker-compose), a [standalone binary](docs/deployment.md#standalone) and [Kubernetes with Helm](docs/kubernetes.md).
+You can also use [Docker Compose](docs/deployment.md#docker-compose), [Kubernetes](docs/kubernetes.md) or a [single program](docs/deployment.md#standalone) for Linux, macOS and Windows.
 
 ### Open your first shortcut
 
 1. Create an administrator and choose **New shortcut**.
-2. Keep provider `go`. Enter keyword `photos`, name `Immich` and your photo server’s URL. For a public example, use `https://immich.app`.
-3. In **Browser setup**, copy the name, shortcut and URL into [your browser’s site search settings](docs/browser.md).
-4. Type `go` in the address bar, press Space, type `photos` and press Enter. Chrome, Edge and Brave also support Tab.
+2. Keep the provider `go`. Enter the keyword `photos`, a name and the address of your photo server. To just try it, use `https://immich.app`.
+3. Open **Browser setup** and copy the three values into [your browser’s search settings](docs/browser.md). You do this only once.
+4. In the address bar, type `go`, press Space, type `photos` and press Enter. In Chrome, Edge and Brave, Tab works too.
+
+![Browser address bar with Search Waystone and the word photos typed after it](docs/assets/address-bar.webp)
+
+Every shortcut you add from now on works right away.
+
+### What next?
+
+- [Add shortcuts, aliases and searches](docs/shortcuts.md)
+- [Let Docker or Kubernetes add shortcuts for you](docs/discovery.md)
+- [Add people and passwords](docs/accounts.md)
+- [Back up your data](docs/backup.md)
 
 ## What can I type?
 
-| Address bar | Set up in Waystone | Result |
-| --- | --- | --- |
-| `go nas` | Shortcut `nas` → `https://nas.example.net` | Open your NAS |
-| `go files` | Alias of `nas` | Open the same NAS |
-| `go potos` | Save `photos` under the default `go` provider and sign in | [Open the suggested `go photos` or add `potos`](docs/shortcuts.md#unknown-keywords) |
-| `go repo bochlab waystone` | Shortcut `repo` → `https://github.com/{1}/{2}` | Open a repository |
-| `git kubernetes` | Enable the GitHub provider template | Search GitHub |
-| `yt home automation` | Enable the YouTube provider template | Search YouTube |
-| `wiki backups` | Provider `wiki` → `https://wiki.example.net/search?q={q}` | Search your wiki |
-
-The first word selects a [provider](docs/shortcuts.md). Pick from 50 optional templates or add your own. Your personal keywords take precedence over shared ones. The default `go` provider keeps misses local. Other providers can send unmatched searches to a URL you choose.
-
-Search your directory by name, tag or alias. Star favorites, group links by category and see usage counts without storing a search history. [Choose an icon](docs/shortcuts.md#choose-an-icon) from over 150 application logos and 19 generic symbols, or let Waystone match one locally. All icons work offline.
-
-Use local accounts, allow anonymous shared redirects or sign in with [your OIDC provider](docs/sso.md).
-
-## Let services add their own shortcuts
-
-Turn on [automatic discovery](docs/discovery.md) and add a keyword to a Docker service or Kubernetes route. Waystone can reuse a Homepage link or infer the address from a simple Ingress, HTTPRoute or Traefik rule. Only services you mark appear in the shared directory.
-
-For example, add these labels to a Compose service to make `go photos` follow it.
-
-```yaml
-labels:
-  waystone.keyword: photos
-  waystone.name: Immich
-  waystone.url: https://photos.example.com
-```
-
-## Add links from scripts or AI clients
-
-The [REST API](docs/api.md#rest-quick-start) lets scripts create and update shortcuts. For AI clients, [enable MCP](docs/api.md#optional-mcp-server), then open **API tokens & MCP** in Waystone. Create a **Read/write** token for the example below and copy the configuration for Codex, Claude Code or Copilot. Try a request like this.
-
-> Add a personal shortcut for `go photos` pointing to `https://photos.example.com/`. Use the Immich icon. Preview the destination before I use it.
-
-Browse the [REST endpoints](https://waystone.bochlab.dev/api/) and [MCP tools](https://waystone.bochlab.dev/api/mcp/) for copyable requests and example responses. Choose **Read-only** (the default in the dashboard) for integrations that only list, search or preview. **Read/write** follows the account’s permissions. A regular user can manage personal links. An administrator can also manage shared links and providers.
-
-## Two themes
-
-Materia offers six window colors and optional sound effects. Modern has light and dark modes. Preferences stay in your browser.
-
-![Modern light shortcut directory showing search, categories, favorites and usage counts](docs/assets/modern.webp)
-
-<details>
-<summary>Modern dark, mobile, browser setup, guides, API and MCP screenshots</summary>
-
-![Modern dark dashboard previewing the destination of go pics](docs/assets/dark.webp)
-
-<img src="docs/assets/mobile.webp" alt="Mobile Materia dashboard with an optional browser setup tip" width="320">
-<img src="docs/assets/mobile-modern.webp" alt="Modern shortcut directory on a phone" width="320">
-
-![Browser setup with copyable search provider settings](docs/assets/browser.webp)
-
-![Popular search providers with category filters and template search](docs/assets/providers.webp)
-
-![API tokens and copyable Claude Code configuration in Modern light](docs/assets/mcp.webp)
-
-![Browser setup guide with documentation search and grouped navigation](docs/assets/guides.webp)
-
-![REST reference for previewing a shortcut, with query parameters, a curl request and the JSON response](docs/assets/api-reference.webp)
-
-![MCP reference with all nine tools, arguments and a JSON-RPC example for resolve_shortcut](docs/assets/mcp-reference.webp)
-
-</details>
-
-## Documentation
-
-| Guide | Topics |
+| Address bar | What happens |
 | --- | --- |
-| [Browser setup](docs/browser.md) | Chrome, Edge, Firefox, Brave and Workspace policies |
-| [Shortcuts and providers](docs/shortcuts.md) | Keywords, aliases, search templates and fallback behavior |
-| [Installation and upgrades](docs/deployment.md) | Docker, Compose, standalone binaries, PostgreSQL and HTTPS |
-| [Verify a release](SECURITY.md#verify-a-release) | Check the origin of a download or Docker image with GitHub attestations |
-| [Proxmox VE](docs/proxmox.md) | One-command LXC wizard and manual Debian installation |
-| [Kubernetes](docs/kubernetes.md) | Helm, persistent storage, Ingress, Gateway API and PostgreSQL |
-| [Automatic discovery](docs/discovery.md) | Docker labels, Kubernetes annotations, Homepage and Traefik |
-| [Single sign-on](docs/sso.md) | OpenID Connect with Keycloak, Authentik and other providers |
-| [Backup and migration](docs/backup.md) | SQLite, PostgreSQL, JSON and YAML |
-| [REST API and MCP](docs/api.md) | Tokens, curl examples, Codex, Claude Code and Copilot |
+| `go nas` | Opens your NAS |
+| `go potos` | Suggests `go photos` |
+| `go repo bochlab waystone` | Opens `github.com/bochlab/waystone` |
+| `git kubernetes` | Searches GitHub |
+| `wiki backups` | Searches your own wiki |
+
+The first word selects a provider. Start with `go` and pick from 50 search templates or add your own. Personal shortcuts stay private and win over shared ones.
+
+![Shortcut list in the Modern theme with search, categories, favorites and visit counts](docs/assets/modern.webp)
+
+## Guides
+
+| Guide | What it covers |
+| --- | --- |
+| [Connect your browser](docs/browser.md) | Chrome, Edge, Firefox, Brave and managed Chrome |
+| [Shortcuts and searches](docs/shortcuts.md) | Keywords, aliases, icons and search providers |
+| [Install and upgrade](docs/deployment.md) | Docker Compose, HTTPS, settings, PostgreSQL and standalone |
+| [Proxmox VE](docs/proxmox.md) | One command, or an existing Debian machine |
+| [Kubernetes](docs/kubernetes.md) | Helm, Flux and Argo CD |
+| [Backup and restore](docs/backup.md) | Backups, moving to another server, import and export |
+| [Users and passwords](docs/accounts.md) | Forgotten passwords, adding and removing people |
+| [Single sign-on](docs/sso.md) | Authentik, Keycloak and other OpenID Connect providers |
+| [Automatic discovery](docs/discovery.md) | Shortcuts from Docker labels and Kubernetes routes |
+| [API and MCP](docs/api.md) | Scripts, Codex, Claude Code and Copilot |
 
 ## Community
 

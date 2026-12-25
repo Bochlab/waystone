@@ -61,7 +61,7 @@ func run() error {
 				return backup(dir, os.Args[2])
 			}
 		}
-		return errors.New("usage: waystone [healthcheck|version|recover-owner|backup FILE]")
+		return errors.New("usage: waystone [healthcheck|version|recover-owner|backup FILE|backup -]")
 	}
 	base := strings.TrimSuffix(os.Getenv("WAYSTONE_BASE_URL"), "/")
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -139,12 +139,44 @@ func backup(dir, file string) error {
 	if os.Getenv("WAYSTONE_DATABASE_URL") != "" {
 		return errors.New("this installation uses PostgreSQL, back it up with pg_dump, see https://waystone.bochlab.dev/docs/backup/#postgresql")
 	}
+	piped := file == "-"
+	if piped && term.IsTerminal(int(os.Stdout.Fd())) {
+		return errors.New("a backup is not text, add > waystone-backup.db to save it to a file")
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	if piped {
+		// The default is to exit at once on a closed pipe. Get an error instead
+		// and clean up. A second Ctrl+C ends a write that nobody reads.
+		signal.Ignore(syscall.SIGPIPE)
+		context.AfterFunc(ctx, cancel)
+		size, err := catalog.WriteBackup(ctx, dir, os.Stdout)
+		if err == nil {
+			err = flush(os.Stdout)
+		}
+		if err != nil {
+			return fmt.Errorf("backup failed: %w", err)
+		}
+		fmt.Fprintf(os.Stderr, "Sent a complete copy of the database in %s: %d bytes. Check that your file has the same size.\nKeep it private. Save your configuration and secrets separately.\n", dir, size)
+		return nil
+	}
 	if err := catalog.Backup(ctx, dir, file); err != nil {
 		return fmt.Errorf("backup failed: %w", err)
 	}
 	fmt.Fprintf(os.Stderr, "Saved a complete copy of the database in %s to %s.\nKeep it private. Save your configuration and secrets separately.\n", dir, file)
+	return nil
+}
+
+// flush reports a full disk that a network file system only notices at the end.
+// A pipe has nothing to flush.
+func flush(out *os.File) error {
+	info, err := out.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return err
+	}
+	if err := out.Sync(); err != nil {
+		return fmt.Errorf("the output is incomplete, delete it: %w", err)
+	}
 	return nil
 }
 

@@ -8,11 +8,8 @@ const pages = new Map()
 for (const path of globSync('**/index.html')) {
   const html = read(path)
   if (html.includes('name="robots" content="noindex"')) {
-    const key = path.replaceAll('\\', '/').split('/')[1]
-    const file = key === 'downloads' ? 'SECURITY.md#verify-a-release' : `docs/${key}.md`
-    const target = 'https://github.com/Bochlab/waystone/blob/main/' + file
-    assert.ok(existsSync('../../' + file.split('#')[0]), `Missing repository destination for ${path}`)
-    assert.ok(html.includes(`http-equiv="refresh" content="0;url=${target}"`), `Broken redirect in ${path}`)
+    const [, target, file] = html.match(/http-equiv="refresh" content="0;url=(https:\/\/github\.com\/Bochlab\/waystone\/blob\/main\/([^"#]+)[^"]*)"/) ?? []
+    assert.ok(file && existsSync('../../' + file), `Missing repository destination for ${path}`)
     assert.ok(html.includes(`href="${target}"`), `Missing redirect link in ${path}`)
     continue
   }
@@ -25,7 +22,7 @@ for (const path of globSync('**/index.html')) {
 function check(from, href) {
   const url = new URL(href, root + from)
   if (url.hostname === 'github.com') {
-    assert.match(href, /^https:\/\/github\.com\/Bochlab\/waystone(?:$|\/security\/advisories\/new$|\/issues\/[1-9]\d*$|\/releases\/latest$|\/blob\/main\/SECURITY\.md#verify-a-release$)/)
+    assert.match(href, /^https:\/\/github\.com\/Bochlab\/waystone(?:$|\/security\/advisories\/new$|\/issues\/[1-9]\d*$|\/releases\/latest$|\/blob\/main\/SECURITY\.md#verify-a-release$|\/blob\/v\d+\.\d+\.\d+\/[\w./-]+(?:#[\w-]+)?$)/)
   }
   if (url.hostname !== new URL(root).hostname) return
   assert.ok(url.href.startsWith(root), `Link outside the Pages site in ${from}: ${href}`)
@@ -38,11 +35,13 @@ function check(from, href) {
 for (const [from, { html }] of pages) {
   assert.ok(html.includes(`property="og:image" content="${root}banner.webp"`), `Check the preview image in ${from}`)
   for (const [, href] of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) check(from, href)
+  const moved = JSON.parse(html.match(/data-moved="([^"]*)"/)?.[1].replaceAll('&quot;', '"') ?? '{}')
+  for (const [id, target] of Object.entries(moved)) {
+    assert.ok(!pages.get(from).ids.includes(id), `${from} still has the section ${id}, so it did not move`)
+    check(from, target)
+  }
 }
 check('index.html', 'banner.webp')
-for (const path of globSync('diagram-*.svg')) {
-  assert.doesNotMatch(read(path), /@import|<script\b|(?:href|src)="https?:/, 'Diagrams must work offline')
-}
 const entries = JSON.parse(read('search.json'))
 assert.equal(new Set(entries.map(item => item.url)).size, entries.length, 'Search result URLs must be unique')
 for (const item of entries) check('index.html', item.url)

@@ -6,7 +6,7 @@ If you use a coding assistant, give it the issue or pull request link and specif
 
 ## What belongs here
 
-[AGENTS.md](AGENTS.md) says what must not break, what we want and how to change a rule when you have a better idea. It applies to people too. The [roadmap](docs/roadmap.md) lists what is deferred.
+[AGENTS.md](AGENTS.md) says what must not break, what we want and how to change a rule when you have a better idea. It applies to people too. Running several servers at once and long-term support for old versions are not planned before 1.0.
 
 Treat fast tests and delivery as a product requirement. Cover each behavior once at the cheapest layer that can catch the regression. Reserve cross-engine checks for real compatibility risks. Reuse existing fixtures, builds and CI jobs. If a new check makes CI clearly slower, say so and why it is worth it. Keep profiling and bulk tests on demand and upgrade rehearsals in the release workflow.
 
@@ -24,13 +24,34 @@ Open <http://127.0.0.1:8080> and complete setup. Use a clean shell with `WAYSTON
 
 For live UI changes, leave Go running and start `npm run dev --prefix web` in another terminal. Vite proxies API, sign-in and resolver requests to port 8080. A resolver miss loads Go’s embedded UI and assets. Rebuild the UI and binary and restart Go to test changes on that page.
 
-The [public address-bar preview and documentation](https://waystone.bochlab.dev/) are a separate static site. Edit the guides in `docs/` and the quick start in `README.md`. Only the guides listed in [the site builder](site/build.mjs) appear in navigation and search. Keep project policies and test procedures in the repository. To preview them, run the site build below and serve `dist/pages` at the root of a static HTTP server.
+The [public address-bar preview and documentation](https://waystone.bochlab.dev/) are a separate static site. Edit the guides in `docs/` and the quick start in `README.md`. Only the guides listed in [the site builder](site/build.mjs) appear in navigation and search. If you rename or remove a section, add its old address to `moved` in the same file. Keep project policies and test procedures in the repository. To preview them, run the site build below and serve `dist/pages` at the root of a static HTTP server.
+
+### Build the Docker image
+
+```sh
+docker build -t waystone:local .
+WAYSTONE_IMAGE=waystone:local docker compose up -d --wait
+```
+
+To build a release without a checkout, use its tag.
+
+```sh
+docker build --build-arg VERSION=0.12.0 -t waystone:0.12.0 https://github.com/Bochlab/waystone.git#v0.12.0
+```
+
+To share a program you compiled without Docker, run `scripts/notices.sh` before `go build`. It adds the third-party license notices.
 
 ### Application icons
 
 Go and the frontend share [the icon catalog](internal/catalog/icons.json). Keep IDs stable for saved selections, REST, MCP and version 2 directory files. Use exact app names, distinctive aliases and public service hosts. Keep destination matching in the browser. Reserve `generic-` for the Lucide symbols in `web/src/icon-picker.tsx`.
 
 Review the source license and brand guidance. Record the source revision, modifications and notices in [licenses.txt](web/public/licenses.txt). Add a compact, static `web/src/icons/<id>.svg` and, only when needed, a light foreground variant named `<id>-light.svg` for dark surfaces. Inspect the XML for active content, external references and embedded images. Run the frontend tests and look at the new icon once on light and once on dark. Vite emits separate hashed SVGs so adding a logo should never put its image data in JavaScript.
+
+### Writing guides
+
+Write for someone who runs Waystone at home. Start with what most people came for and use everyday words. Say each thing once and link to it from other pages. Leave out how it works inside and what older versions did, unless the reader must act on it. Keep warnings about lost data, leaked secrets and open servers beside the step they belong to.
+
+Run every command you write on a disposable installation. Use invented names and `example.com` in screenshots.
 
 ## Tests
 

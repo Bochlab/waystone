@@ -1,163 +1,178 @@
-# Backup, restore and migration
+# Backup and restore
 
-A **database backup** preserves users, password hashes, token digests, sessions, settings, favorites and usage counts. A **JSON or YAML export** moves directory entries between installations. Keep backups private and encrypted. Store a copy of the running version or commit, environment configuration and OIDC secrets separately. Theme and sound settings live in the browser.
+## Back up
 
-## SQLite
+One command saves a complete copy while Waystone keeps running. Run it on the computer where you want the file.
 
-One command makes a complete copy while Waystone keeps running. It needs v0.11.0 or newer. On an older version, [copy the files](#copy-the-files-yourself).
+**Docker**
 
 ```sh
-WAYSTONE_DATA=/path/to/data ./waystone backup waystone-backup.db
+docker exec waystone /waystone backup - > waystone-backup.db
 ```
 
-The command never replaces a file. Until the copy is complete, its name ends in `.partial`. On Linux and macOS only the owner can read it. On Windows, choose a private folder. The copy holds password hashes and sessions, so store it encrypted.
-
-**Save your configuration too.** The copy does not include environment variables, `.env`, `/etc/waystone/waystone.env`, Helm values or OIDC secrets.
-
-| Install | Command |
-| --- | --- |
-| Docker | `docker exec waystone /waystone backup /data/backup.db` |
-| Compose | `docker compose exec waystone /waystone backup /data/backup.db` |
-| Proxmox or Debian installer | In the guest as root, run `WAYSTONE_DATA=/var/lib/waystone waystone backup /root/waystone-backup.db` |
-| Kubernetes | `kubectl -n waystone exec deployment/waystone -- /waystone backup /data/backup.db` using the actual namespace and Deployment |
-
-In a container only `/data` is writable. With Docker, copy the file out and then remove it from the volume. The image has no shell, so a small helper image does that.
+**Docker Compose**, in the folder with `compose.yaml`
 
 ```sh
-umask 077
-docker cp waystone:/data/backup.db "waystone-$(date +%Y%m%d-%H%M%S).db"
-docker run --rm --network none --volumes-from waystone alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e rm /data/backup.db
+docker compose exec -T waystone /waystone backup - > waystone-backup.db
 ```
 
-On Kubernetes the copy stays on the volume. Include it in a [volume snapshot](#standalone-systemd-and-kubernetes), which then needs no downtime. `kubectl cp` does not work, because the image has no `tar`.
-
-### Restore a copy
-
-Put the file in a **new, empty** data directory under the name `waystone.db`. Never copy it over a running database or beside old `-wal` and `-shm` files. This example starts a second Waystone on port 8081.
+**Kubernetes**
 
 ```sh
-mkdir -m 700 restored
-cp waystone-backup.db restored/waystone.db
-WAYSTONE_DATA=restored WAYSTONE_ADDR=127.0.0.1:8081 ./waystone
+kubectl -n waystone exec deployment/waystone -- /waystone backup - > waystone-backup.db
 ```
 
-With Docker, use a new volume.
+**Proxmox or Debian**, as root inside the container
 
 ```sh
-helper=alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
-restored=$(docker volume create)
-docker run --rm --network none -i -v "$restored:/data" "$helper" \
-  sh -c 'cat > /data/waystone.db && chmod 600 /data/waystone.db && chown -R 65532:65532 /data' < waystone-backup.db
-docker run -d --name waystone-restore -p 127.0.0.1:8081:8080 -v "$restored:/data" \
-  "$(docker inspect waystone --format '{{.Image}}')"
+WAYSTONE_DATA=/var/lib/waystone waystone backup /root/waystone-backup.db
 ```
 
-Open <http://127.0.0.1:8081>, sign in and check a link, a favorite and a visit count. A setup wizard means the expected data did not load. To switch over, stop the original first, then use the new directory or volume with your saved configuration.
+Then copy the file to another machine. On the Proxmox host, `pct pull 105 /root/waystone-backup.db waystone-backup.db` fetches it from container 105.
 
-### Copy the files yourself
-
-Stop Waystone before taking a plain file copy. Save the entire data directory, including any write-ahead log and shared-memory files. Keep SQLite on storage with local filesystem locking. See [SQLite’s guidance on safe copies](https://www.sqlite.org/howtocorrupt.html).
-
-#### Docker
-
-The README’s plain Docker command uses container `waystone` and volume `waystone-data`. With Compose, obtain the actual names first from the project directory.
+**Standalone**, with the same data folder as your server
 
 ```sh
-container=$(docker compose ps -q waystone)
-volume=$(docker inspect "$container" --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}')
+WAYSTONE_DATA="$HOME/.waystone" ./waystone backup waystone-backup.db
 ```
 
-For the plain Docker command set `container=waystone` and `volume=waystone-data`. Confirm the names with `docker volume inspect "$volume"` before proceeding. Run from a private backup directory outside the checkout.
+A backup saved with `>` ends by printing its size. Compare that with your file, using `wc -c waystone-backup.db`. If the sizes differ or you saw an error, delete the file and try again.
+
+- **Keep the file private.** It holds everyone’s links, password hashes and sign-in sessions.
+- **Save your settings too.** The backup does not include `.env`, `/etc/waystone/waystone.env`, Helm values or secrets.
+- **Back up before you upgrade.** To go back to an older version, you need the backup you made with it.
+- **On Windows**, run the Docker and Kubernetes commands in WSL. PowerShell before 7.4 damages a file saved with `>`.
+
+If you use PostgreSQL, see [PostgreSQL](#postgresql).
+
+## Restore
+
+A restore replaces everything, including passwords, sessions and API tokens. These steps keep your current data in a folder called `old-` and a number, so you can still go back.
+
+To move to another server, install Waystone there first. Start it once, skip the setup page and restore into it.
+
+### Docker
+
+With Compose, use `container=$(docker compose ps -q waystone)` as the first line.
 
 ```sh
-umask 077
-archive="waystone-$(date +%Y%m%d-%H%M%S).tgz"
-helper=alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
-docker pull "$helper"
+container=waystone
 docker stop "$container"
-docker run --rm --network none -v "$volume:/data:ro" "$helper" tar -C /data -czf - . > "$archive"
+docker run --rm -i --volumes-from "$container" alpine:3.25 sh -ec '
+  old=/data/old-$(date +%s)
+  mkdir "$old"
+  mv /data/waystone.db* "$old"
+  cat > /data/waystone.db
+  chmod 600 /data/waystone.db
+  chown 65532:65532 /data/waystone.db' < waystone-backup.db
 docker start "$container"
-tar -tzf "$archive"
 ```
 
-Verify the archive contains `waystone.db`. If the backup fails, restart the original container and troubleshoot before upgrading. Use a **new** volume for a restore test. Use the original container’s exact image for this test.
+### Proxmox or Debian
+
+Run this as root inside the container.
 
 ```sh
-image=$(docker inspect "$container" --format '{{.Image}}')
-restored=$(docker volume create)
-docker run --rm --network none -i -v "$restored:/data" "$helper" tar -C /data -xzf - < "$archive"
-docker run -d --name waystone-restore -p 127.0.0.1:8081:8080 -v "$restored:/data" "$image"
+systemctl stop waystone
+old=/var/lib/waystone/old-$(date +%s)
+mkdir -m 700 "$old"
+mv /var/lib/waystone/waystone.db* "$old"
+install -o waystone -g waystone -m 600 /root/waystone-backup.db /var/lib/waystone/waystone.db
+systemctl start waystone
 ```
 
-Open <http://127.0.0.1:8081>, sign in with a local account and check a known redirect. A setup wizard means the expected data did not load. Stop the test and check volume selection and ownership. For cutover, stop the original instance, restore the environment and select the verified volume. Compose can use an [external named volume](https://docs.docker.com/engine/storage/volumes/). Retain the old volume until you have verified the new instance.
+### Kubernetes
 
-#### Standalone, systemd and Kubernetes
+If Flux or Argo CD manages Waystone, pause it first. Otherwise it starts Waystone again during the restore.
 
-Stop the process or service. Copy `WAYSTONE_DATA` (default `./data`, or `/var/lib/waystone` for the installer) with permissions preserved. Restore into an empty directory owned by the service user. The installer’s configuration lives in `/etc/waystone/waystone.env`. Restart the service and run the health check.
+1. Stop Waystone and start a small helper that can write to its volume. If you set `persistence.existingClaim`, use that name for `claimName`.
 
-On Kubernetes, pause any GitOps reconciliation, scale the Deployment to zero and wait for its pod to terminate before a volume snapshot or file copy. Restore to a new PVC and set `persistence.existingClaim`. The chart uses the `waystone` subdirectory on the claim. Keep one replica.
+   ```sh
+   kubectl -n waystone scale deployment/waystone --replicas=0
+   kubectl -n waystone wait --for=delete pod -l app.kubernetes.io/name=waystone --timeout=120s
+   kubectl -n waystone apply -f - <<'EOF'
+   apiVersion: v1
+   kind: Pod
+   metadata:
+     name: waystone-restore
+   spec:
+     securityContext:
+       runAsNonRoot: true
+       runAsUser: 65532
+       runAsGroup: 65532
+       fsGroup: 65532
+       seccompProfile: {type: RuntimeDefault}
+     containers:
+       - name: files
+         image: alpine:3.25
+         command: [sleep, "3600"]
+         securityContext:
+           allowPrivilegeEscalation: false
+           capabilities: {drop: [ALL]}
+         volumeMounts: [{name: data, mountPath: /data}]
+     volumes:
+       - name: data
+         persistentVolumeClaim: {claimName: waystone}
+   EOF
+   kubectl -n waystone wait --for=condition=Ready pod/waystone-restore --timeout=120s
+   ```
+
+2. Copy the backup into the volume.
+
+   ```sh
+   kubectl -n waystone exec -i waystone-restore -- sh -ec '
+     old=/data/waystone/old-$(date +%s)
+     mkdir "$old"
+     mv /data/waystone/waystone.db* "$old"
+     cat > /data/waystone/waystone.db
+     chmod 600 /data/waystone/waystone.db' < waystone-backup.db
+   ```
+
+3. Remove the helper and start Waystone.
+
+   ```sh
+   kubectl -n waystone delete pod waystone-restore
+   kubectl -n waystone scale deployment/waystone --replicas=1
+   ```
+
+### Standalone
+
+Stop Waystone. Move `waystone.db` and any `waystone.db-wal` and `waystone.db-shm` files out of the data folder. Copy the backup into the folder as `waystone.db` and start Waystone.
+
+### Check the result
+
+Sign in and open one of your shortcuts. If you see the setup page, Waystone did not find the restored file. When everything works, you can delete the `old-` folder.
+
+**Going back to an older version?** Restore the backup you made with that version, then [start that version](deployment.md#go-back-to-an-older-version). An older Waystone refuses to open a newer database.
 
 ## PostgreSQL
 
-Use [PostgreSQL’s dump and restore tools](https://www.postgresql.org/docs/current/backup-dump.html) or your operator’s managed backups. Configure libpq connection settings and a private password file. The example assumes the database is called `waystone`, the connecting role owns its schema and it can create a new database. Use a client compatible with your server version.
+Back up with PostgreSQL’s own tools or your operator’s backups. These commands expect your connection settings in `PGHOST`, `PGUSER` and a [password file](https://www.postgresql.org/docs/current/libpq-pgpass.html).
 
 ```sh
-umask 077
 pg_dump -Fc -f waystone.dump waystone
+```
+
+Restore into a new, empty database. Then point `WAYSTONE_DATABASE_URL` at it and restart Waystone.
+
+```sh
 createdb waystone_restored
 pg_restore --exit-on-error --no-owner --no-acl -d waystone_restored waystone.dump
 ```
 
-Test a separate process with `WAYSTONE_DATABASE_URL` pointing at the restored database. Stop writes before the final dump and cutover. For CloudNativePG, create a separate recovered cluster, wait for readiness, then change the Secret reference in Helm. Restoring an old backup may make old sessions and tokens valid again. Revoke credentials as needed.
+## Import and export
 
-## Upgrades and changing engines
+An export moves shortcuts between installations as a JSON or YAML file. It is not a backup. It leaves out accounts, passwords, visit counts and [discovered](discovery.md) shortcuts.
 
-Before [upgrading](deployment.md#health-and-upgrades), back up the database and configuration. At startup Waystone checks `schema_versions` and runs pending schema changes in a transaction. A newer schema stops an older executable from starting. To roll back, restore the matching database, configuration and previous executable together.
+![Import and export page with buttons for JSON and YAML downloads and a file to import](assets/transfer.webp)
 
-- **Schemas 5 and 6** add account suspension and a directory index. Existing accounts start active. Allow extra disk space and startup time for large indexes.
-- **Schema 7** protects the search destination of a used `go` provider during [imports](#portable-directory-files). The migration treats a positive visit count as prior use.
-- **Schema 8** in v0.4.0 adds `icon` to shortcuts and providers on both engines. Existing rows use automatic matching. Manual choices store an icon ID. Ownership, favorites and counters stay intact.
-- **Schema 9** adds edit versions to existing providers and shortcuts. Visits leave these versions unchanged.
-- **Schema 10** adds token access levels. Existing tokens retain read/write access within their owner’s permissions.
-- **Schema 11** adds a second limit to [sessions](sso.md#accounts-and-sessions). Everyone stays signed in during the upgrade. A browser that signed in before it still drops its cookie seven days after that sign-in, so each person signs in once more.
+1. On the old server, open **Import & export** and choose **Export JSON** or **Export YAML**. A large directory downloads as several numbered files. Keep them all.
+2. On the new server, choose the file and select **Preview file**. The preview changes nothing.
+3. Select **Confirm import**. Import numbered files in order.
 
-Waystone v0.11.0 uses schema 11. You can upgrade directly from v0.4.1 (schema 8) and from v0.9.0 through v0.10.1 (schema 10). Keep the same origin and provider keys to reuse saved browser URLs. Check the release notes before upgrading from another version.
+An administrator exports providers, shared shortcuts and their own personal ones. Everyone else exports only their own. If anything in a file conflicts with an existing shortcut, Waystone imports nothing from that file.
 
-Test upgrade and rollback on separate copies. Check shared and personal links, aliases, favorites and counts as both an administrator and a regular user. Restoring a backup also restores its access state. Review suspended accounts and revoke obsolete credentials before reconnecting users.
-
-To switch between SQLite and PostgreSQL, use directory exports. A connection URL alone does not migrate data.
-
-1. Pause edits on the old instance, including automated writes. Back up its database and configuration.
-2. Have the owner export the full directory. Each additional administrator with personal links should select **Import & export → Only my personal shortcuts**. Regular users already export only their own links. Verify that the files contain the expected entries.
-3. Configure a separate empty database and complete setup. As the new owner, import the old owner’s file once to restore providers, shared links and the owner’s personal links.
-4. Recreate accounts. Once the referenced providers exist, have each user preview and import their personal files in order. On older servers without the personal-only option, an additional administrator must first edit a copy of the export to set `providers` to `[]` and keep only shortcuts with `personal: true`.
-5. Reissue tokens, review access settings and verify redirects before resuming writes. Keep the old database for rollback. Reapply per-user favorites on shared entries as needed.
-
-### Local username conflicts
-
-Starting with v0.2.2, local usernames match the same way on SQLite and PostgreSQL. Earlier PostgreSQL installations using a Turkish or Azerbaijani locale could accept both `INDIGO` and `indigo`. If two local names would now match, Waystone stops the upgrade and rolls back the migration. SSO accounts are unaffected.
-
-To check for conflicts in PostgreSQL, run this read-only query before upgrading.
-
-```sql
-SELECT lower(replace(username, 'I', 'i')) AS login,
-       array_agg(username ORDER BY username) AS accounts
-FROM users
-WHERE password_hash IS NOT NULL
-GROUP BY 1 HAVING count(*) > 1;
-```
-
-If it returns rows, stop Waystone and back up the database. Have the database administrator rename the conflicting local accounts to distinct usernames in `users`. Keep their IDs and password hashes intact so each person retains their shortcuts and access. Repeat the check before restarting.
-
-## Portable directory files
-
-Exports omit [discovered entries](discovery.md), including unavailable ones. Restore manual links first, then re-enable discovery with the same annotations or labels. Keep a database backup to preserve favorites and usage counts for discovered links.
-
-Open **Import & export → Example import files** to copy a working YAML or JSON file for one personal shortcut.
-
-By default an administrator exports providers, shared shortcuts and their own personal shortcuts. **Only my personal shortcuts** or `GET /api/export/personal` omits providers and shared links. A regular user exports personal entries only. Favorite flags reflect the exporting account. Personal entries belong to the importing account. IDs are regenerated and counters start at zero for new entries. File contents may expose internal URLs, so review them before sharing.
-
-The dashboard exports version 2 to keep [manual icon selections](shortcuts.md#choose-an-icon). The optional `icon` field takes a [bundled ID](api.md#icons) on providers and shortcuts. Omit it or leave it empty for automatic matching. To move to an older installation, check **Legacy version 1 (omit icon selections)**. Both versions work with JSON, YAML and import previews. The [REST endpoint](api.md#endpoints) still defaults to version 1.
+You can also write a file by hand.
 
 ```yaml
 version: 2
@@ -171,41 +186,21 @@ shortcuts:
   - provider: go
     keyword: docs
     name: Internal docs
-    icon: generic-books
     url: "https://docs.example.com/search?q={q}"
     aliases: [manual]
     category: Work
     tags: [reference]
     personal: false
-    favorite: true
 ```
 
-A single JSON object with the same fields also works. Use one document and only recognized fields. Providers must already exist or be included in the same administrator import. Each provider key can appear only once, even with different capitalization. Conflicting keys, keywords or aliases roll back the entire file. The seeded `go` provider can be configured during import only while unused and unchanged. The first successful navigation protects it immediately, even while the visit count is zero. Previews and misses leave it available. A matching configured default is reused. For an intentional change, review the search destination in **Providers** first.
+Add an `icon` with an [icon ID](https://waystone.bochlab.dev/api/list-icons/), or leave it out and Waystone picks one.
 
-For a configured `go` provider, version 1 preserves its current icon when the other settings match. Version 2 also checks the icon. A different selection causes a conflict, including during preview.
+### Switch between SQLite and PostgreSQL
 
-Each import accepts up to 10,000 combined entries and **1 MiB after JSON encoding**, including the `data` wrapper. Each account can have 1,000 personal shortcuts. One export and one import or preview can run at the same time. If a transfer is busy, wait for it to finish and try again.
+Changing `WAYSTONE_DATABASE_URL` alone starts an empty Waystone. It does not move anything.
 
-For a large transfer, back up the target first. **Export JSON** or **Export YAML** downloads one file when it fits. Otherwise Waystone warns before download and offers numbered files in the selected version from a single snapshot. Save every part from that set. Leaving the page or changing the export version clears the prepared downloads. Export again to prepare a new set. Providers precede the shortcuts that need them. A regular user’s target providers must already exist.
-
-On the target, sign in as the intended owner. Select each file in order and choose **Preview file**. Review the counts and fix any reported conflict. Preview makes no changes. **Confirm import** checks again and commits that file. If a later part fails, earlier files remain imported. Resume at the failed file after correcting the problem, or restore your backup to undo the whole transfer. Splitting does not bypass account quotas. For a complete restore, including accounts above the personal limit, use a database backup.
-
-## Recover the local owner
-
-Anyone with direct database access can reset the installation owner’s password. Restrict access to the host, volume, database credentials and container consoles. [Back up first](#sqlite) and verify which installation you are targeting. Use a private interactive terminal without session recording. Pause other administrative changes.
-
-**Confirming the reset signs the owner out everywhere and revokes all owner API tokens, including MCP tokens.** Other users, roles, shortcuts, favorites and counts remain intact. Only the original local owner on a password-protected instance can be recovered. For open mode use **Authentication → Require sign-in**. For SSO problems check the identity provider.
-
-Use the same version and database settings as the server. The command refuses missing databases and incompatible schema versions. Enter a new password twice when prompted, at least 12 characters and at most 1,024 bytes. Input is hidden. Never pass a password as an argument, environment variable or HTTP request.
-
-| Install | Command |
-| --- | --- |
-| Standalone SQLite | `WAYSTONE_DATA=/path/to/data ./waystone recover-owner` as the service user |
-| Docker | `docker exec -it waystone /waystone recover-owner` |
-| Compose | `docker compose exec waystone /waystone recover-owner` |
-| Proxmox or Debian installer with default SQLite | In the guest as root, run `runuser -u waystone -- env WAYSTONE_DATA=/var/lib/waystone /usr/local/bin/waystone recover-owner` |
-| Kubernetes | `kubectl -n waystone exec -it deployment/waystone -- /waystone recover-owner` using the actual namespace and Deployment |
-
-For PostgreSQL, the container commands inherit the configured connection. For standalone or systemd, supply the existing `WAYSTONE_DATABASE_URL` through your service’s private environment or secret manager. Do not copy connection strings into history. The command uses no HTTP or MCP endpoint and requires no restart.
-
-Sign in with the original username. Check a personal favorite and a known redirect, then issue replacement tokens and update affected integrations. Restoring an older backup can undo the reset and revocations.
+1. [Back up](#back-up) and ask everyone to stop making changes.
+2. As the owner, export everything. Ask every other person to export their own shortcuts. Administrators choose **Only my personal shortcuts**.
+3. Start Waystone with the new database, finish setup and import the owner’s file.
+4. [Create the accounts](accounts.md#add-people) again. Each person signs in and imports their own file.
+5. Create new API tokens. Keep the old database until everything works.

@@ -6,7 +6,6 @@ import { hash } from 'node:crypto'
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import icons from '@primer/octicons'
-import { renderMermaidSVG } from 'beautiful-mermaid'
 import hljs from 'highlight.js'
 import bash from 'highlight.js/lib/languages/bash'
 import { Marked } from 'marked'
@@ -42,19 +41,6 @@ function code(text, lang, label = languages[lang] || lang, copy = 'Copy') {
   return `<div class="code"><div><span>${icon(glyph)}${escape(label)}</span><button data-copy aria-live="polite">${copy}</button></div><pre><code>${highlight(text, lang)}</code></pre></div>`
 }
 
-function diagram(text, root) {
-  const alt = text.match(/^\s*accDescr:\s*(.+)$/m)?.[1]
-  assert.ok(alt, 'Add an accDescr to the Mermaid diagram')
-  // Keep the SVG self-contained. The renderer normally imports a remote web font.
-  const svg = renderMermaidSVG(text, {
-    bg: '#080f28', fg: '#f5f8ff', surface: '#193575', border: '#94baff',
-    line: '#a4bfff', accent: '#78f5ea', muted: '#e7eeff',
-  }).replace(/@import [^\n]+/g, '').replace('</style>', read('diagram.css') + '</style>')
-  const filename = 'diagram-' + hash('sha256', svg).slice(0, 10) + '.svg'
-  writeFileSync(out + '/' + filename, svg)
-  return `<img class="diagram" src="${root}${filename}" alt="${escape(alt)}">`
-}
-
 function template(name, values) {
   return read(name).replace(/\{\{([\w:-]+)\}\}/g, (_, key) => {
     if (key.startsWith('icon:')) return icon(key.slice(5))
@@ -68,16 +54,17 @@ function template(name, values) {
 
 // Reserve space above deep links. Browser settings also have a pointer in the margin.
 const screenshots = {
-  'browser.webp': [1117, 663],
-  'discovery.webp': [1107, 350],
-  'icons.webp': [868, 909],
-  'icons-modern.webp': [585, 1266],
-  'new-keyword.webp': [390, 360],
-  'providers.webp': [1117, 465],
+  'sso.webp': [1448, 546],
+  'transfer.webp': [1512, 1444],
+  'address-bar.webp': [1040, 290],
+  'browser.webp': [1728, 1244],
+  'discovery.webp': [1448, 562],
+  'icons.webp': [1300, 1340],
+  'providers.webp': [1728, 970],
   'proxmox.webp': [988, 575],
-  'shortcut.webp': [718, 899],
-  'suggestions.webp': [1200, 462],
-  'token.webp': [1440, 925],
+  'shortcut.webp': [1060, 1324],
+  'suggestions.webp': [1520, 672],
+  'token.webp': [1448, 894],
   'chrome-search.png': [1300, 1024, 'left', 20.7],
   'chrome-add.png': [1300, 1024, 'up', 81.8],
   'edge-search.png': [1488, 808, 'left', 69.1],
@@ -101,7 +88,6 @@ writeFileSync(out + '/licenses.txt', read('../web/public/licenses.txt') +
   '\nMiniSearch\n' + read('node_modules/minisearch/LICENSE.txt') +
   '\nGitHub Octicons\n' + read('node_modules/@primer/octicons/LICENSE') +
   '\nHighlight.js\n' + read('node_modules/highlight.js/LICENSE') +
-  '\nBeautiful Mermaid\n' + read('node_modules/beautiful-mermaid/LICENSE') +
   '\nProxmox Community Scripts\n' + read('../deploy/proxmox/LICENSE'))
 
 const proxmox = readme.match(/^bash -c .+proxmox\.sh.+$/m)[0]
@@ -114,7 +100,7 @@ const home = template('home.html', {
 })
 writeFileSync(out + '/index.html', template('layout.html', {
   title: 'Waystone · Self-hosted browser shortcuts',
-  description: 'Open your apps and search your favorite sites from the address bar. Waystone is a self-hosted shortcut manager in a single Go binary.',
+  description: 'Type go photos in the address bar to open your own apps. Waystone is a self-hosted shortcut manager for Chrome, Edge, Firefox and Brave.',
   root: './', home: '', current: '', apiCurrent: '', script: 'demo', styles: '', skip: 'main', body: home,
 }))
 
@@ -123,7 +109,7 @@ const groups = {
   'Getting started': [
     ['', 'Quick start', 'zap'],
     ['browser', 'Browser setup', 'browser'],
-    ['shortcuts', 'Shortcuts & providers', 'link'],
+    ['shortcuts', 'Shortcuts and searches', 'link'],
   ],
   Installation: [
     ['deployment', 'Install and upgrade', 'download'],
@@ -131,10 +117,11 @@ const groups = {
     ['kubernetes', 'Kubernetes', 'stack'],
   ],
   Administration: [
-    ['discovery', 'Automatic discovery', 'broadcast'],
+    ['backup', 'Backup and restore', 'database'],
+    ['accounts', 'Users and passwords', 'people'],
     ['sso', 'Single sign-on', 'lock'],
     ['authentik', 'Authentik setup', 'key'],
-    ['backup', 'Backup and restore', 'database'],
+    ['discovery', 'Automatic discovery', 'broadcast'],
   ],
   Reference: [
     ['api', 'API and MCP', 'terminal'],
@@ -143,15 +130,31 @@ const groups = {
   ],
 }
 const guides = Object.values(groups).flat()
-const files = [
-  'compose.yaml', 'deploy/proxmox.sh', 'deploy/install.sh', 'deploy/update.sh', 'deploy/systemd/waystone.service',
-  ...['ingress.values', 'keycloak.values', 'authentik.values', 'authentik-blueprint', 'authentik-provider.values',
-    'argocd', 'cilium', 'cilium.values', 'cloudnativepg',
-    'cloudnativepg.values', 'discovery.values', 'docker-discovery', 'infisical', 'longhorn.values', 'talos'].map(name => `deploy/examples/${name}.yaml`),
-  'go.mod',
-]
+const files = {
+  'compose.yaml': 'Waystone with Docker Compose',
+  'deploy/examples/docker-discovery.yaml': 'Extra Compose file for [Docker discovery](discovery.md#docker-compose)',
+  'deploy/examples/ingress.values.yaml': 'Helm values for an Ingress with TLS',
+  'deploy/examples/cilium.yaml': 'Cilium Gateway with HTTPS',
+  'deploy/examples/cilium.values.yaml': 'Helm values that attach Waystone to that Gateway',
+  'deploy/examples/argocd.yaml': '[Argo CD](kubernetes.md#argo-cd) Application',
+  'deploy/examples/discovery.values.yaml': 'Helm values for [Kubernetes discovery](discovery.md#kubernetes)',
+  'deploy/examples/keycloak.values.yaml': 'Helm values for sign-in with [Keycloak](sso.md#keycloak)',
+  'deploy/examples/authentik.values.yaml': 'Helm values for sign-in with [Authentik](authentik.md)',
+  'deploy/examples/authentik-blueprint.yaml': '[Blueprint](authentik.md#use-a-helm-blueprint) that creates the client in Authentik',
+  'deploy/examples/authentik-provider.values.yaml': 'Authentik Helm values that load the blueprint',
+  'deploy/examples/cloudnativepg.yaml': 'PostgreSQL cluster with CloudNativePG',
+  'deploy/examples/cloudnativepg.values.yaml': 'Helm values that use that database',
+  'deploy/examples/infisical.yaml': 'Secrets from Infisical',
+  'deploy/examples/longhorn.values.yaml': 'Helm values for storage on Longhorn',
+  'deploy/examples/talos.yaml': 'Namespace for Talos and other clusters with strict pod security',
+  'deploy/proxmox.sh': 'The [Proxmox](proxmox.md) command',
+  'deploy/install.sh': 'Installer for [Debian](proxmox.md#install-on-debian)',
+  'deploy/update.sh': 'Updater for Debian, installed as `waystone-update`',
+  'deploy/systemd/waystone.service': 'The Debian service',
+}
 const helperFiles = ['ct/waystone.sh', 'install/waystone-install.sh', 'json/waystone.json']
-for (const file of [...files, ...helperFiles.map(path => 'deploy/proxmox/' + path)]) {
+// go.mod was a published example until v0.12.0.
+for (const file of [...Object.keys(files), 'go.mod', ...helperFiles.map(path => 'deploy/proxmox/' + path)]) {
   const content = stable
     ? execFileSync('git', ['show', `refs/tags/v${version}:${file}`])
     : read('../' + file)
@@ -160,8 +163,9 @@ for (const file of [...files, ...helperFiles.map(path => 'deploy/proxmox/' + pat
 
 assert.ok(read(out + '/files/compose.yaml').includes('ghcr.io/bochlab/waystone:' + version + '}'), 'Check the Compose image version')
 
+const source = file => `https://github.com/Bochlab/waystone/blob/v${version}/${file}`
 const pages = {
-  '': '# Waystone docs\n\n' + readme.slice(readme.indexOf('## Quick start'), readme.indexOf('## Add links from scripts'))
+  '': '# Get started\n\n' + readme.slice(readme.indexOf('## Quick start'), readme.indexOf('## What can I type?'))
     .replaceAll('](docs/', ']('),
   license: `# License and credits
 
@@ -171,7 +175,7 @@ ${read('../LICENSE').replaceAll(/([^\n])\n(?=[^\n])/g, '$1 ')}
 
 ## Credits
 
-Waystone uses window styling adapted from Materia UI and a button adapted from shadcn/ui. The interface uses Jersey 10 and Inter. The documentation site uses GitHub Octicons, Highlight.js, Beautiful Mermaid and MiniSearch.
+Waystone uses window styling adapted from Materia UI and a button adapted from shadcn/ui. The interface uses Jersey 10 and Inter. The documentation site uses GitHub Octicons, Highlight.js and MiniSearch.
 
 The [icon picker](shortcuts.md#choose-an-icon) includes application logos from Dashboard Icons, selfh.st, Simple Icons, Community Scripts, Walmart and Wikimedia Commons, and generic icons from Lucide. Trademarks belong to their respective owners.
 
@@ -180,21 +184,53 @@ The [browser guide](browser.md) includes instructional screenshots of Google Chr
 [Download the full license notices](../../licenses.txt) for these projects, bundled dependencies and the Proxmox VE helper.`,
   examples: `# Example files
 
-Copy a sample or save it with its original filename. Replace the example domains, identifiers and Secret names before use. See the [installation guide](deployment.md), [Kubernetes examples](kubernetes.md) and [Debian instructions](proxmox.md).
+Replace the example domains and names before you use a file.
 
-${files.map(file => `## ${basename(file)}
-
-[Download ${basename(file)}](../../files/${basename(file)})
-
-~~~${file.split('.').pop()}
-${read(out + '/files/' + basename(file)).trimEnd()}
-~~~`).join('\n\n')}
+${Object.entries(files).map(([file, use]) => `- [${basename(file)}](${source(file)}) · ${use} · [Download](../../files/${basename(file)})`).join('\n')}
 
 ## Community Scripts
 
-The [Proxmox launcher](#proxmox-sh) runs the Community Scripts wizard using these files from Bochlab. Start with the [host command](proxmox.md#quick-install).
+The Proxmox command runs these files from Bochlab in the Community Scripts wizard.
 
-${helperFiles.map(file => `[${file}](../../files/${basename(file)})`).join(' · ')} · [License](license.md#credits)`,
+${helperFiles.map(file => `- [${file}](${source('deploy/proxmox/' + file)}) · [Download](../../files/${basename(file)})`).join('\n')}`,
+}
+
+// Old section addresses that people may have saved or that a release links to.
+// A target is a section on the same page, another page of the site or a file on GitHub.
+const moved = {
+  '': { 'what-can-i-type': 'docs/shortcuts/', 'let-services-add-their-own-shortcuts': 'docs/discovery/' },
+  browser: { 'check-your-setup': '#if-it-does-not-work', 'how-resolution-works': 'docs/shortcuts/' },
+  shortcuts: { 'managed-shortcuts': '#discovered-shortcuts' },
+  deployment: {
+    'build-the-docker-image': source('CONTRIBUTING.md') + '#build-the-docker-image',
+    'build-from-source': source('CONTRIBUTING.md') + '#local-development',
+    configuration: '#settings', 'network-access': '#use-it-from-other-computers', 'health-and-upgrades': '#upgrade',
+  },
+  proxmox: { 'update-a-helper-installation': '#update', 'install-waystone': '#install-on-debian', 'updates-and-data': '#update' },
+  kubernetes: {
+    'try-it-privately': '#install', 'compose-a-configuration': '#install', 'secrets-and-sso': '#install',
+    'ingress-or-gateway-api': '#gateway-api', 'discover-shortcuts-from-routes': 'docs/discovery/#kubernetes',
+    'storage-and-postgresql': '#more-options', 'check-and-upgrade': '#upgrade', 'optional-integrations': 'docs/examples/',
+  },
+  backup: {
+    sqlite: '#back-up', 'restore-a-copy': '#restore', 'copy-the-files-yourself': '#back-up',
+    'standalone-systemd-and-kubernetes': '#restore', 'upgrades-and-changing-engines': '#switch-between-sqlite-and-postgresql',
+    'portable-directory-files': '#import-and-export', 'recover-the-local-owner': 'docs/accounts/#forgot-your-password',
+    'local-username-conflicts': 'https://github.com/Bochlab/waystone/blob/v0.11.0/docs/backup.md#local-username-conflicts',
+  },
+  sso: {
+    'other-oidc-providers': '#other-providers', 'verify-sign-in': '#try-it', troubleshooting: '#if-something-goes-wrong',
+    'accounts-and-sessions': 'docs/accounts/#how-long-you-stay-signed-in',
+    'suspend-or-offboard-a-user': 'docs/accounts/#block-or-remove-someone',
+  },
+  authentik: { 'use-the-wizard': '#create-the-application', 'optional-upstream-identity-source': '#sign-in-with-google' },
+  discovery: { 'reuse-existing-metadata': '#labels-and-annotations' },
+  api: {
+    endpoints: 'api/', 'conditional-edits': 'api/update-shortcut/', 'shortcut-previews': 'api/resolve-shortcut/',
+    icons: 'api/list-icons/', 'personal-exports': 'api/export-personal-shortcuts/',
+    'limits-and-pagination': '#errors-and-limits', 'discovered-shortcuts': 'api/check-discovery/',
+  },
+  examples: Object.fromEntries([...Object.keys(files), 'go.mod'].map(file => [slug(basename(file)), source(file)])),
 }
 
 const route = key => key ? `docs/${key}/` : 'docs/'
@@ -206,16 +242,15 @@ function link(href, root) {
   let target
   if (path === '../README.md') target = 'docs/'
   else if (path.endsWith('.md')) target = route(path.slice(0, -3))
-  else if (path === '../deploy/examples') target = route('examples')
   else if (path === '../deploy/proxmox/') target = route('examples') + '#community-scripts'
-  else if (path.startsWith('../') && files.includes(path.slice(3))) target = route('examples') + '#' + slug(basename(path))
+  else if (Object.hasOwn(files, path.slice(3))) return source(path.slice(3))
   else throw new Error('Unmapped guide link ' + href)
   return root + target + (hash ? '#' + hash : '')
 }
 
 // Keep old bookmarks and verification links in published releases working.
 for (const key of ['downloads', 'performance', 'compatibility', 'roadmap', 'support']) {
-  const file = key === 'downloads' ? 'SECURITY.md#verify-a-release' : `docs/${key}.md`
+  const file = { downloads: 'SECURITY.md#verify-a-release', roadmap: 'CONTRIBUTING.md', support: 'docs/compatibility.md' }[key] ?? `docs/${key}.md`
   const url = 'https://github.com/Bochlab/waystone/blob/main/' + file
   mkdirSync(out + '/' + route(key), { recursive: true })
   writeFileSync(out + '/' + route(key) + 'index.html', `<!doctype html>
@@ -223,6 +258,9 @@ for (const key of ['downloads', 'performance', 'compatibility', 'roadmap', 'supp
 <meta http-equiv="refresh" content="0;url=${url}">
 <title>Waystone on GitHub</title><a href="${url}">Continue to GitHub</a></html>`)
 }
+
+const movedLinks = (key, root) => Object.fromEntries(Object.entries(moved[key] ?? {})
+  .map(([id, target]) => [id, /^(#|https:)/.test(target) ? target : root + target]))
 
 const current = 'aria-current="page"'
 function writePage(url, root, heading, description, body) {
@@ -254,8 +292,8 @@ for (const [index, [key, label]] of guides.entries()) {
   const root = key ? '../../' : '../'
   const url = route(key)
   const group = Object.keys(groups).find(name => groups[name].includes(guides[index]))
-  const source = pages[key] ?? guide(`../docs/${key}.md`)
-  const heading = source.match(/^# (.+)$/m)[1]
+  const text = pages[key] ?? guide(`../docs/${key}.md`)
+  const heading = text.match(/^# (.+)$/m)[1]
   const contents = []
   const markdown = new Marked({
     renderer: {
@@ -266,8 +304,10 @@ for (const [index, [key, label]] of guides.entries()) {
         contents.push(`<a href="#${id}" class="depth-${depth}">${escape(text)}</a>`)
         return `<h${depth} id="${id}"><a href="#${id}">${this.parser.parseInline(tokens)}</a></h${depth}>`
       },
+      // Let long names wrap between their words instead of anywhere.
+      codespan({ text }) { return `<code>${escape(text).replace(/(?<=\w)([_/])(?=\w|\{)/g, '$1<wbr>')}</code>` },
       code({ text, lang = 'text' }) {
-        return lang === 'mermaid' ? diagram(text, root) : code(text, lang)
+        return code(text, lang)
       },
       link({ href, tokens }) {
         const dest = link(href, root)
@@ -285,12 +325,11 @@ for (const [index, [key, label]] of guides.entries()) {
       },
     },
   })
-  const tokens = markdown.lexer(source)
+  const tokens = markdown.lexer(text)
   for (const token of tokens) {
     if (token.type === 'heading') {
       search.push({ page: label, heading: token.text, url: url + (token.depth === 1 ? '' : '#' + slug(token.text)), text: '' })
-    } else if (token.type !== 'space' && key !== 'examples') {
-      if (token.lang === 'mermaid') continue
+    } else if (token.type !== 'space') {
       search.at(-1).text += token.raw.replace(/!?\[([^\]]*)\]\([^)]+\)/g, '$1').replace(/[\s*`|]+/g, ' ').trim() + ' '
     }
   }
@@ -308,7 +347,7 @@ for (const [index, [key, label]] of guides.entries()) {
   </details>`
   const body = template('guide.html', {
     links, group, heading: escape(heading), banner: key ? '' : 'landscape',
-    content, pager, jump, contents: contents.join(''),
+    content, pager, jump, contents: contents.join(''), moved: escape(JSON.stringify(movedLinks(key, root))),
   })
   writePage(url, root, heading, heading + ' · ' + label + ' for Waystone, a self-hosted browser shortcut manager.', body)
 }
@@ -331,6 +370,9 @@ function samples(op, variable) {
   return request + (op.public ? code(op.response, 'text', '200 · Text', 'Copy result')
     : code(json(op.response), 'json', '200 · JSON', 'Copy result'))
 }
+
+const definitions = entries => '<dl>' + entries.map(([name, text]) =>
+  `<dt><code>${name}</code></dt><dd>${escape(text)}</dd>`).join('') + '</dl>'
 
 function parameters(op, variable) {
   let html = ''
@@ -358,7 +400,7 @@ for (const catalog of [rest, mcp]) {
       const variable = idVariable(group)
       const setup = tools ? '#optional-mcp-server' : ''
       const [details, more] = tools ? ['#tools', 'Read MCP results'] :
-        op.path === '/api/session' ? ['#browser-sessions', 'Browser sessions'] : ['#endpoints', 'HTTP errors and limits']
+        op.path === '/api/session' ? ['#browser-sessions', 'Browser sessions'] : ['#errors-and-limits', 'Errors and limits']
       const writes = tools ? /^(create|update|save|delete)_/.test(op.tool) : op.method !== 'GET' && op.path !== '/api/import/preview'
       const access = op.public ? 'No authentication required' :
         `<a href="${root}docs/api/${setup}">${tools ? 'Connect an MCP client' : 'Set up a token'}</a> · ${op.admin ? 'Administrator' : 'Any account'} · ${writes ? 'Read/write required' : 'Read-only allowed'}`
@@ -369,6 +411,7 @@ for (const catalog of [rest, mcp]) {
         heading: escape(op.title), endpoint, description: escape(op.description), access,
         parameters: parameters(op, variable), samples: samples(op, variable),
         resultLabel: tools ? 'Result' : op.response ? '200 OK' : '204 No Content', result: escape(op.result),
+        returns: op.returns ? definitions(Object.entries(op.returns)) : '',
         details, more,
       })
       writePage(url, root, op.title + ' · ' + section, op.description, body)
