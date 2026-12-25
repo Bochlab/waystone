@@ -4,4 +4,4 @@
 
 ## How did you verify it?
 
-<!-- Describe the expected result, checks run and any gaps. For UI changes, include screenshots with sample data in both themes. -->
+<!-- Describe the expected result, checks run and any gaps. Add a screenshot with sample data when it helps to judge the change. One theme is enough unless colors changed. -->

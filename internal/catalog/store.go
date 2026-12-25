@@ -32,6 +32,8 @@ func NewStore(db *Database) Store {
 
 // Only opaque refresh tokens live here. Evicting one costs a full dashboard
 // refresh. The redirect and authorization paths always read the database.
+// The tokens are held in memory, so each database needs exactly one Waystone
+// process. A second one would not notice changes made by the first.
 type revisions struct {
 	mu     sync.Mutex
 	tokens map[string]string

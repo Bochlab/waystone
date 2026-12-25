@@ -175,3 +175,20 @@ export const mcp = {
     { ...removeProvider, tool: 'delete_provider', fields: { id }, required: ['id'], args: { id: provider.id }, result: 'Confirms removal.', response: 'Deleted' },
   ],
 }
+
+export const idVariable = group => group === 'Providers' ? 'PROVIDER_ID' : 'SHORTCUT_ID'
+
+// The site shows these requests and e2e/reference.spec.ts runs them, so a published
+// example cannot drift from the server.
+export function curl(op, variable) {
+  const lines = ['curl -fsS ' + (op.query ? '-G ' : '') + '"$WAYSTONE_URL' + op.path.replace('{id}', '$' + variable) + '"']
+  if (!op.public) lines.push('-H "Authorization: Bearer $WAYSTONE_TOKEN"')
+  for (const [key, value] of Object.entries(op.query ?? {})) lines.push(`--data-urlencode '${key}=${value}'`)
+  if (op.method === 'DELETE' || op.method === 'PUT') lines.push('-X ' + op.method)
+  if (op.body) lines.push("--json '" + JSON.stringify(op.body, null, 2) + "'")
+  return lines.join(' \\\n  ')
+}
+
+export function toolCall(op) {
+  return { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: op.tool, arguments: op.args ?? {} } }
+}
