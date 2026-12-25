@@ -37,3 +37,5 @@ Build `web/dist` before Go tests. Rebuild the binary before Playwright. Commands
 - Access change: test as a user and as an administrator.
 - Database change: test SQLite and disposable PostgreSQL.
 - Layout or color change: look at both themes, narrow and wide.
+- Anything people see or type: update the guides in the same pull request.
+- Release: do every step of the [release checks](CONTRIBUTING.md#release-checks), before and after publishing. A green workflow is not enough. Say what you skipped.

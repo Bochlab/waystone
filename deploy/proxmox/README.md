@@ -12,7 +12,9 @@ The [launcher](../proxmox.sh) sets the scripts directory and pins the tested eng
 
 ## Maintenance
 
-Test changes on a disposable Proxmox VE host. Walk through Default Install and Advanced Install, check the resulting resources and tags, finish setup and open a shortcut. Run `update` in the guest. Check that the configuration, shortcut and counter survive a restart.
+Test changes with the [Proxmox check](../../CONTRIBUTING.md#proxmox-check). It covers Default Install. If you change the container options, also walk through Advanced Install on a disposable Proxmox VE host.
+
+The `update` command always runs the scripts from the version that created the container. Older containers therefore install new releases with old scripts, so keep the release archive working with them.
 
 ## Upstream submission
 

@@ -28,9 +28,9 @@ docker compose up -d --wait
 **Docker.** Remove the container and create it again. Your data stays in the `waystone-data` volume. If you added your own options to `docker run`, add them again.
 
 ```sh
-docker pull ghcr.io/bochlab/waystone:0.12.0
+docker pull ghcr.io/bochlab/waystone:0.12.1
 docker rm -f waystone
-docker run -d --name waystone --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.12.0
+docker run -d --name waystone --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.12.1
 ```
 
 **Never run `docker compose down -v`.** It deletes your data.
@@ -106,7 +106,7 @@ With Compose these go in `.env`. On Proxmox and Debian they go in `/etc/waystone
 
 ### Sign-in limits behind a proxy
 
-Waystone slows down repeated wrong passwords from the same address. Behind a reverse proxy, everyone seems to come from the proxy and shares one limit. To fix that, set `WAYSTONE_TRUSTED_PROXIES` to the proxy’s own address, such as `172.18.0.5/32`. Use this only if the proxy adds the visitor’s address to `X-Forwarded-For`. List only your proxy, or visitors can get around the limit.
+Waystone slows down repeated wrong passwords from the same address and for the same username. A browser where you signed in with your password before keeps its own attempts, so other people’s mistakes do not lock you out there. Behind a reverse proxy, everyone seems to come from the proxy and shares one limit. To fix that, set `WAYSTONE_TRUSTED_PROXIES` to the proxy’s own address, such as `172.18.0.5/32`. Use this only if the proxy adds the visitor’s address to `X-Forwarded-For`. List only your proxy, or visitors can get around the limit.
 
 ## PostgreSQL
 

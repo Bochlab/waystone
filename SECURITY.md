@@ -12,7 +12,7 @@ Only the latest release gets fixes. See [Compatibility](docs/compatibility.md).
 
 ## Verify a release
 
-Every download and image carries a signed record of the [workflow](.github/workflows/release.yml) and tag that built it. To check it, install the [GitHub CLI](https://cli.github.com/), sign in with `gh auth login` and set `TAG` to the release, such as `TAG=v0.12.0`. The first command also works for the chart, `compose.yaml` and `checksums.txt`.
+Every download and image carries a signed record of the [workflow](.github/workflows/release.yml) and tag that built it. To check it, install the [GitHub CLI](https://cli.github.com/) 2.49 or newer, sign in with `gh auth login` and set `TAG` to the release, such as `TAG=v0.12.1`. The first command also works for the chart, `compose.yaml` and `checksums.txt`.
 
 ```sh
 gh attestation verify waystone_linux_amd64.tar.gz \

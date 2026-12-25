@@ -13,7 +13,30 @@ setting_up_container
 network_check
 update_os
 
-fetch_and_deploy_gh_release "waystone" "bochlab/waystone" "prebuild" "latest" "/opt/waystone" "waystone_linux_$(arch_resolve).tar.gz"
+# The engine's download helper does not check files, so compare the release with
+# its checksums.txt here. Nothing is replaced if they differ.
+function fetch_waystone() {
+  local url=https://github.com/Bochlab/waystone/releases tag tmp
+  local archive="waystone_linux_$(arch_resolve).tar.gz"
+  tag=$(curl --proto '=https' -fsSIL --retry 3 -o /dev/null -w '%{url_effective}' "$url/latest")
+  tag=${tag##*/}
+  tmp=$(mktemp -d)
+  msg_info "Downloading Waystone $tag"
+  curl --proto '=https' -fsSL --retry 3 -o "$tmp/$archive" "$url/download/$tag/$archive"
+  curl --proto '=https' -fsSL --retry 3 -o "$tmp/checksums.txt" "$url/download/$tag/checksums.txt"
+  if ! (cd "$tmp" && awk -v file="$archive" '$2 == file' checksums.txt | sha256sum --check --strict --status -); then
+    rm -rf "$tmp"
+    msg_error "The download does not match its checksum. Nothing was changed. Try again later."
+    exit 1
+  fi
+  rm -rf /opt/waystone
+  mkdir -p /opt/waystone
+  tar --no-same-owner -xzf "$tmp/$archive" -C /opt/waystone
+  rm -rf "$tmp"
+  echo "${tag#v}" >"$HOME/.waystone" # The engine compares this with the latest release.
+  msg_ok "Downloaded Waystone $tag"
+}
+fetch_waystone
 
 msg_info "Configuring Waystone"
 $STD systemd-sysusers --inline 'u! waystone - "Waystone" /var/lib/waystone /usr/sbin/nologin'
@@ -29,7 +52,7 @@ chmod 0600 /etc/waystone/waystone.env
 msg_ok "Configured Waystone"
 
 msg_info "Starting Waystone"
-install -m 0644 /opt/waystone/deploy/systemd/waystone.service /etc/systemd/system/waystone.service
+bash /opt/waystone/deploy/systemd/install-service.sh
 systemctl enable -q --now waystone
 msg_ok "Started Waystone"
 
