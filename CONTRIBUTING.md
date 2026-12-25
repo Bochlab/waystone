@@ -130,14 +130,14 @@ With the frontend built, Helm and GoReleaser installed, `goreleaser release --sn
 
 ### Proxmox check
 
-This script installs Proxmox VE in a throwaway virtual machine. It runs the helper there, opens a shortcut, makes a backup, runs `update` and restarts the container.
+This script connects to your Proxmox VE server with SSH and creates a temporary container with the helper. It opens a shortcut, makes a backup, runs `update`, restarts the container and then destroys it. It takes a few minutes and leaves your other containers alone.
 
 ```sh
-scripts/test-proxmox.sh        # the published version, with the command from the website
-scripts/test-proxmox.sh local  # this checkout, also with a damaged download. Build ./waystone first.
+scripts/test-proxmox.sh root@pve.example.com        # the published version, with the command from the website
+scripts/test-proxmox.sh root@pve.example.com local  # this checkout, also with a damaged download. Build ./waystone first.
 ```
 
-It needs an amd64 Linux machine with KVM, `qemu-system-x86`, `qemu-utils` and `cloud-image-utils`, 6 GB of free memory and about 10 minutes. It uses the default installation, so check the menus against the [guide](docs/proxmox.md) by hand if they changed.
+It uses the default installation without menus. Compare the menus with the [guide](docs/proxmox.md) by hand if they changed.
 
 ### Address-bar script
 
