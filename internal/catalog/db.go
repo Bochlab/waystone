@@ -139,6 +139,12 @@ func open(ctx context.Context, dir, dsn string, existing bool) (*Database, error
 			if err = os.MkdirAll(path, 0700); err != nil {
 				return nil, err
 			}
+			// SQLite would create it readable by everyone. Its -wal and -shm files copy this mode.
+			file, err := os.OpenFile(filepath.Join(path, "waystone.db"), os.O_RDWR|os.O_CREATE, 0600)
+			if err != nil {
+				return nil, err
+			}
+			file.Close()
 		}
 		dsn = sqliteURL(filepath.Join(path, "waystone.db")) + "?_busy_timeout=5000&_foreign_keys=1"
 		if existing {
