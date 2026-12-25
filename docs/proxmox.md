@@ -5,7 +5,7 @@
 In Proxmox, open **Node → Shell** and run this as root. It creates a new Debian container with Waystone in it.
 
 ```sh
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.12.1/deploy/proxmox.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.13.0/deploy/proxmox.sh)"
 ```
 
 The command uses the Community Scripts wizard with scripts from Bochlab, so it shows an **Unofficial Source** notice. Check that it names `Bochlab/waystone`, then choose **Continue**. You can read the [launcher](../deploy/proxmox.sh) and the [scripts](../deploy/proxmox/) first.
@@ -52,7 +52,7 @@ set -e
 apt-get update
 apt-get install -y ca-certificates curl
 cd "$(mktemp -d)"
-base=https://github.com/Bochlab/waystone/releases/download/v0.12.1
+base=https://github.com/Bochlab/waystone/releases/download/v0.13.0
 archive=waystone_linux_amd64.tar.gz
 curl -fSLO "$base/$archive"
 curl -fSLO "$base/checksums.txt"

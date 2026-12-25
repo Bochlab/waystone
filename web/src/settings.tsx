@@ -264,7 +264,7 @@ export function Authentication({ session, onSession }: { session: Session, onSes
     {!session.open && <UserList current={session.user!} />}
     <section className="panel stack">
       <h2><KeyRound />OpenID Connect</h2>
-      <p>{session.oidc ? 'Single sign-on is enabled. New users receive a standard account.' :
+      <p>{session.oidc ? 'Single sign-on is enabled. New people are regular users, unless they are in your administrator group.' :
         'Single sign-on is disabled. Configure your identity provider using the server environment variables.'}</p>
       <CopyField label="Redirect URI" value={callback} />
       <OIDCExample callback={callback} />

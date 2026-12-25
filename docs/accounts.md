@@ -47,7 +47,7 @@ Open **Authentication** and choose **Add user**. Give the person their password.
 - **Regular users** see shared shortcuts and create their own personal ones.
 - **Administrators** also manage shared shortcuts, providers and accounts. They cannot see other people’s personal shortcuts.
 
-To let people use the accounts they already have, set up [single sign-on](sso.md).
+To let people use the accounts they already have, set up [single sign-on](sso.md). A [group at your provider](sso.md#choose-who-is-an-administrator) can decide who is an administrator.
 
 ## Use shared shortcuts without signing in
 

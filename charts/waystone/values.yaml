@@ -29,6 +29,7 @@ oidc:
   clientID: ""
   existingSecret: ""
   key: WAYSTONE_OIDC_CLIENT_SECRET
+  adminGroup: "" # Members of this group become administrators when they sign in
 
 service:
   type: ClusterIP

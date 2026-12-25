@@ -60,6 +60,14 @@ func TestOIDC(t *testing.T) {
 			claims["azp"] = "another-client"
 		case "expired":
 			claims["exp"] = time.Now().Add(-time.Minute).Unix()
+		case "promoted", "kept":
+			claims["groups"] = []string{"people", "waystone admins"}
+		case "one-group":
+			claims["groups"] = "waystone admins"
+		case "similar":
+			claims["groups"] = []string{"Waystone Admins", "waystone admins 2"}
+		case "odd":
+			claims["groups"] = map[string]any{"waystone admins": true}
 		case "rename":
 			claims["preferred_username"] = "new-name"
 		}
@@ -147,6 +155,30 @@ func TestOIDC(t *testing.T) {
 	if u := b.session().User; u.ID != user.ID || u.Username != "new-name" {
 		t.Fatal("OIDC subject changed on rename")
 	}
+	check(start("/", "promoted"), "/")
+	if b.session().User.Admin {
+		t.Fatal("a group gave administrator access without the setting")
+	}
+	b.service.oidc.admins = "waystone admins"
+	b.call("GET", "/api/users", "", 403)
+	for _, step := range []struct {
+		code  string
+		admin bool
+	}{{"promoted", true}, {"kept", true}, {"similar", false}, {"one-group", true}, {"odd", false}, {"promoted", true}} {
+		check(start("/", step.code), "/")
+		if u := b.session().User; u == nil || u.ID != user.ID || u.Admin != step.admin || u.Local || u.Owner {
+			t.Fatalf("%s: unexpected account %+v", step.code, u)
+		}
+	}
+	b.call("GET", "/api/users", "", 200)
+	b.call("DELETE", "/api/users/"+owner.session().User.ID, "", 404)
+	if _, err := New(t.Context(), db, db, "https://go.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if u := b.session().User; u == nil || u.Admin || !owner.session().User.Admin {
+		t.Fatal("removing the setting should end only the role that single sign-on gave")
+	}
+	b.service.oidc.admins = ""
 	token := decode[map[string]string](t, b.call("POST", "/api/tokens", `{"name":"SSO"}`, 201))["token"]
 	pathToUser := "/api/users/" + user.ID + "/suspension"
 	owner.call("PUT", pathToUser, `{"suspended":true}`, 204)

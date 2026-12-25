@@ -29,7 +29,7 @@ Waystone uses the site search that is built into Chrome, Edge, Firefox and Brave
 ### Docker
 
 ```sh
-docker run -d --name waystone --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.12.1
+docker run -d --name waystone --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.13.0
 ```
 
 Open **[localhost:8080](http://localhost:8080)** on the same computer. Only that computer can open it for now. To use Waystone from others too, [set up network access](docs/deployment.md#use-it-from-other-computers).
@@ -39,7 +39,7 @@ Open **[localhost:8080](http://localhost:8080)** on the same computer. Only that
 Run this as root in **Node → Shell**. You can [read about the helper](docs/proxmox.md#quick-install) first.
 
 ```sh
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.12.1/deploy/proxmox.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bochlab/waystone/v0.13.0/deploy/proxmox.sh)"
 ```
 
 Choose **Default Install**. At the end you get the address and a command that shows your setup key.

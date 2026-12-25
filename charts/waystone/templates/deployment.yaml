@@ -105,6 +105,10 @@ spec:
                 secretKeyRef:
                   name: {{ required "Set oidc.existingSecret" .Values.oidc.existingSecret | quote }}
                   key: {{ .Values.oidc.key | quote }}
+            {{- with .Values.oidc.adminGroup }}
+            - name: WAYSTONE_OIDC_ADMIN_GROUP
+              value: {{ . | quote }}
+            {{- end }}
             {{- end }}
           {{- if not .Values.postgres.existingSecret }}
           volumeMounts:
