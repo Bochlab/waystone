@@ -16,8 +16,8 @@ update_os
 # The engine's download helper does not check files, so compare the release with
 # its checksums.txt here. Nothing is replaced if they differ.
 function fetch_waystone() {
-  local url=https://github.com/Bochlab/waystone/releases tag tmp
-  local archive="waystone_linux_$(arch_resolve).tar.gz"
+  local url=https://github.com/Bochlab/waystone/releases tag tmp archive
+  archive="waystone_linux_$(arch_resolve).tar.gz"
   tag=$(curl --proto '=https' -fsSIL --retry 3 -o /dev/null -w '%{url_effective}' "$url/latest")
   tag=${tag##*/}
   tmp=$(mktemp -d)
