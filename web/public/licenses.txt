@@ -363,9 +363,9 @@ individual brand guidelines. Use each mark only for its intended service.
 Dashboard Icons (https://dashboardicons.com/), Homarr Labs and contributors
 https://github.com/homarr-labs/dashboard-icons/tree/a3b1928ca23eb004d33577c7473474aeb0d58bef/svg
 
-All web/src/icons SVGs except the nine Simple Icons, Community Scripts, Octelium
-and two additional marks listed below come from this snapshot. Filenames match
-except synology.svg (synology-dsm.svg), go-packages.svg (go.svg), wiki-js.svg
+All web/src/icons SVGs except the nine Simple Icons, Community Scripts, Octelium,
+RustFS and two additional marks listed below come from this snapshot. Filenames
+match except synology.svg (synology-dsm.svg), go-packages.svg (go.svg), wiki-js.svg
 (wikijs.svg), karakeep.svg (karakeep-dark.svg) and karakeep-light.svg
 (karakeep.svg). Includes light
 variants for dark backgrounds. Optimized for Waystone using SVGO, with static
@@ -379,8 +379,10 @@ https://www.debian.org/logos/
 
 selfh.st icons (https://selfh.st/icons/), selfh.st, CC BY 4.0
 https://github.com/selfhst/icons/blob/913c84ccbdd893d25c39c4c43eeb6a21d7f71a26/svg/octelium.svg
+https://github.com/selfhst/icons/blob/26838a2680bca61c90ee274ec399115c1bb33edb/svg/rustfs.svg
 https://creativecommons.org/licenses/by/4.0/
-octelium.svg, optimized with SVGO and without its data attribute.
+octelium.svg and rustfs.svg, optimized with SVGO. octelium.svg without its data
+attribute.
 
 Simple Icons (https://simpleicons.org/), contributors, CC0 1.0
 https://github.com/simple-icons/simple-icons/tree/781ea2f03e98ed37c848e83d76b443eaa0165213/icons
