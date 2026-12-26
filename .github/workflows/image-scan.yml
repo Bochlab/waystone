@@ -66,7 +66,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title='The released image has known flaws'
-          issue=$(gh issue list --state open --author app/github-actions --limit 100 --json number,title \
+          issue=$(gh issue list --state open --author 'github-actions[bot]' --limit 100 --json number,title \
             --jq "map(select(.title == \"$title\"))[0].number // empty")
           # The same rule as before a release: serious and with a fix.
           jq -rs '[.[].Results[]?.Vulnerabilities[]?
