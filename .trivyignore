@@ -1,0 +1,6 @@
+# Flaws that Trivy finds but that cannot hurt Waystone, or that we accept for now.
+# Give each one a reason and an end date. After that date Trivy reports it again.
+#
+# Example:
+#   # Only affects servers that use X. Waystone does not.
+#   CVE-2099-0001 exp:2099-01-31

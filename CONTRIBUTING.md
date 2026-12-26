@@ -93,7 +93,7 @@ Start a branch from the latest `main` and open a pull request against `main`. Ke
 2. If lookups, sign-in or browser setup changed, run the [address-bar script](#address-bar-script) in Chrome, Edge, Firefox and Brave. Pass or fail is enough.
 3. Compare the guides with everything that changed: `git diff $(git describe --tags --abbrev=0 --match 'v*')`. Check each new or changed command, setting, message and screen against the README, the guides, the [API reference](site/reference.mjs) and the screenshots. Run the changed commands. Fix stale text in the release, not later.
 4. If packaging, installers or `deploy/` changed, run the [Release workflow](.github/workflows/release.yml) by hand once. It tests the archives on all six platforms without publishing. Also run the [Proxmox check](#proxmox-check).
-5. Merge, then push an annotated tag. CI tests the upgrade, the restore and all six platforms before it publishes.
+5. Merge, then push an annotated tag. CI tests the upgrade, the restore and all six platforms and [scans the image](#security-checks) before it publishes.
 6. Check what people get, not only the workflows:
    - **Release page:** the notes read well and `sha256sum --check checksums.txt` passes on the downloads.
    - **Image:** it starts, and `waystone version` and `waystone backup -` work in it.
@@ -121,6 +121,28 @@ go test ./internal/catalog -run '^$' -bench '^BenchmarkTransfer$' -benchtime=1x
 - Keep `modernc.org/libc` at the [exact version the SQLite driver requires](https://pkg.go.dev/modernc.org/sqlite#hdr-Fragile_modernc_org_libc_dependency).
 - Match the Go version in `go.mod` and the Docker builder. Use the same supported Node.js LTS in Docker and CI.
 - Pin actions to a commit and images to an index digest.
+- Dependabot does not update the versions of `govulncheck`, Trivy, Helm and GoReleaser in the workflows. Change them by hand, and Trivy in both `release.yml` and `image-scan.yml`. Trivy was [tampered with in March 2026](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23), so wait a week or two before you take a new version of it or its action.
+
+### Security checks
+
+| Check | When | Turns red for |
+| --- | --- | --- |
+| `security` in CI | Every pull request, `main` and releases | A known flaw that our Go code calls, or one in an npm package under `dependencies` in `web`. Build tools do not count. |
+| `scan` in Release | Before publishing | A high or critical flaw with a fix in the AMD64 or ARM64 image |
+| [Image scan](.github/workflows/image-scan.yml) | Mondays and by hand | Only a broken scan. Flaws go to the Security tab. High or critical ones with a fix also go to one issue, which closes when a later scan is clean. |
+
+A red check usually means that someone published a flaw, not that your change is wrong. Fix it in a separate pull request.
+
+1. Read the name of the package and the version that fixes it in the log or the issue.
+2. Update it:
+   - **Go package:** `go get <package>@<version> && go mod tidy`
+   - **Go itself (`stdlib`):** the version in `go.mod` and the builder in the `Dockerfile`
+   - **npm package:** `npm audit fix --package-lock-only --prefix web`
+3. If the release stopped, nothing was published. Merge the fix and tag the new commit. If the issue is open, publish a release with the fix, then run Image scan by hand to close it.
+
+If Trivy reports something that cannot hurt Waystone, add it to [.trivyignore](.trivyignore) with a reason and an end date. `govulncheck` and `npm audit` have no such list. If they report a flaw without a fix, stop using that function or package.
+
+To check before you push, build the web interface and run `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` and `npm audit --prefix web --omit=dev`.
 
 ### Rehearse a release locally
 
