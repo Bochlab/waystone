@@ -10,6 +10,16 @@ Include the Waystone version, installation method, affected feature and the impa
 
 Only the latest release gets fixes. See [Compatibility](docs/compatibility.md).
 
+## Known flaws in parts we use
+
+Waystone contains open-source packages. We look for published flaws in them automatically:
+
+- **Every change:** [CI](.github/workflows/ci.yml) fails if our Go code calls a function with a known flaw, or if an npm package in the web interface has one.
+- **Every release:** the [workflow](.github/workflows/release.yml) scans the image for AMD64 and ARM64. It publishes nothing if it finds a high or critical flaw that has a fix.
+- **Every week:** [a scan](.github/workflows/image-scan.yml) checks the newest released image again, because flaws are also found in old versions. It opens an issue if you should expect a new release.
+
+A scanner only knows published flaws and cannot tell whether one can hurt Waystone. Flaws we accept for a while are in [.trivyignore](.trivyignore) with a reason and an end date.
+
 ## Verify a release
 
 Every download and image carries a signed record of the [workflow](.github/workflows/release.yml) and tag that built it. To check it, install the [GitHub CLI](https://cli.github.com/) 2.49 or newer, sign in with `gh auth login` and set `TAG` to the release, such as `TAG=v0.13.0`. The first command also works for the chart, `compose.yaml` and `checksums.txt`.

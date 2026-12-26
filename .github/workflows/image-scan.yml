@@ -1,0 +1,91 @@
+name: Image scan
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: image-scan
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+      - name: Scan the newest released image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          mkdir reports
+          for arch in amd64 arm64; do
+            trivy image --scanners vuln --platform "linux/$arch" --format json \
+              --output "reports/$arch.json" "ghcr.io/bochlab/waystone:${tag#v}"
+            trivy convert --format sarif --output "reports/$arch.sarif" "reports/$arch.json"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports
+          path: reports/
+          retention-days: 7
+
+  # Trivy never runs in the job that may write to the repository.
+  report:
+    needs: scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      security-events: write
+      issues: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: reports
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: amd64.sarif
+          category: image-amd64
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: arm64.sarif
+          category: image-arm64
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='The released image has known flaws'
+          issue=$(gh issue list --state open --author app/github-actions --limit 100 --json number,title \
+            --jq "map(select(.title == \"$title\"))[0].number // empty")
+          # The same rule as before a release: serious and with a fix.
+          jq -rs '[.[].Results[]?.Vulnerabilities[]?
+            | select((.FixedVersion // "") != "" and (.Severity == "HIGH" or .Severity == "CRITICAL"))
+            | "| [\(.VulnerabilityID)](\(.PrimaryURL)) | \(.Severity) | \(.PkgName) \(.InstalledVersion) | \(.FixedVersion) |"]
+            | unique[]' amd64.json arm64.json > found.md
+          if [[ -s found.md ]]; then
+            {
+              printf '**%s** contains parts with known flaws that already have a fix.\n\n' "$(jq -r .ArtifactName amd64.json)"
+              printf '| Flaw | Severity | Part | Fixed in |\n| --- | --- | --- | --- |\n'
+              cat found.md
+              printf '\n[What to do](https://github.com/%s/blob/main/CONTRIBUTING.md#security-checks). ' "$GH_REPO"
+              printf 'The [weekly scan](%s) updates this issue and closes it when the newest release is clean.\n' "$RUN_URL"
+            } > body.md
+            if [[ -n $issue ]]; then
+              gh issue edit "$issue" --body-file body.md
+            else
+              gh issue create --title "$title" --body-file body.md
+            fi
+          elif [[ -n $issue ]]; then
+            gh issue close "$issue" --comment "The [newest scan]($RUN_URL) found no serious flaw with a fix."
+          fi

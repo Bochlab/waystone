@@ -11,6 +11,23 @@ jobs:
   check:
     uses: ./.github/workflows/ci.yml
 
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+      - name: Stop for serious flaws that have a fix
+        run: |
+          for arch in amd64 arm64; do
+            docker build --platform "linux/$arch" -t "waystone:$arch" .
+            trivy image --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 "waystone:$arch"
+          done
+
   package:
     needs: check
     runs-on: ubuntu-latest
@@ -105,7 +122,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push'
-    needs: smoke
+    needs: [smoke, scan]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
