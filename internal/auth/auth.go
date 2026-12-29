@@ -196,7 +196,10 @@ func digest(value string) string {
 	return hex.EncodeToString(h[:])
 }
 
-const userFields = `u.id, u.username, u.admin, u.password_hash IS NOT NULL, u.id = (SELECT owner FROM auth_settings WHERE id = 1)`
+// $1 is the current time. Only a new group check can renew SSO administrator
+// rights, even when the caller uses a long-lived API token.
+const effectiveAdmin = `(u.admin AND (u.issuer IS NULL OR u.oidc_admin_until > $1))`
+const userFields = `u.id, u.username, ` + effectiveAdmin + `, u.password_hash IS NOT NULL, u.id = (SELECT owner FROM auth_settings WHERE id = 1)`
 
 // Bearer never falls back to cookies or an open installation's default owner.
 func (s *Service) Bearer(r *http.Request) (*User, error) {
@@ -207,7 +210,7 @@ func (s *Service) Bearer(r *http.Request) (*User, error) {
 	var u User
 	err := s.read.QueryRowContext(r.Context(), `SELECT `+userFields+`, t.read_only
 		FROM users u JOIN api_tokens t ON t.user_id = u.id
-		WHERE t.digest = $1 AND NOT u.suspended AND (u.issuer IS NULL OR u.issuer = $2)`, digest(parts[1]), s.oidc.issuer).
+		WHERE t.digest = $2 AND NOT u.suspended AND (u.issuer IS NULL OR u.issuer = $3)`, time.Now().Unix(), digest(parts[1]), s.oidc.issuer).
 		Scan(&u.ID, &u.Username, &u.Admin, &u.Local, &u.Owner, &u.TokenReadOnly)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUnauthorized
@@ -229,14 +232,14 @@ func (s *Service) Session(r *http.Request) (Session, error) {
 	now := time.Now()
 	// Read settings and the current identity together on every request, including redirects.
 	err := s.read.QueryRowContext(r.Context(), `SELECT a.anonymous, owner.password_hash IS NULL,
-		COALESCE(u.id,''), COALESCE(u.username,''), COALESCE(u.admin,FALSE),
+		COALESCE(u.id,''), COALESCE(u.username,''), COALESCE(`+effectiveAdmin+`,FALSE),
 		u.password_hash IS NOT NULL, COALESCE(u.id=a.owner,FALSE),
 		COALESCE(s.expires,0), COALESCE(s.ends,0)
 		FROM auth_settings a JOIN users owner ON a.owner=owner.id
-		LEFT JOIN sessions s ON s.digest=$1
-		LEFT JOIN users u ON u.id=CASE WHEN owner.password_hash IS NULL THEN a.owner WHEN s.expires>$2 THEN s.user_id END
+		LEFT JOIN sessions s ON s.digest=$2
+		LEFT JOIN users u ON u.id=CASE WHEN owner.password_hash IS NULL THEN a.owner WHEN s.expires>$1 THEN s.user_id END
 			AND NOT u.suspended AND (u.issuer IS NULL OR u.issuer=$3)
-		WHERE a.id=1`, token, now.Unix(), s.oidc.issuer).
+		WHERE a.id=1`, now.Unix(), token, s.oidc.issuer).
 		Scan(&session.Anonymous, &session.Open, &user.ID, &user.Username, &user.Admin, &user.Local, &user.Owner, &expires, &ends)
 	if errors.Is(err, sql.ErrNoRows) {
 		session.SetupRequired = true

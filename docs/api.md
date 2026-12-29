@@ -10,7 +10,7 @@ Use the [REST API](https://waystone.bochlab.dev/api/) from scripts or connect an
 
 ![Creating a token with a name and read-only or read/write access](assets/token.webp)
 
-A token can do what your account can do, so use a regular account if you only need personal shortcuts. Treat a token like a password and send it only over HTTPS. It works until you revoke it.
+A token can do what your account can do, so use a regular account if you only need personal shortcuts. Treat a token like a password and send it only over HTTPS. It works until you revoke it or the account is suspended or deleted. For [SSO administrators](sso.md#choose-who-is-an-administrator), sign in at least every 30 days to keep administrator access through REST and MCP. Token use alone cannot renew the role.
 
 ## REST quick start
 

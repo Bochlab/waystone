@@ -85,7 +85,11 @@ People in one group at your provider can be [administrators](accounts.md#add-peo
 2. Your provider must send the group names in the `groups` claim of the ID token. Authentik does. In Keycloak, open the client’s dedicated scope, choose **Add mapper → By configuration → Group Membership**, enter `groups` as **Token Claim Name** and turn **Full group path** off.
 3. Restart Waystone, sign out and sign in again.
 
-**Anyone who can change this group decides who controls Waystone.** Waystone looks at the group each time someone signs in. If you take a person out, they stay an administrator until their next sign-in, which can take up to 30 days. To block someone right away, [suspend](accounts.md#block-or-remove-someone) them.
+**Anyone who can change this group decides who controls Waystone.** Waystone checks membership at each sign-in. After you remove someone from the group, administrator access ends at their next sign-in or 30 days after the last confirmation, whichever comes first. This includes REST and MCP. Their tokens keep regular user access. Signing out alone does not revoke tokens.
+
+**To block someone immediately**, [suspend their account](accounts.md#block-or-remove-someone) in Waystone and remove their access at the provider. In v0.13.0, tokens can keep administrator rights indefinitely without another sign-in.
+
+When upgrading from v0.13.0, Waystone uses the latest recorded session end for existing SSO administrators. If no session remains, sign in again to confirm your group before using administrator features.
 
 ## If something goes wrong
 

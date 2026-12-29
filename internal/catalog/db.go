@@ -72,6 +72,7 @@ var migrations = [][]string{
 	},
 	auth.TokenAccessMigration,
 	auth.SessionMigration,
+	auth.OIDCAdminMigration,
 }
 
 // Keep readers available for sessions and redirects even when all writers
