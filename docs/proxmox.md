@@ -43,6 +43,8 @@ Choose **YES (Silent Mode)**. If a download is damaged, the update stops and you
 waystone-update
 ```
 
+The Debian updater checks the checksum. If you have signed in to github.com with the GitHub CLI, it also checks the release tag and workflow. Use GitHub CLI 2.68.0 or newer. If verification fails, the updater stops before replacing Waystone.
+
 ## Install on Debian
 
 Use this for a Debian 13 machine or container that you already have. Run it there as root. For a 64-bit ARM machine, change `amd64` to `arm64`.
