@@ -176,6 +176,58 @@ func transferParts(t testing.TB, e Export, format string) []string {
 	return parts
 }
 
+func TestExportOmitsActivity(t *testing.T) {
+	s := testStore(t, false)
+	ctx := t.Context()
+	for _, key := range []string{"shared", "mine"} {
+		_, err := s.SaveShortcut(ctx, admin, "", Shortcut{Provider: "go", Keyword: key, Name: key,
+			URL: "https://example.org/", Personal: key == "mine", Favorite: true})
+		check(t, err)
+		_, err = s.Resolve(ctx, admin, "go", key, true)
+		check(t, err)
+	}
+	s.WaitForVisits()
+	for _, format := range []string{"json", "yaml"} {
+		for _, version := range []int{1, 2} {
+			for _, personal := range []bool{false, true} {
+				for _, parts := range []bool{false, true} {
+					opts := ExportOptions{Format: format, Version: version, PersonalOnly: personal, Parts: parts}
+					var file bytes.Buffer
+					check(t, s.WriteExport(ctx, admin, opts, func(raw []byte) error {
+						if parts {
+							var part string
+							check(t, json.Unmarshal(raw, &part))
+							file.WriteString(part)
+						} else {
+							file.Write(raw)
+						}
+						return nil
+					}))
+					got, err := readImport(admin, file.String())
+					check(t, err)
+					if personal {
+						if len(got.Providers) != 0 || len(got.Shortcuts) != 1 || !got.Shortcuts[0].Personal {
+							t.Fatalf("wrong personal scope: %+v", opts)
+						}
+					} else if len(got.Providers) != 1 || got.Providers[0].Uses != 0 || len(got.Shortcuts) != 2 {
+						t.Fatalf("unexpected provider counts or scope: %+v", opts)
+					}
+					for _, item := range got.Shortcuts {
+						if item.Uses != 0 || !item.Favorite {
+							t.Fatalf("exported activity or lost favorite: %+v", opts)
+						}
+					}
+				}
+			}
+		}
+	}
+	usage, err := s.Usage(ctx, admin)
+	check(t, err)
+	if usage.Providers["go"] != 1 || len(usage.Shortcuts) != 2 {
+		t.Fatal("export changed stored counts")
+	}
+}
+
 func TestStreamingExport(t *testing.T) {
 	s := testStore(t, false)
 	ctx := t.Context()

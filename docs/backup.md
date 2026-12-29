@@ -186,6 +186,8 @@ An export moves shortcuts between installations as a JSON or YAML file. It is no
 2. On the new server, choose the file and select **Preview file**. The preview changes nothing.
 3. Select **Confirm import**. Import numbered files in order.
 
+For compatibility, the `uses` fields in new files are always zero. Older exports can contain real visit counts. Import ignores them.
+
 An administrator exports providers, shared shortcuts and their own personal ones. Everyone else exports only their own. If anything in a file conflicts with an existing shortcut, Waystone imports nothing from that file.
 
 You can also write a file by hand.

@@ -57,7 +57,8 @@ func (s Store) export(ctx context.Context, account string, includeShared bool, f
 	defer tx.Rollback()
 	if includeShared {
 		err = eachProvider(ctx, tx, func(p Provider) error {
-			p.ID, p.EditVersion = "", nil
+			// Keep the existing file shape without exporting activity.
+			p.ID, p.EditVersion, p.Uses = "", nil, 0
 			if files.version == 1 {
 				p.Icon = nil
 			}
@@ -78,7 +79,7 @@ func (s Store) export(ctx context.Context, account string, includeShared bool, f
 		if err != nil {
 			return err
 		}
-		item.ID, item.EditVersion = "", nil
+		item.ID, item.EditVersion, item.Uses = "", nil, 0
 		if files.version == 1 {
 			item.Icon = nil
 		}

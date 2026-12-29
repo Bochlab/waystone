@@ -85,7 +85,7 @@ const download = {
   method: 'GET', query: { version: 2 },
   fields: { version: ['integer', 'Use 2 to keep icon choices. Defaults to version 1.'], format: ['string', 'json (default) or yaml.'],
     parts: ['boolean', 'Use true for a large directory. You get a JSON list. Save each string in it as its own file.'] },
-  result: 'One file, or a list of files with parts=true. An export contains your private addresses.', response: transfer,
+  result: 'One file, or a list of files with parts=true. Exports contain your private addresses. Visit counts (uses) are always zero.', response: transfer,
 }
 const file = {
   fields: { data: ['string', 'The whole JSON or YAML file as text, up to 10,000 entries. The request must fit in 1 MiB.'] },
