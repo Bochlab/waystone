@@ -148,6 +148,6 @@ func TestBackupToStandardOutput(t *testing.T) {
 	t.Run("terminal", func(t *testing.T) {
 		cmd, messages := command("-", "")
 		cmd.Stdout = open(t, "/dev/ptmx")
-		refused(t, cmd.Run(), messages, "> waystone-backup.db")
+		refused(t, cmd.Run(), messages, "waystone backup FILE")
 	})
 }

@@ -24,6 +24,15 @@ import (
 	"golang.org/x/oauth2"
 )
 
+// Older installations only recorded sign-in deadlines on sessions. Preserve
+// the latest one without granting a fresh month to a dormant account.
+var OIDCAdminMigration = []string{
+	`ALTER TABLE users ADD COLUMN oidc_admin_until BIGINT NOT NULL DEFAULT 0`,
+	`UPDATE users SET oidc_admin_until=COALESCE(
+		(SELECT MAX(ends) FROM sessions WHERE user_id=users.id), 0)
+		WHERE issuer IS NOT NULL AND admin`,
+}
+
 type oidcConfig struct {
 	issuer   string
 	admins   string // members of this group are administrators
@@ -252,6 +261,10 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	freshID := rand.Text()
 	var id string
 	admin := s.oidc.admins != "" && slices.Contains(claims.Groups, s.oidc.admins)
+	var until int64
+	if admin {
+		until = time.Now().Add(maxLifetime).Unix()
+	}
 	// The provider decides at every sign-in, so leaving the group also takes the role away.
 	err = tx.QueryRowContext(ctx, `UPDATE users SET admin=$1
 		WHERE issuer=$2 AND subject=$3 AND admin<>$1 AND NOT suspended RETURNING id`, admin, s.oidc.issuer, idToken.Subject).Scan(&id)
@@ -260,9 +273,10 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	changed := id != ""
-	err = tx.QueryRowContext(ctx, `INSERT INTO users(id,username,admin,issuer,subject)
-		VALUES($1,$2,$3,$4,$5) ON CONFLICT (issuer,subject) DO UPDATE SET username = excluded.username WHERE NOT users.suspended
-		RETURNING id`, freshID, name, admin, s.oidc.issuer, idToken.Subject).Scan(&id)
+	err = tx.QueryRowContext(ctx, `INSERT INTO users(id,username,admin,issuer,subject,oidc_admin_until)
+		VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT (issuer,subject) DO UPDATE SET
+		username=excluded.username, admin=excluded.admin, oidc_admin_until=excluded.oidc_admin_until
+		WHERE NOT users.suspended RETURNING id`, freshID, name, admin, s.oidc.issuer, idToken.Subject, until).Scan(&id)
 	if err != nil || s.signIn(w, r, tx, id) != nil {
 		oidcError(w, r, "account storage")
 		return

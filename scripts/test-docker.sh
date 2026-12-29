@@ -39,14 +39,22 @@ curl -fsS "$url/api/shortcuts" --json '{"provider":"go","keyword":"nas","name":"
 docker exec "$container" /waystone backup /data/backup.db
 docker cp "$container:/data/backup.db" - | tar -tvf - | grep '^-rw------- .*65532/65532' >/dev/null
 if docker exec "$container" /waystone backup /data/backup.db 2>/dev/null; then exit 1; fi
-# Both forms make the same copy. Restore the piped one the way docs/backup.md describes.
-docker exec "$container" /waystone backup - > "$work/piped.db"
-docker cp "$container:/data/backup.db" - | tar -xOf - | cmp - "$work/piped.db"
+# Mirror the private, per-attempt destination in docs/backup.md.
+backup_copy() {
+  dir=$(mktemp -d "$work/waystone-backup.XXXXXXXX") &&
+    (umask 077 && docker exec "$container" /waystone backup - > "$dir/backup.partial") &&
+    mv "$dir/backup.partial" "$dir/waystone-backup.db"
+}
+backup_copy
+saved=$dir/waystone-backup.db
+[[ $(stat -c %a "$dir") == 700 && $(stat -c %a "$saved") == 600 ]]
+docker cp "$container:/data/backup.db" - | tar -xOf - | cmp - "$saved"
+checksum=$(sha256sum "$saved")
 # A terminal turns line endings into something else, so the command refuses to write to one.
 if docker exec -t "$container" /waystone backup - > "$work/terminal.txt"; then exit 1; fi
-grep -F '> waystone-backup.db' "$work/terminal.txt" >/dev/null
+grep -F 'waystone backup FILE' "$work/terminal.txt" >/dev/null
 docker run --rm --network none -i -v "$restored:/data" "$helper" \
-  sh -c 'cat > /data/waystone.db && chmod 600 /data/waystone.db && chown -R 65532:65532 /data' < "$work/piped.db"
+  sh -c 'cat > /data/waystone.db && chmod 600 /data/waystone.db && chown -R 65532:65532 /data' < "$saved"
 for data in "$volume" "$restored"; do
   docker stop "$container" >/dev/null
   docker rm "$container" >/dev/null
@@ -61,5 +69,6 @@ container=
 start "$small"
 on_small() { docker run --rm --network none -v "$small:/data" "$helper" sh -c "$1"; }
 on_small 'cat /dev/zero > /data/full 2>/dev/null || true'
-if docker exec "$container" /waystone backup - > "$work/broken.db" 2>/dev/null; then exit 1; fi
+if backup_copy 2>/dev/null; then exit 1; fi
+[[ ! -e "$dir/waystone-backup.db" && $(sha256sum "$saved") == "$checksum" ]]
 [[ "$(on_small 'rm /data/full; ls /data')" != *partial* ]]

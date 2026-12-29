@@ -1,4 +1,22 @@
 #!/usr/bin/env bash
+verify_provenance() {
+  local archive=$1 tag=$2 help
+  if ! command -v gh >/dev/null || ! gh auth status --hostname github.com >/dev/null 2>&1; then
+    echo "Checksum verified. To check provenance too, install GitHub CLI 2.68.0 or newer and sign in to github.com." >&2
+    return 0
+  fi
+  # A signed-in CLI may have the subcommand but lack one of the required checks.
+  if ! help=$(gh attestation verify --help 2>/dev/null) ||
+    [[ $help != *--source-ref* || $help != *--signer-workflow* ]]; then
+    echo "Cannot verify the release tag and workflow. Upgrade GitHub CLI to 2.68.0 or newer and retry." >&2
+    return 1
+  fi
+  gh attestation verify "$archive" --repo Bochlab/waystone --source-ref "refs/tags/$tag" \
+    --signer-workflow Bochlab/waystone/.github/workflows/release.yml
+}
+
+# The offline test sources only the verification function.
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return; fi
 set -euo pipefail
 
 if [[ $EUID != 0 || ! -d /run/systemd/system ]]; then
@@ -29,13 +47,6 @@ archive=waystone_linux_${arch}.tar.gz
 curl --proto '=https' -fsSLO --retry 3 "$url/$archive"
 curl --proto '=https' -fsSLO --retry 3 "$url/checksums.txt"
 awk -v file="$archive" '$2 == file' checksums.txt | sha256sum --check --strict -
-# Debian's own GitHub CLI is too old for this, and it only works when signed in.
-if gh attestation verify --help >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-  gh attestation verify "$archive" --repo Bochlab/waystone --source-ref "refs/tags/$1" \
-    --signer-workflow Bochlab/waystone/.github/workflows/release.yml
-else
-  echo "Checksum verified. Skipping the provenance check: it needs GitHub CLI 2.49 or newer, signed in." >&2
-  echo "See https://github.com/Bochlab/waystone/blob/main/SECURITY.md#verify-a-release" >&2
-fi
+verify_provenance "$archive" "$1"
 tar --no-same-owner -xzf "$archive"
 bash deploy/install.sh

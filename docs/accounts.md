@@ -66,6 +66,6 @@ Open **Authentication** and find the person under **Users**. Names from single s
 - **Suspend** signs the person out, revokes their API tokens and blocks new sign-ins. Their shortcuts stay. **Reactivate** lets them back in.
 - **Delete** removes the account with its personal shortcuts and favorites. This cannot be undone.
 
-With single sign-on, also remove the person at your identity provider. Otherwise a deleted account comes back as a new one at the next sign-in.
+With single sign-on, suspend the person in Waystone first, then remove their access at your identity provider. Removing them from an administrator group alone [does not block their tokens](sso.md#choose-who-is-an-administrator). Otherwise a deleted account comes back as a new one at the next sign-in.
 
 API tokens keep working after someone signs out or changes their password. Revoke the ones you no longer need under **API tokens & MCP**.

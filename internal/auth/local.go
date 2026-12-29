@@ -378,7 +378,7 @@ func (s *Service) settings(w http.ResponseWriter, r *http.Request, session Sessi
 }
 
 func (s *Service) users(w http.ResponseWriter, r *http.Request, _ Session) {
-	rows, err := s.read.QueryContext(r.Context(), "SELECT "+userFields+",u.suspended FROM users u ORDER BY LOWER(u.username), u.id")
+	rows, err := s.read.QueryContext(r.Context(), "SELECT "+userFields+",u.suspended FROM users u ORDER BY LOWER(u.username), u.id", time.Now().Unix())
 	if err != nil {
 		failure(w, err)
 		return

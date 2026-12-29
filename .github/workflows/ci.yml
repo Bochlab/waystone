@@ -116,6 +116,7 @@ jobs:
           sed -n '5p' deploy/proxmox/ct/waystone.sh | grep '^# Copyright (c)' >/dev/null
           jq -e '.type == "ct" and .install_methods[0].script == ("ct/" + .slug + ".sh")' deploy/proxmox/json/waystone.json
           scripts/test-chart.sh
+          scripts/test-update.sh
       - name: Test Docker startup and persistence
         run: |
           docker compose config --quiet

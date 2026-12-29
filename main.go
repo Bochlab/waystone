@@ -141,7 +141,7 @@ func backup(dir, file string) error {
 	}
 	piped := file == "-"
 	if piped && term.IsTerminal(int(os.Stdout.Fd())) {
-		return errors.New("a backup is not text, add > waystone-backup.db to save it to a file")
+		return errors.New("use waystone backup FILE with a new filename or see https://waystone.bochlab.dev/docs/backup/ for container backups")
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()

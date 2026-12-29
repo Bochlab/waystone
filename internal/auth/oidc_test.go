@@ -172,6 +172,39 @@ func TestOIDC(t *testing.T) {
 	}
 	b.call("GET", "/api/users", "", 200)
 	b.call("DELETE", "/api/users/"+owner.session().User.ID, "", 404)
+	agent := b.fresh()
+	agent.bearer = decode[map[string]string](t, b.call("POST", "/api/tokens", `{"name":"SSO"}`, 201))["token"]
+	if !agent.session().User.Admin {
+		t.Fatal("token did not inherit administrator rights")
+	}
+	var until int64
+	if err := db.QueryRow("SELECT oidc_admin_until FROM users WHERE id=$1", user.ID).Scan(&until); err != nil ||
+		until <= time.Now().Unix() || until > time.Now().Add(maxLifetime).Unix() {
+		t.Fatal("invalid administrator deadline", until, err)
+	}
+	// The token is new, but the provider's last confirmation has expired.
+	if _, err := db.Exec("UPDATE users SET oidc_admin_until=$1 WHERE id=$2", time.Now().Unix(), user.ID); err != nil {
+		t.Fatal(err)
+	}
+	b.call("GET", "/api/users", "", 403)
+	if u := agent.session().User; u == nil || u.Admin || u.ID != user.ID {
+		t.Fatal("expired group membership should leave ordinary token access")
+	}
+	for _, u := range decode[[]User](t, owner.call("GET", "/api/users", "", 200)) {
+		if u.ID == user.ID && u.Admin {
+			t.Fatal("expired role in account list")
+		}
+	}
+	check(start("/", "kept"), "/")
+	b.call("POST", "/api/logout", "{}", 204)
+	if !agent.session().User.Admin {
+		t.Fatal("a confirmed role should survive browser sign-out")
+	}
+	check(start("/", "similar"), "/")
+	if agent.session().User.Admin {
+		t.Fatal("token kept administrator rights after leaving the group")
+	}
+	check(start("/", "promoted"), "/")
 	if _, err := New(t.Context(), db, db, "https://go.example.com"); err != nil {
 		t.Fatal(err)
 	}
@@ -179,11 +212,8 @@ func TestOIDC(t *testing.T) {
 		t.Fatal("removing the setting should end only the role that single sign-on gave")
 	}
 	b.service.oidc.admins = ""
-	token := decode[map[string]string](t, b.call("POST", "/api/tokens", `{"name":"SSO"}`, 201))["token"]
 	pathToUser := "/api/users/" + user.ID + "/suspension"
 	owner.call("PUT", pathToUser, `{"suspended":true}`, 204)
-	agent := b.fresh()
-	agent.bearer = token
 	agent.call("GET", "/api/session", "", 401)
 	if b.session().User != nil {
 		t.Fatal("suspended SSO session retained access")
@@ -198,7 +228,7 @@ func TestOIDC(t *testing.T) {
 	if u := b.session().User; u == nil || u.ID != user.ID {
 		t.Fatal("reactivation lost SSO identity")
 	}
-	token = decode[map[string]string](t, b.call("POST", "/api/tokens", `{"name":"new"}`, 201))["token"]
+	token := decode[map[string]string](t, b.call("POST", "/api/tokens", `{"name":"new"}`, 201))["token"]
 	b.service.oidc.starts = newThrottle(0, 1)
 	b.service.oidc.starts.allow("192.0.2.2", time.Time{})
 	limited := b.fresh()

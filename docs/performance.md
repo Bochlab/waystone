@@ -1,6 +1,6 @@
 # Redirect performance
 
-A successful address-bar lookup returns one uncached 302 without JavaScript. The resolver reads the current destination on every hit. Previews never count visits.
+A successful address-bar lookup returns one uncached 302 without JavaScript. The resolver reads the current destination on every hit. Previews never count visits. Personal hits and overrides count toward the personal shortcut only. The provider total includes shared hits and fallback searches.
 
 ## Investigate a slow lookup
 

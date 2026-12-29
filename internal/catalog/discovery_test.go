@@ -291,6 +291,11 @@ func exerciseMigration(t *testing.T, postgres bool) {
 	check(t, err)
 	_, err = db.Exec("INSERT INTO sessions(digest,user_id,expires) VALUES('kept','eve',1000000)")
 	check(t, err)
+	_, err = db.Exec(`INSERT INTO users(id,username,admin,issuer,subject) VALUES
+		('sso','sso',TRUE,'https://id.example.org','one'),('away','away',TRUE,'https://id.example.org','two')`)
+	check(t, err)
+	_, err = db.Exec("INSERT INTO sessions(digest,user_id,expires) VALUES('first','sso',100),('last','sso',1000000)")
+	check(t, err)
 	if existing, err := OpenExisting(ctx, dir, pgURL); err == nil {
 		existing.Close()
 		t.Fatal("recovery opened an incompatible schema")
@@ -321,6 +326,13 @@ func exerciseMigration(t *testing.T, postgres bool) {
 	check(t, db.QueryRowContext(ctx, "SELECT expires,ends FROM sessions WHERE digest='kept'").Scan(&expires, &ends))
 	if expires != 1000000 || ends != 1000000+23*24*60*60 {
 		t.Fatal("upgrade changed an existing session", expires, ends)
+	}
+	for id, want := range map[string]int64{"sso": ends, "away": 0} {
+		var until int64
+		check(t, db.QueryRowContext(ctx, "SELECT oidc_admin_until FROM users WHERE id=$1", id).Scan(&until))
+		if until != want {
+			t.Fatalf("administrator deadline for %s = %d, want %d", id, until, want)
+		}
 	}
 	var indexed bool
 	check(t, db.QueryRowContext(ctx, index).Scan(&indexed))
