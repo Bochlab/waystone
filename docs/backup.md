@@ -2,24 +2,35 @@
 
 ## Back up
 
-One command saves a complete copy while Waystone keeps running. Run it on the computer where you want the file.
+For SQLite, run the command for your installation on the computer where you want the backup. Waystone can keep running. For [PostgreSQL](#postgresql), use its own tools.
+
+**Keep the file private.** It holds everyone’s links, password hashes and sign-in sessions. The container commands below create a new private folder each time. Never redirect a backup to an existing file. The shell empties it even if the backup fails.
 
 **Docker**
 
 ```sh
-docker exec waystone /waystone backup - > waystone-backup.db
+dir=$(mktemp -d ./waystone-backup.XXXXXXXX) &&
+  (umask 077 && docker exec waystone /waystone backup - > "$dir/backup.partial") &&
+  mv "$dir/backup.partial" "$dir/waystone-backup.db" &&
+  wc -c "$dir/waystone-backup.db"
 ```
 
 **Docker Compose**, in the folder with `compose.yaml`
 
 ```sh
-docker compose exec -T waystone /waystone backup - > waystone-backup.db
+dir=$(mktemp -d ./waystone-backup.XXXXXXXX) &&
+  (umask 077 && docker compose exec -T waystone /waystone backup - > "$dir/backup.partial") &&
+  mv "$dir/backup.partial" "$dir/waystone-backup.db" &&
+  wc -c "$dir/waystone-backup.db"
 ```
 
 **Kubernetes**
 
 ```sh
-kubectl -n waystone exec deployment/waystone -- /waystone backup - > waystone-backup.db
+dir=$(mktemp -d ./waystone-backup.XXXXXXXX) &&
+  (umask 077 && kubectl -n waystone exec deployment/waystone -- /waystone backup - > "$dir/backup.partial") &&
+  mv "$dir/backup.partial" "$dir/waystone-backup.db" &&
+  wc -c "$dir/waystone-backup.db"
 ```
 
 **Proxmox or Debian**, as root inside the container
@@ -28,7 +39,12 @@ kubectl -n waystone exec deployment/waystone -- /waystone backup - > waystone-ba
 WAYSTONE_DATA=/var/lib/waystone waystone backup /root/waystone-backup.db
 ```
 
-Then copy the file to another machine. On the Proxmox host, `pct pull 105 /root/waystone-backup.db waystone-backup.db` fetches it from container 105.
+Then copy the file to another machine. For example, on the Proxmox host, fetch it from container 105 into a fresh folder.
+
+```sh
+dir=$(mktemp -d ./waystone-backup.XXXXXXXX) &&
+  pct pull 105 /root/waystone-backup.db "$dir/waystone-backup.db"
+```
 
 **Standalone**, with the same data folder as your server
 
@@ -36,16 +52,16 @@ Then copy the file to another machine. On the Proxmox host, `pct pull 105 /root/
 WAYSTONE_DATA="$HOME/.waystone" ./waystone backup waystone-backup.db
 ```
 
-A backup saved with `>` ends by printing its size. Compare that with your file, using `wc -c waystone-backup.db`. If the sizes differ or you saw an error, delete the file and try again.
+For Docker, Compose and Kubernetes, compare the byte count printed by Waystone with the last line, which also gives the file path. If they differ, the command fails or only a `.partial` file exists, keep the previous backup and retry in a new folder. Test a restore on a separate installation before deleting older copies.
 
-- **Keep the file private.** It holds everyone’s links, password hashes and sign-in sessions.
+- **Choose a new filename** for every standalone or Debian backup. Waystone refuses to overwrite a file.
 - **Save your settings too.** The backup does not include `.env`, `/etc/waystone/waystone.env`, Helm values or secrets.
 - **Back up before you upgrade.** To go back to an older version, you need the backup you made with it.
 - **On Windows**, run the Docker and Kubernetes commands in WSL. PowerShell before 7.4 damages a file saved with `>`.
 
-If you use PostgreSQL, see [PostgreSQL](#postgresql).
-
 ## Restore
+
+Replace `waystone-backup.db` in the commands below with the path to your verified backup.
 
 A restore replaces everything, including passwords, sessions and API tokens. These steps keep your current data in a folder called `old-` and a number, so you can still go back.
 
