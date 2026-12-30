@@ -81,7 +81,7 @@ func exerciseDiscovery(t *testing.T, postgres bool) {
 	}
 	// Homepage names, IDs and unknown values, ending with automatic matching.
 	for _, test := range [][2]string{{"grafana.png", "grafana"}, {"sh-octelium.svg", "octelium"}, {"wikijs.svg", "wiki-js"}, {"generic-books", "generic-books"},
-		{"flux-cd.png", "flux-cd"}, {"romm.svg", "romm"}, {"homelable.svg", "homelable"}, {"cilium.png", "cilium"}, {"meshcentral.png", "meshcentral"},
+		{"flux-cd.png", "flux-cd"}, {"romm.svg", "romm"}, {"homelable.svg", "homelable"}, {"cilium.png", "cilium"}, {"meshcentral.png", "meshcentral"}, {"sh-excalidash.svg", "excalidash"},
 		{"kasm-workspaces.svg", "kasm-workspaces"}, {"rustfs.svg", "rustfs"}, {"mdi-book", ""}, {"Pi_Hole", "pi-hole"}, {"https://example.com/immich.png", ""}, {"immich", "immich"}, {"", ""}} {
 		photos.Shortcut.Icon = &test[0]
 		sync("kubernetes", 0, photos)

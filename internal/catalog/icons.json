@@ -35,6 +35,7 @@
   "emby": {"name": "Emby"},
   "esphome": {"name": "ESPHome"},
   "etsy": {"name": "Etsy", "hosts": ["etsy.com"]},
+  "excalidash": {"name": "ExcaliDash"},
   "excalidraw": {"name": "Excalidraw"},
   "facebook": {"name": "Facebook", "hosts": ["facebook.com"]},
   "filebrowser": {"name": "File Browser"},
