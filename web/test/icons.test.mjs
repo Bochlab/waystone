@@ -24,7 +24,7 @@ test('discovery uses the same exact names, aliases and host labels as manual ent
   for (const label of ['pi-hole', 'piHole', 'pi_hole']) {
     assert.equal(resolveIcon({ source: 'docker', name: 'DNS', url: 'https://' + label + '.example.org:8443/path' }), 'pi-hole')
   }
-  for (const [name, id] of [['Hubble', 'cilium'], ['Flux', 'flux-cd'], ['FluxCD', 'flux-cd'], ['Kasm', 'kasm-workspaces'], ['MeshCentral', 'meshcentral'], ['ExcaliDash', 'excalidash']]) {
+  for (const [name, id] of [['Hubble', 'cilium'], ['Flux', 'flux-cd'], ['FluxCD', 'flux-cd'], ['Kasm', 'kasm-workspaces'], ['MeshCentral', 'meshcentral'], ['ExcaliDash', 'excalidash'], ['Backblaze B2', 'backblaze'], ['Infisical', 'infisical'], ['Ludus', 'ludus'], ['Sidero Omni', 'talos']]) {
     assert.equal(resolveIcon({ name }), id)
   }
   assert.equal(resolveIcon({ name: 'Index', url: 'https://de.wikipedia.org/wiki/{q}' }), 'wikipedia')

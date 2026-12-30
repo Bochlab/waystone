@@ -2,9 +2,9 @@ apiVersion: v2
 name: waystone
 description: Browser shortcuts and custom search engines in one self-hosted service
 type: application
-version: 0.13.3
-appVersion: "0.13.3"
+version: 0.13.4
+appVersion: "0.13.4"
 home: https://waystone.bochlab.dev/
 sources:
   - https://github.com/Bochlab/waystone
-icon: https://raw.githubusercontent.com/bochlab/waystone/v0.13.3/web/public/waystone.svg
+icon: https://raw.githubusercontent.com/bochlab/waystone/v0.13.4/web/public/waystone.svg
