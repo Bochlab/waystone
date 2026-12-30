@@ -92,6 +92,7 @@
   "mariadb": {"name": "MariaDB"},
   "mdnwebdocs": {"name": "MDN Web Docs", "aliases": ["mdn"], "hosts": ["developer.mozilla.org"]},
   "mealie": {"name": "Mealie"},
+  "meshcentral": {"name": "MeshCentral"},
   "minio": {"name": "MinIO"},
   "mosquitto": {"name": "Mosquitto", "aliases": ["Eclipse Mosquitto"]},
   "navidrome": {"name": "Navidrome"},
