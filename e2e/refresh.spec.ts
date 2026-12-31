@@ -445,3 +445,18 @@ test('visits refresh rankings and filters, while edits and account switches inva
     }
   }
 })
+
+test('categories show only when a shortcut has one', async ({ page }) => {
+  await directory(page)
+  await expect(page.locator('.shortcut-row')).toHaveCount(1)
+  await expect(page.getByLabel('Filter by category')).toHaveCount(0)
+  await expect(page.locator('.metadata')).toHaveCount(0)
+  await checkReflow(page, 'without categories')
+  await page.route('**/api/shortcuts?*', route => route.fulfill({ json: ['Media', ''].map((category, i) => ({
+    id: String(i), provider: 'lab', name: 'Photos ' + i, keyword: 'photos' + i, url: 'https://photos.example.com',
+    tags: [], aliases: [], category, personal: false, uses: 0,
+  })) }))
+  await page.reload()
+  await page.getByLabel('Filter by category').selectOption('Media')
+  await expect(page.locator('.metadata')).toHaveText('Media')
+})

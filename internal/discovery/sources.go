@@ -65,13 +65,17 @@ func candidate(key string, fields map[string]string, prefix, homepage, inferred 
 		u.Hostname() == "" || u.User != nil || strings.Contains(u.Host, "*") || strings.ContainsAny(target, "{}") {
 		target = ""
 	}
+	category, set := fields[prefix+"category"]
+	if !set { // Empty means none, also for a service with a Homepage group
+		category = fields[homepage+"group"]
+	}
 	return catalog.DiscoveredShortcut{
 		Key: key,
 		Shortcut: catalog.Shortcut{
 			Provider: "go",
 			Keyword:  keyword,
 			Name:     cmp.Or(fields[prefix+"name"], fields[homepage+"name"], keyword),
-			Category: cmp.Or(fields[prefix+"category"], fields[homepage+"group"]),
+			Category: category,
 			URL:      target,
 			Icon:     new(cmp.Or(fields[prefix+"icon"], fields[homepage+"icon"])),
 		},
