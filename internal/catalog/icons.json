@@ -1,6 +1,7 @@
 {
   "actual-budget": {"name": "Actual Budget"},
   "adguard-home": {"name": "AdGuard Home", "aliases": ["adguard"]},
+  "agentgateway": {"name": "agentgateway"},
   "aliexpress": {"name": "AliExpress", "hosts": ["aliexpress.com"]},
   "amazon": {"name": "Amazon", "hosts": ["amazon.com"]},
   "apache-guacamole": {"name": "Apache Guacamole", "aliases": ["guacamole"]},
@@ -22,6 +23,7 @@
   "calibre-web": {"name": "Calibre-Web"},
   "cilium": {"name": "Cilium", "aliases": ["hubble"]},
   "cloudflare": {"name": "Cloudflare", "hosts": ["dash.cloudflare.com"]},
+  "coder": {"name": "Coder"},
   "community-scripts": {"name": "Community Scripts", "aliases": ["Proxmox VE Helper Scripts", "Proxmox Helper Scripts", "pves"], "hosts": ["community-scripts.org"]},
   "crowdsec": {"name": "CrowdSec"},
   "dashboard-icons": {"name": "Dashboard Icons", "hosts": ["dashboardicons.com"]},

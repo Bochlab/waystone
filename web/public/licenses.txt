@@ -373,6 +373,9 @@ variants for dark backgrounds. Optimized for Waystone using SVGO, with static
 presentation attributes, normalized view boxes and removal of metadata,
 animation, hidden raster content and foreign objects. Apache 2.0 follows.
 
+agentgateway.svg, coder.svg and their light variants come from a later snapshot, with a square view box:
+https://github.com/homarr-labs/dashboard-icons/tree/d48edaaa9ee9ba390294d558e30497944d43532a/svg
+
 debian-linux.svg is the Debian Open Use Logo by Raul Silva, copyright
 (c) 1999 Software in the Public Interest, Inc. The optimized version is
 distributed under CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/
