@@ -13,7 +13,7 @@ This works on a Linux host with the [Compose install](deployment.md#docker-compo
 1. In the folder with Waystone’s `compose.yaml`, run this once.
 
    ```sh
-   curl -fSLO https://raw.githubusercontent.com/Bochlab/waystone/v0.13.5/deploy/examples/docker-discovery.yaml
+   curl -fSLO https://raw.githubusercontent.com/Bochlab/waystone/v0.14.0/deploy/examples/docker-discovery.yaml
    echo "COMPOSE_FILE=compose.yaml:docker-discovery.yaml" >> .env
    echo "DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)" >> .env
    docker compose up -d --wait
@@ -80,6 +80,8 @@ To change a discovered shortcut, change its labels. Favorites and visit counts s
 | Category | `waystone.category` | `waystone.bochlab.dev/category` |
 | Address | `waystone.url` | `waystone.bochlab.dev/url` |
 | Icon | `waystone.icon` | `waystone.bochlab.dev/icon` |
+
+Categories are optional. A list where no shortcut has one shows no category column and no filter. An empty category also ignores the Homepage group.
 
 You can leave out the address if the service has a Homepage link, a simple Traefik `Host(…)` rule or a route with a single host name. Waystone then uses that host with `https://`. Set the address yourself for plain HTTP, another port, a path or several host names.
 

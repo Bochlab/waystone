@@ -23,8 +23,8 @@ func TestDocker(t *testing.T) {
 		  {"Names":["/hidden"], "Labels":{"homepage.href":"https://hidden.example.com"}},
 		  {"Names":["/photos-1"], "Labels":{"com.docker.compose.project":"lab","com.docker.compose.service":"photos","waystone.keyword":"photos","homepage.href":"https://photos.example.com","homepage.name":"Immich","homepage.group":"Media"}},
 		  {"Names":["/photos-2"], "Labels":{"com.docker.compose.project":"lab","com.docker.compose.service":"photos","waystone.keyword":"photos","homepage.href":"https://photos.example.com","homepage.name":"Immich","homepage.group":"Media"}},
-		  {"Names":["/docs"],"Labels":{"waystone.keyword":"docs","Traefik.HTTP.Routers.Docs.Rule":"Host(\"docs.example.com\")"}},
-		  {"Names":["/wiki"],"Labels":{"waystone.keyword":"wiki","waystone.url":"http://wiki.example.com:8000/path","homepage.href":"https://other.example.com","waystone.name":"My wiki","waystone.category":"Work","waystone.icon":"wiki-js","homepage.icon":"mdi-book"}},
+		  {"Names":["/docs"],"Labels":{"waystone.keyword":"docs","Traefik.HTTP.Routers.Docs.Rule":"Host(\"docs.example.com\")","waystone.category":"","homepage.group":"Media"}},
+		  {"Names":["/wiki"],"Labels":{"waystone.keyword":"wiki","waystone.url":"http://wiki.example.com:8000/path","homepage.href":"https://other.example.com","homepage.group":"Media","waystone.name":"My wiki","waystone.category":"Work","waystone.icon":"wiki-js","homepage.icon":"mdi-book"}},
 		  {"Names":["/duplicate"],"Labels":{"waystone.keyword":"two","traefik.http.routers.a.rule":"Host(\"one.example.com\")","traefik.http.routers.b.rule":"Host(\"two.example.com\")"}}
 		]`)
 	}))
@@ -40,8 +40,8 @@ func TestDocker(t *testing.T) {
 	if p := items[0].Shortcut; items[0].Identifier != "photos-1" || items[0].Key != "compose/lab/photos" || p.Name != "Immich" || p.Category != "Media" || p.URL != "https://photos.example.com" || p.Provider != "go" || p.Personal {
 		t.Fatal("unexpected Compose shortcut")
 	}
-	if items[1].Key != "container/docs" || items[1].Shortcut.URL != "https://docs.example.com" || items[1].Shortcut.Name != "docs" {
-		t.Fatal("expected a shortcut from the Traefik rule")
+	if items[1].Key != "container/docs" || items[1].Shortcut.URL != "https://docs.example.com" || items[1].Shortcut.Name != "docs" || items[1].Shortcut.Category != "" {
+		t.Fatal("expected a shortcut from the Traefik rule, without a category")
 	}
 	if p := items[2].Shortcut; p.Name != "My wiki" || p.Category != "Work" || *p.Icon != "wiki-js" || p.URL != "http://wiki.example.com:8000/path" {
 		t.Fatal("explicit Waystone fields must win")

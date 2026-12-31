@@ -241,9 +241,10 @@ function ShortcutList({ catalog, items, edit }: ListProps) {
       setError((err as Error).message)
     }
   }
+  const plain = !catalog.shortcuts.some(s => s.category || s.tags.length)
   return <>
     {error && <Alert>{error}</Alert>}
-    <ul className="shortcuts">
+    <ul className={'shortcuts' + (plain ? ' plain' : '')}>
       {items.map(s => {
         const blocked = launchBlock(s, catalog)
         const action = shortcutAction(s, catalog.admin)
@@ -260,10 +261,10 @@ function ShortcutList({ catalog, items, edit }: ListProps) {
             {s.source && <span className="source" title={'Managed by ' + sourceNames[s.source]}><Radar />{sourceNames[s.source]}</span>}
             {!!s.aliases.length && <small className="truncate block" title={s.aliases.join(', ')}>{s.aliases.join(', ')}</small>}
           </div>
-          <div className="metadata min-w-0">
+          {!plain && <div className="metadata min-w-0">
             <span className="truncate block">{s.category || '—'}</span>
             <small className="truncate block">{s.tags.join(' · ')}</small>
-          </div>
+          </div>}
           <span className="audience" title={s.personal ? 'Personal' : 'Shared'}>{s.personal ? <LockKeyhole aria-label="Personal" /> : <Users aria-label="Shared" />}</span>
           <span className="uses">{s.uses.toLocaleString()} <small>{s.uses === 1 ? 'use' : 'uses'}</small></span>
           <div className="flex justify-end row-actions">
@@ -367,10 +368,10 @@ function Directory({ catalog, favorites, edit }: Omit<ListProps, 'items'> & { fa
         <option value="">All providers</option>
         {catalog.providers.map(p => <option value={p.key} key={p.id}>{p.name}</option>)}
       </select>
-      <select aria-label="Filter by category" value={selectedCategory} onChange={e => setCategory(e.target.value)}>
+      {!!categories.length && <select aria-label="Filter by category" value={selectedCategory} onChange={e => setCategory(e.target.value)}>
         <option value="">All categories</option>
         {categories.map(c => <option key={c}>{c}</option>)}
-      </select>
+      </select>}
       <select aria-label="Sort shortcuts" value={order} onChange={e => setOrder(e.target.value)}>
         <option value="keyword">Keyword</option><option value="name">Name</option><option value="uses">Most used</option>
       </select>

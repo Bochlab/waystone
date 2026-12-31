@@ -518,7 +518,9 @@ dialog.icon-picker { width: min(650px, calc(100% - 24px)); }
 
 /* Directory and settings */
 .placeholder { display: grid; place-items: center; min-height: 105px; padding: 16px; color: var(--muted); border: 1px dashed var(--border); border-radius: 8px; text-align: center; }
-.filters { display: grid; grid-template-columns: minmax(170px, 2fr) repeat(3,minmax(0,1fr)); gap: 10px; margin-bottom: 15px; }
+.filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; }
+.filters > * { flex: 1 1 0; min-width: 0; }
+.filters > .input-icon { flex: 2 1 170px; }
 .input-icon { position: relative; }
 .input-icon > svg { position: absolute; left: 12px; top: 12px; color: var(--muted); }
 .input-icon input { padding-left: 38px; }
@@ -527,6 +529,7 @@ p.count { margin-bottom: 6px; }
   display: grid; gap: 16px; align-items: center; padding: 12px 0;
   grid-template-columns: minmax(0,2.2fr) minmax(0,1.35fr) minmax(0,1fr) 18px minmax(70px, .7fr) 80px;
 }
+.plain .shortcut-row { grid-template-columns: minmax(0,2.2fr) minmax(0,1.45fr) 18px minmax(70px,.7fr) 80px; }
 .shortcut-label { min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; }
 .shortcut-label:hover:not(:disabled) strong { color: var(--accent); }
 .command { min-width: 0; }
@@ -614,9 +617,8 @@ p.count { margin-bottom: 6px; }
 
 @media (max-width: 780px) {
   .dashboard-grid, .browser-grid { grid-template-columns: minmax(0,1fr); }
-  .favorite-grid, .filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .filters .input-icon { grid-column: 1 / -1; }
-  .filters { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .favorite-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .filters > .input-icon { flex-basis: 100%; }
   .steps { grid-template-columns: minmax(0,1fr); }
   .steps > * { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; padding: 16px; }
   .steps svg { grid-row: 1 / 3; align-self: center; }
@@ -642,7 +644,7 @@ p.count { margin-bottom: 6px; }
   .launcher { gap: 5px; min-height: 0; padding-left: 10px; }
   .launcher input { font-size: 16px; }
   .launcher button { padding: 8px; }
-  .shortcut-row { grid-template-columns: minmax(0,1fr) auto; padding-block: 14px; gap: 6px 4px; }
+  .shortcut-row, .plain .shortcut-row { grid-template-columns: minmax(0,1fr) auto; padding-block: 14px; gap: 6px 4px; }
   .shortcut-row .command { grid-column: 1; grid-row: 2; margin-left: 50px; }
   .shortcut-row .command small { display: none; }
   .shortcut-row .command:has(.source) { display: flex; align-items: center; gap: 4px 9px; flex-wrap: wrap; }
@@ -652,8 +654,7 @@ p.count { margin-bottom: 6px; }
   .line { gap: 6px; }
   .providers .uses { display: none; }
   .line .site-icon { width: 34px; height: 34px; }
-  .filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .filters > :last-child { grid-column: 1 / -1; }
+  .filters > select { flex-basis: 40%; }
   .welcome .scenery { min-height: 116px; padding: 0 18px; }
   .welcome-body { padding: 20px; }
   [data-theme="materia"] .welcome .brand { font-size: min(3rem, 20vw); }
