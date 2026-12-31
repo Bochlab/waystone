@@ -28,9 +28,9 @@ docker compose up -d --wait
 **Docker.** Remove the container and create it again. Your data stays in the `waystone-data` volume. If you added your own options to `docker run`, add them again.
 
 ```sh
-docker pull ghcr.io/bochlab/waystone:0.13.4
+docker pull ghcr.io/bochlab/waystone:0.13.5
 docker rm -f waystone
-docker run -d --name waystone --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.13.4
+docker run -d --name waystone --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -v waystone-data:/data ghcr.io/bochlab/waystone:0.13.5
 ```
 
 **Never run `docker compose down -v`.** It deletes your data.
