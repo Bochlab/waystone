@@ -159,6 +159,7 @@
   "tailscale": {"name": "Tailscale"},
   "talos": {"name": "Talos Linux", "aliases": ["talos", "Sidero Omni"]},
   "tautulli": {"name": "Tautulli"},
+  "technitium": {"name": "Technitium DNS Server", "aliases": ["technitium", "Technitium DNS"]},
   "terraform": {"name": "Terraform", "aliases": ["Terraform Registry"], "hosts": ["registry.terraform.io"]},
   "tmdb": {"name": "The Movie Database", "aliases": ["TMDB"], "hosts": ["themoviedb.org"]},
   "traefik": {"name": "Traefik", "aliases": ["Traefik Proxy"]},

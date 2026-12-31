@@ -364,7 +364,7 @@ Dashboard Icons (https://dashboardicons.com/), Homarr Labs and contributors
 https://github.com/homarr-labs/dashboard-icons/tree/a3b1928ca23eb004d33577c7473474aeb0d58bef/svg
 
 All web/src/icons SVGs except the nine Simple Icons, Community Scripts, Octelium,
-RustFS, ExcaliDash, MeshCentral and two additional marks listed below come from this
+RustFS, ExcaliDash, Technitium, MeshCentral and two additional marks listed below come from this
 snapshot. Filenames
 match except synology.svg (synology-dsm.svg), go-packages.svg (go.svg), wiki-js.svg
 (wikijs.svg), karakeep.svg (karakeep-dark.svg) and karakeep-light.svg
@@ -382,9 +382,10 @@ selfh.st icons (https://selfh.st/icons/), selfh.st, CC BY 4.0
 https://github.com/selfhst/icons/blob/913c84ccbdd893d25c39c4c43eeb6a21d7f71a26/svg/octelium.svg
 https://github.com/selfhst/icons/blob/26838a2680bca61c90ee274ec399115c1bb33edb/svg/rustfs.svg
 https://github.com/selfhst/icons/blob/7dfd08debb4b7a9d370b7a198b7a8f4bc451373c/svg/excalidash.svg
+https://github.com/selfhst/icons/blob/d040c8a974cf543814b1fc10f403ebe0614295fd/svg/technitium.svg
 https://creativecommons.org/licenses/by/4.0/
-octelium.svg, rustfs.svg and excalidash.svg, optimized with SVGO. octelium.svg and
-excalidash.svg without their data attribute.
+octelium.svg, rustfs.svg, excalidash.svg and technitium.svg, optimized with SVGO. All but
+rustfs.svg without their data attribute.
 
 meshcentral.svg is redrawn and simplified for Waystone after the picture of
 MeshCentral (https://github.com/Ylianst/MeshCentral), Apache 2.0, because there is
