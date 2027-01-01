@@ -364,8 +364,8 @@ Dashboard Icons (https://dashboardicons.com/), Homarr Labs and contributors
 https://github.com/homarr-labs/dashboard-icons/tree/a3b1928ca23eb004d33577c7473474aeb0d58bef/svg
 
 All web/src/icons SVGs except the nine Simple Icons, Community Scripts, Octelium,
-RustFS, ExcaliDash, Technitium, MeshCentral and two additional marks listed below come from this
-snapshot. Filenames
+RustFS, ExcaliDash, Technitium, MeshCentral, Claude Code, Codex and two additional marks listed below
+come from this snapshot. Filenames
 match except synology.svg (synology-dsm.svg), go-packages.svg (go.svg), wiki-js.svg
 (wikijs.svg), karakeep.svg (karakeep-dark.svg) and karakeep-light.svg
 (karakeep.svg). Includes light
@@ -373,13 +373,19 @@ variants for dark backgrounds. Optimized for Waystone using SVGO, with static
 presentation attributes, normalized view boxes and removal of metadata,
 animation, hidden raster content and foreign objects. Apache 2.0 follows.
 
-agentgateway.svg, coder.svg and their light variants come from a later snapshot, with a square view box:
+agentgateway.svg, claude.svg (anthropic.svg), coder.svg, openai.svg, opencode.svg and their light
+variants come from a later snapshot, where needed with a square view box:
 https://github.com/homarr-labs/dashboard-icons/tree/d48edaaa9ee9ba390294d558e30497944d43532a/svg
 
 debian-linux.svg is the Debian Open Use Logo by Raul Silva, copyright
 (c) 1999 Software in the Public Interest, Inc. The optimized version is
 distributed under CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/
 https://www.debian.org/logos/
+
+Lobe Icons (https://icons.lobehub.com/), LobeHub, MIT License
+https://github.com/lobehub/lobe-icons, package @lobehub/icons-static-svg 1.107.0
+claude-code.svg (claudecode-color.svg) and codex.svg (codex-color.svg), optimized with SVGO.
+Copyright (c) 2023 LobeHub. The MIT License text above applies.
 
 selfh.st icons (https://selfh.st/icons/), selfh.st, CC BY 4.0
 https://github.com/selfhst/icons/blob/913c84ccbdd893d25c39c4c43eeb6a21d7f71a26/svg/octelium.svg
