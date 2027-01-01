@@ -36,7 +36,7 @@ WAYSTONE_IMAGE=waystone:local docker compose up -d --wait
 To build a release without a checkout, use its tag.
 
 ```sh
-docker build --build-arg VERSION=0.14.2 -t waystone:0.14.2 https://github.com/Bochlab/waystone.git#v0.14.2
+docker build --build-arg VERSION=0.14.3 -t waystone:0.14.3 https://github.com/Bochlab/waystone.git#v0.14.3
 ```
 
 To share a program you compiled without Docker, run `scripts/notices.sh` before `go build`. It adds the third-party license notices.
